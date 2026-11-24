@@ -14,11 +14,13 @@ from app.config_advisor import (
     find_synchronous_commit_off_findings,
     find_version_eol_findings,
 )
+from app.db.store import store_conn
 from app.pg_stat_statements import is_enabled as pg_stat_statements_enabled
 from app.routers.advisor_archive import get_hidden_finding_ids
 from app.schema_filter import get_allowed_schemas, schema_filter_params, schema_filter_sql
 from app.schemas import ConfigAdvisorResponse, IndexFinding
-from app.target_conn import connect_to_target
+from app.session_policy import HISTORY_DAYS, find_session_policy_findings, parse_setconfig, read_history
+from app.target_conn import APPLICATION_NAME, connect_to_target
 
 router = APIRouter(prefix="/api/targets", tags=["config-advisor"])
 
@@ -43,12 +45,72 @@ PER_TABLE_AUTOVACUUM_DISABLED_QUERY = """
 """
 
 
+# Session timeout suggestions (app/session_policy.py, Sprint 12) --------------
+
+# Per-role and per-database settings in effect for this database.
+ROLE_SETTINGS_QUERY = """
+    SELECT r.rolname, s.setconfig
+    FROM pg_db_role_setting s
+    LEFT JOIN pg_roles r ON r.oid = s.setrole
+    WHERE s.setdatabase IN (0, (SELECT oid FROM pg_database WHERE datname = current_database()))
+"""
+CAN_READ_FILE_SETTINGS_QUERY = """
+    SELECT coalesce((SELECT rolsuper FROM pg_roles WHERE rolname = current_user), false)
+        OR pg_has_role(current_user, 'pg_read_all_settings', 'MEMBER')
+"""
+FILE_SETTINGS_QUERY = """
+    SELECT name, setting FROM pg_file_settings
+    WHERE applied AND name = ANY(%s)
+"""
+POLICY_SETTINGS = ["idle_in_transaction_session_timeout", "statement_timeout", "lock_timeout"]
+
+# Store side: the week's lock snapshots (newest first, capped) and the
+# idle-in-transaction findings the live cycle opened.
+POLICY_SNAPSHOTS_QUERY = """
+    SELECT sessions FROM lock_snapshots
+    WHERE target_id = %s AND collected_at >= now() - (%s * interval '1 day')
+    ORDER BY collected_at DESC
+    LIMIT %s
+"""
+POLICY_IDLE_FINDINGS_QUERY = """
+    SELECT count(*) FROM deep_scan_findings
+    WHERE target_id = %s AND finding_id LIKE 'idle-tx-%%' AND first_seen_at >= now() - (%s * interval '1 day')
+"""
+POLICY_MAX_SNAPSHOTS = 5000
+
+
+def _session_policy_findings(cur, target_id: uuid.UUID) -> list[dict]:
+    role_settings: dict[str, dict[str, str]] = {}
+    db_settings: dict[str, str] = {}
+    cur.execute(ROLE_SETTINGS_QUERY)
+    for rolname, setconfig in cur.fetchall():
+        values = parse_setconfig(setconfig)
+        if rolname is None:
+            db_settings.update(values)
+        else:
+            role_settings.setdefault(rolname, {}).update(values)
+    server_settings = None
+    cur.execute(CAN_READ_FILE_SETTINGS_QUERY)
+    if cur.fetchone()[0]:
+        cur.execute(FILE_SETTINGS_QUERY, (POLICY_SETTINGS,))
+        server_settings = dict(cur.fetchall())
+
+    with store_conn() as conn, conn.cursor() as store_cur:
+        store_cur.execute(POLICY_SNAPSHOTS_QUERY, (target_id, HISTORY_DAYS, POLICY_MAX_SNAPSHOTS))
+        snapshots = [row[0] for row in store_cur.fetchall()]
+        store_cur.execute(POLICY_IDLE_FINDINGS_QUERY, (target_id, HISTORY_DAYS))
+        idle_tx_findings = store_cur.fetchone()[0]
+
+    history = read_history(snapshots, APPLICATION_NAME)
+    return find_session_policy_findings(history, idle_tx_findings, role_settings, db_settings, server_settings)
+
+
 @router.get("/{target_id}/config-advisor", response_model=ConfigAdvisorResponse)
 def get_config_advisor(target_id: uuid.UUID):
     allowed_schemas = get_allowed_schemas(target_id)
     try:
         with connect_to_target(target_id) as conn, conn.cursor() as cur:
-            findings = compute_config_advisor_findings(cur, allowed_schemas)
+            findings = compute_config_advisor_findings(cur, allowed_schemas, target_id)
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
 
@@ -57,13 +119,17 @@ def get_config_advisor(target_id: uuid.UUID):
     return ConfigAdvisorResponse(findings=[IndexFinding(**finding) for finding in findings])
 
 
-def compute_config_advisor_findings(cur, allowed_schemas: list[str] | None = None) -> list[dict]:
+def compute_config_advisor_findings(
+    cur, allowed_schemas: list[str] | None = None, target_id: uuid.UUID | None = None
+) -> list[dict]:
     """Runs all Configuration Advisor checks against an already-open target
     cursor and returns raw finding dicts, unfiltered by archive state. Shared
     by the on-demand endpoint above and the nightly deep scan
     (scheduler.py::run_deep_scan_cycle) so the two never drift apart.
     allowed_schemas (app/schema_filter.py) only narrows the one per-table
-    check here (the rest are server-wide settings, not schema-scoped)."""
+    check here (the rest are server-wide settings, not schema-scoped).
+    With target_id, the session timeout suggestions (Sprint 12), which read
+    the store's lock history, are added."""
     cur.execute("SHOW autovacuum")
     autovacuum_enabled = cur.fetchone()[0] == "on"
 
@@ -119,4 +185,5 @@ def compute_config_advisor_findings(cur, allowed_schemas: list[str] | None = Non
         + find_version_eol_findings(major_version, datetime.now(timezone.utc).date())
         + find_checksums_disabled_findings(data_page_checksum_version)
         + pg_stat_statements_findings
+        + (_session_policy_findings(cur, target_id) if target_id is not None else [])
     )

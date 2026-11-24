@@ -20,6 +20,7 @@ history than an empty one.
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from app.workload_class import classify_table
 from app.workload_extract import Table
 
 MAX_NODES = 400
@@ -159,6 +160,13 @@ def fold_table_stats(
         )
         writes = [acc[c] for c in ("n_tup_ins", "n_tup_upd", "n_tup_del") if acc[c] is not None]
         acc["writes"] = sum(writes) if writes else None
+        # Sprint 12: the table's write pattern over the window (None when
+        # there aren't two snapshots to compare).
+        acc["workload_class"] = (
+            classify_table(acc["n_live_tup"], acc["n_tup_ins"], acc["n_tup_upd"], acc["n_tup_del"])
+            if acc["writes"] is not None
+            else None
+        )
     return folded, span_hours
 
 
@@ -390,6 +398,7 @@ def build_workload_graph(
                 "idx_scans": stats.get("idx_scan"),
                 "writes": stats.get("writes"),
                 "hot_update_pct": stats.get("hot_update_pct"),
+                "workload_class": stats.get("workload_class"),
                 "folded_children": stats.get("children", 0),
                 "top_queries": _top_queries(acc.queries, by_id, basis),
             }

@@ -1128,8 +1128,19 @@ def _table_health_compute_fn(target_id):
     return lambda cur: compute_all_table_health_findings(cur, target_id)
 
 
+def _config_advisor_compute_fn(target_id):
+    """Like _table_health_compute_fn: the Configuration Advisor's session
+    timeout suggestions (Sprint 12) read this target's lock history from
+    the store, so the deep scan passes target_id too."""
+    return lambda cur: compute_config_advisor_findings(cur, None, target_id)
+
+
 def _deep_scan_checks(target_id) -> list:
-    return [*DEEP_SCAN_CHECKS, ("table health", _table_health_compute_fn(target_id))]
+    checks = [
+        (category, _config_advisor_compute_fn(target_id) if category == "configuration advisor" else compute_fn)
+        for category, compute_fn in DEEP_SCAN_CHECKS
+    ]
+    return [*checks, ("table health", _table_health_compute_fn(target_id))]
 
 
 def _run_deep_scan_checks(target_row, checks) -> None:

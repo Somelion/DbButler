@@ -21,6 +21,12 @@ from app.sql_ident import quote_literal
 # back the whole cluster. Autovacuum workers and plain (non-FULL) VACUUMs
 # are left out: PostgreSQL itself ignores their snapshots when computing the
 # horizon. Every column is cast so the three branches line up in the UNION.
+#
+# A session holds the horizon with its snapshot (backend_xmin) or, idle in a
+# READ COMMITTED transaction that has written something, with its own
+# transaction id (backend_xid): greatest() ignores the NULL one. The last
+# column, application_name (Sprint 12), names the program behind a session
+# in the dead-rows findings.
 XMIN_HOLDERS_QUERY = """
     SELECT
         'backend'::text AS kind,
@@ -29,10 +35,11 @@ XMIN_HOLDERS_QUERY = """
         usename::text AS owner,
         state::text AS state,
         backend_type::text AS detail_type,
-        age(backend_xmin)::bigint AS xmin_age,
-        EXTRACT(EPOCH FROM now() - coalesce(xact_start, backend_start))::bigint AS held_seconds
+        greatest(age(backend_xmin), age(backend_xid))::bigint AS xmin_age,
+        EXTRACT(EPOCH FROM now() - coalesce(xact_start, backend_start))::bigint AS held_seconds,
+        nullif(application_name, '')::text AS application
     FROM pg_stat_activity
-    WHERE backend_xmin IS NOT NULL
+    WHERE (backend_xmin IS NOT NULL OR backend_xid IS NOT NULL)
       AND pid <> pg_backend_pid()
       AND backend_type <> 'autovacuum worker'
       AND (datname IS NULL OR datname = current_database())
@@ -46,7 +53,8 @@ XMIN_HOLDERS_QUERY = """
         NULL::text,
         NULL::text,
         age(transaction)::bigint,
-        EXTRACT(EPOCH FROM now() - prepared)::bigint
+        EXTRACT(EPOCH FROM now() - prepared)::bigint,
+        NULL::text
     FROM pg_prepared_xacts
     WHERE database = current_database()
     UNION ALL
@@ -58,7 +66,8 @@ XMIN_HOLDERS_QUERY = """
         CASE WHEN active THEN 'active' ELSE 'inactive' END,
         slot_type::text,
         greatest(age(xmin), age(catalog_xmin))::bigint,
-        NULL::bigint
+        NULL::bigint,
+        NULL::text
     FROM pg_replication_slots
     WHERE xmin IS NOT NULL OR catalog_xmin IS NOT NULL
 """
@@ -88,7 +97,9 @@ def _held_for(xmin_age, held_seconds) -> str:
     return f"since {xmin_age:,} transactions ago"
 
 
-def _backend_finding(holder, database, owner, state, detail_type, xmin_age, held_seconds, severity) -> dict:
+def _backend_finding(
+    holder, database, owner, state, detail_type, xmin_age, held_seconds, severity, application=None
+) -> dict:
     held = _held_for(xmin_age, held_seconds)
     if detail_type == "walsender":
         return {
@@ -106,7 +117,8 @@ def _backend_finding(holder, database, owner, state, detail_type, xmin_age, held
             "detail": f"pid={holder} backend_type=walsender xmin_age={xmin_age} held_seconds={held_seconds}",
             "severity": severity,
         }
-    who = f"{owner}, {state}" if owner and state else (owner or state or "unknown user")
+    who = ", ".join(part for part in (application and f"application {application}", owner, state) if part)
+    who = who or "unknown user"
     return {
         "id": f"xmin-holder-backend-{holder}",
         "title": f"Session {holder} is holding back vacuum",
@@ -179,15 +191,17 @@ def build_xmin_horizon_status(holder_rows) -> tuple[CategoryStatus, list[dict]]:
         )
 
     rated = []
-    for kind, holder, database, owner, state, detail_type, xmin_age, held_seconds in holder_rows:
+    for row in holder_rows:
+        kind, holder, database, owner, state, detail_type, xmin_age, held_seconds = row[:8]
+        application = row[8] if len(row) > 8 else None
         xmin_age = xmin_age or 0
         severity = xmin_horizon_severity(xmin_age, held_seconds)
-        rated.append((severity, kind, holder, database, owner, state, detail_type, xmin_age, held_seconds))
+        rated.append((severity, kind, holder, database, owner, state, detail_type, xmin_age, held_seconds, application))
     rated.sort(key=lambda r: (SEVERITY_RANK[r[0]], r[7]), reverse=True)
 
     findings = []
     overall = "healthy"
-    for severity, kind, holder, database, owner, state, detail_type, xmin_age, held_seconds in rated:
+    for severity, kind, holder, database, owner, state, detail_type, xmin_age, held_seconds, application in rated:
         overall = worse(overall, severity)
         if severity == "healthy" or len(findings) >= MAX_XMIN_FINDINGS:
             continue
@@ -196,10 +210,12 @@ def build_xmin_horizon_status(holder_rows) -> tuple[CategoryStatus, list[dict]]:
         elif kind == "slot":
             finding = _slot_finding(holder, state, detail_type, xmin_age, severity)
         else:
-            finding = _backend_finding(holder, database, owner, state, detail_type, xmin_age, held_seconds, severity)
+            finding = _backend_finding(
+                holder, database, owner, state, detail_type, xmin_age, held_seconds, severity, application
+            )
         findings.append({"category": CATEGORY, **finding})
 
-    _, kind, holder, _database, _owner, _state, detail_type, xmin_age, held_seconds = rated[0]
+    _, kind, holder, _database, _owner, _state, detail_type, xmin_age, held_seconds, _application = rated[0]
     label = {"prepared": f"prepared transaction {quote_literal(holder)}", "slot": f"slot {holder}"}.get(
         kind, "standby feedback" if detail_type == "walsender" else f"session {holder}"
     )
@@ -208,3 +224,112 @@ def build_xmin_horizon_status(holder_rows) -> tuple[CategoryStatus, list[dict]]:
         CategoryStatus(key=CATEGORY, label="Vacuum Horizon", severity=overall, value=value, detail=f"oldest: {label}"),
         findings,
     )
+
+
+# --- Why a table's dead rows stay (Sprint 12) ----------------------------------
+
+# A holder younger than this is named as the cause of a table's dead rows
+# only when the table's last vacuum ran while it was already open (that
+# vacuum then provably couldn't remove them). Older ones always qualify.
+VACUUM_BLOCKER_MIN_SECONDS = 5 * 60
+# Named in one finding; the Vacuum Horizon tile lists them all.
+MAX_NAMED_BLOCKERS = 3
+
+
+def _holder_from_row(row) -> dict:
+    kind, holder, database, owner, state, detail_type, xmin_age, held_seconds = row[:8]
+    return {
+        "kind": kind,
+        "holder": holder,
+        "database": database,
+        "owner": owner,
+        "state": state,
+        "detail_type": detail_type,
+        "xmin_age": xmin_age or 0,
+        "held_seconds": held_seconds,
+        "application": row[8] if len(row) > 8 else None,
+    }
+
+
+def vacuum_blockers(holder_rows, seconds_since_vacuum: float | None = None) -> list[dict]:
+    """The horizon holders that explain why a table's dead rows aren't
+    going away, oldest first: those past the Vacuum Horizon thresholds,
+    those open for VACUUM_BLOCKER_MIN_SECONDS, an inactive slot, and any
+    holder that was already open when the table was last vacuumed
+    (seconds_since_vacuum ago). Each gets "during_last_vacuum"."""
+    blockers = []
+    for row in holder_rows or []:
+        holder = _holder_from_row(row)
+        held = holder["held_seconds"]
+        during_last_vacuum = held is not None and seconds_since_vacuum is not None and held > seconds_since_vacuum
+        qualifies = (
+            during_last_vacuum
+            or xmin_horizon_severity(holder["xmin_age"], held) != "healthy"
+            or (held is not None and held >= VACUUM_BLOCKER_MIN_SECONDS)
+            or holder["kind"] == "prepared"
+            or (holder["kind"] == "slot" and holder["state"] == "inactive")
+        )
+        if qualifies:
+            blockers.append({**holder, "during_last_vacuum": during_last_vacuum})
+    blockers.sort(key=lambda b: b["xmin_age"], reverse=True)
+    return blockers
+
+
+def describe_blocker(blocker: dict) -> str:
+    """"session 4242 (application billing-worker, user app, idle in
+    transaction, open for 25 min)"."""
+    kind = blocker["kind"]
+    held = format_duration(blocker["held_seconds"]) if blocker["held_seconds"] is not None else None
+    if kind == "prepared":
+        return f"prepared transaction {quote_literal(blocker['holder'])} (prepared {held} ago)"
+    if kind == "slot":
+        return f"replication slot {blocker['holder']} ({blocker['state']}, {blocker['xmin_age']:,} transactions behind)"
+    if blocker["detail_type"] == "walsender":
+        return f"standby connection {blocker['holder']} (hot_standby_feedback, snapshot {held} old)"
+    parts = []
+    if blocker["application"]:
+        parts.append(f"application {blocker['application']}")
+    if blocker["owner"]:
+        parts.append(f"user {blocker['owner']}")
+    if blocker["state"]:
+        parts.append(blocker["state"])
+    if held:
+        parts.append(f"open for {held}")
+    return f"session {blocker['holder']} ({', '.join(parts)})" if parts else f"session {blocker['holder']}"
+
+
+def blocker_fix(blocker: dict) -> str:
+    kind = blocker["kind"]
+    if kind == "prepared":
+        return f"ROLLBACK PREPARED {quote_literal(blocker['holder'])};"
+    if kind == "slot":
+        return f"SELECT pg_drop_replication_slot({quote_literal(blocker['holder'])}); (once its consumer is gone for good)"
+    if blocker["detail_type"] == "walsender":
+        return "end the long query on the standby"
+    return f"SELECT pg_terminate_backend({blocker['holder']});"
+
+
+def vacuum_blocker_note(blockers: list[dict]) -> tuple[str, str, str] | None:
+    """(summary sentence, suggested action, detail tokens) naming up to
+    MAX_NAMED_BLOCKERS holders, or None when nothing holds the horizon."""
+    if not blockers:
+        return None
+    named = blockers[:MAX_NAMED_BLOCKERS]
+    who = "; ".join(describe_blocker(b) for b in named)
+    more = len(blockers) - len(named)
+    if more > 0:
+        who += f"; and {more} more (Dashboard → Vacuum Horizon)"
+    if any(b["during_last_vacuum"] for b in named):
+        lead = " The last vacuum on this table couldn't remove them: "
+    else:
+        lead = " The next vacuum won't be able to remove them either: "
+    summary = (
+        f"{lead}{who} {'is' if len(named) == 1 and more <= 0 else 'are'} holding back the vacuum horizon, so "
+        "VACUUM must keep every row version deleted or updated since then."
+    )
+    action = (
+        f"First end what holds the horizon: {blocker_fix(named[0])} Then vacuum the table. To stop it "
+        "recurring, set idle_in_transaction_session_timeout and fix the code path that leaves transactions open."
+    )
+    detail = " ".join(f"blocked_by={b['kind']}:{b['holder']}" for b in named)
+    return summary, action, detail

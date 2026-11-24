@@ -137,7 +137,15 @@
       "storageToast": "Storage & TOAST",
       "statistics": "Statistics",
       "autovacuumUpdates": "Autovacuum & Updates",
+      "workloadPattern": "Workload pattern",
       "other": "Other"
+    },
+    "workload": {
+      "title": "Workload",
+      "class": "Pattern",
+      "writes": "Writes since stats reset",
+      "writesValue": "{{ins}} inserts · {{upd}} updates · {{del}} deletes",
+      "writesHint": "Row inserts, updates and deletes counted since the statistics were last reset — what the pattern is read from."
     },
     "columnHeaders": {
       "column": {
@@ -159,6 +167,10 @@
       "distinct": {
         "label": "Distinct",
         "hint": "Estimated number of distinct values (pg_stats.n_distinct). A non-negative number is an absolute count; a negative number is a fraction of all rows (e.g. -0.5 means about half the rows are distinct)."
+      },
+      "correlation": {
+        "label": "Correlation",
+        "hint": "How closely this column's values follow the physical order of the rows (pg_stats.correlation): near 1 or -1, a BRIN index on it works well; near 0, it doesn't."
       },
       "statsTarget": {
         "label": "Stats target",
@@ -207,7 +219,14 @@
       "vacuumStatus": "Vacuum status",
       "running": "Running ({{details}})",
       "notRunning": "Not running",
-      "vacuumStatusHint": "Whether a VACUUM (manual or autovacuum) is actively running on this table right now, from pg_stat_progress_vacuum. Only reflects the current instant, not history."
+      "vacuumStatusHint": "Whether a VACUUM (manual or autovacuum) is actively running on this table right now, from pg_stat_progress_vacuum. Only reflects the current instant, not history.",
+      "trigger": "Autovacuum starts at",
+      "triggerValue_one": "{{rows}} dead row",
+      "triggerValue_other": "{{rows}} dead rows",
+      "triggerHint": "threshold {{threshold}} + scale factor {{factor}}% × live rows. Autovacuum vacuums this table once its dead rows pass this number.",
+      "overrides": "Table overrides",
+      "noOverrides": "none (server defaults)",
+      "overridesHint": "This table's own autovacuum and fillfactor storage parameters (ALTER TABLE … SET), which replace the server-wide settings for it."
     },
     "columnsTitle": "Columns",
     "default": "default",

@@ -127,6 +127,35 @@ def root_blockers(sessions: list[dict]) -> list[int]:
     return sorted(pid for pid in blocking if pid not in blocked_pids)
 
 
+def blocked_behind(root: int, sessions: list[dict]) -> int:
+    """Sessions waiting behind `root`, directly or further down the chain."""
+    waiting: set[int] = set()
+    frontier = {root}
+    while frontier:
+        nxt = {s["pid"] for s in sessions if set(s.get("blocked_by") or []) & frontier} - waiting
+        waiting |= nxt
+        frontier = nxt
+    return len(waiting)
+
+
+def main_root_blocker(sessions: list[dict]) -> dict | None:
+    """The root blocker with the most sessions behind it (Sprint 12), as
+    {pid, blocked, application_name, usename, state, query, xact_seconds,
+    state_seconds}. A root that isn't in the snapshot (pid 0 = a prepared
+    transaction, or a session in another database) has only pid and
+    blocked."""
+    roots = root_blockers(sessions)
+    if not roots:
+        return None
+    pid = max(roots, key=lambda p: (blocked_behind(p, sessions), -p))
+    session = next((s for s in sessions if s["pid"] == pid), None)
+    summary = {"pid": pid, "blocked": blocked_behind(pid, sessions)}
+    if session is not None:
+        for key in ("application_name", "usename", "state", "query", "xact_seconds", "state_seconds"):
+            summary[key] = session.get(key)
+    return summary
+
+
 @dataclass
 class SnapshotSummary:
     collected_at: datetime

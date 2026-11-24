@@ -4,6 +4,7 @@ import FindingCard from "./FindingCard";
 import { useFindingStates } from "./findingLifecycle";
 import CollapsibleGroup from "./CollapsibleGroup";
 import HeaderHint from "./HeaderHint";
+import WorkloadClassChip from "./WorkloadClassChip";
 import tableStyles from "./components/Table.module.css";
 import styles from "./TableHealthDetail.module.css";
 
@@ -21,12 +22,33 @@ const FINDING_GROUPS = [
   { prefix: "table-health-wide-column-", label: "detail.groups.storageToast" },
   { prefix: "table-health-low-stats-target-", label: "detail.groups.statistics" },
   { prefix: "table-health-autovacuum-scale-", label: "detail.groups.autovacuumUpdates" },
+  { prefix: "table-health-autovacuum-tune-", label: "detail.groups.autovacuumUpdates" },
   { prefix: "table-health-hot-update-ratio-", label: "detail.groups.autovacuumUpdates" },
+  { prefix: "table-health-append-only-", label: "detail.groups.workloadPattern" },
 ];
 const OTHER_GROUP = "detail.groups.other";
 
+// Mirrors the backend's Table Health Apply allow-list (routers/
+// table_health.py::ALLOWED_APPLY_STATEMENT): only ALTER TABLE / ANALYZE get
+// a button; anything else (a BRIN CREATE INDEX) is copy-and-run.
+const APPLYABLE = /^\s*(ALTER\s+TABLE|ANALYZE)\s/i;
+const isApplyable = (ddl) => {
+  const statements = (ddl ?? "").split(";").map((s) => s.trim()).filter(Boolean);
+  return statements.length > 0 && statements.every((s) => APPLYABLE.test(s));
+};
+
 // Translation keys under detail.columnHeaders.<id>.{label,hint}.
-const COLUMN_HEADERS = ["column", "type", "avgWidth", "nullPct", "distinct", "statsTarget", "indexed", "storage"];
+const COLUMN_HEADERS = [
+  "column",
+  "type",
+  "avgWidth",
+  "nullPct",
+  "distinct",
+  "correlation",
+  "statsTarget",
+  "indexed",
+  "storage",
+];
 
 function groupFindings(findings) {
   const order = [];
@@ -122,7 +144,50 @@ export default function TableHealthDetail({ targetId, detail, onArchive, onApply
             }
             hint={t("detail.autovacuum.vacuumStatusHint")}
           />
+          {autovacuum.autovacuum_trigger != null && (
+            <Stat
+              label={t("detail.autovacuum.trigger")}
+              value={t("detail.autovacuum.triggerValue", {
+                count: autovacuum.autovacuum_trigger,
+                rows: autovacuum.autovacuum_trigger.toLocaleString(),
+              })}
+              hint={t("detail.autovacuum.triggerHint", {
+                threshold: (autovacuum.vacuum_threshold ?? 0).toLocaleString(),
+                factor: (autovacuum.vacuum_scale_factor * 100).toFixed(0),
+              })}
+            />
+          )}
+          <Stat
+            label={t("detail.autovacuum.overrides")}
+            value={
+              Object.keys(autovacuum.overrides ?? {}).length > 0
+                ? Object.entries(autovacuum.overrides)
+                    .map(([name, value]) => `${name}=${value}`)
+                    .join(", ")
+                : t("detail.autovacuum.noOverrides")
+            }
+            hint={t("detail.autovacuum.overridesHint")}
+          />
         </StatGroup>
+
+        {autovacuum.workload_class && (
+          <StatGroup title={t("detail.workload.title")}>
+            <Stat
+              label={t("detail.workload.class")}
+              value={<WorkloadClassChip workloadClass={autovacuum.workload_class} showAll />}
+              hint={t(`common:workloadClass.${autovacuum.workload_class}.hint`)}
+            />
+            <Stat
+              label={t("detail.workload.writes")}
+              value={t("detail.workload.writesValue", {
+                ins: autovacuum.n_tup_ins.toLocaleString(),
+                upd: autovacuum.n_tup_upd.toLocaleString(),
+                del: autovacuum.n_tup_del.toLocaleString(),
+              })}
+              hint={t("detail.workload.writesHint")}
+            />
+          </StatGroup>
+        )}
       </div>
 
       {columns.length > 0 && (
@@ -155,6 +220,9 @@ export default function TableHealthDetail({ targetId, detail, onArchive, onApply
                       {col.n_distinct != null ? col.n_distinct : "—"}
                     </td>
                     <td className={`${tableStyles.td} ${styles.cell} ${styles.secondary}`}>
+                      {col.correlation != null ? col.correlation.toFixed(2) : "—"}
+                    </td>
+                    <td className={`${tableStyles.td} ${styles.cell} ${styles.secondary}`}>
                       {col.attstattarget === -1 || col.attstattarget == null ? t("detail.default") : col.attstattarget}
                     </td>
                     <td className={`${tableStyles.td} ${styles.cell} ${styles.secondary}`}>
@@ -182,7 +250,7 @@ export default function TableHealthDetail({ targetId, detail, onArchive, onApply
                     key={finding.id}
                     finding={finding}
                     onArchive={() => onArchive(finding)}
-                    onApply={() => onApply(finding)}
+                    onApply={onApply && isApplyable(finding.recommended_ddl) ? () => onApply(finding) : undefined}
                     firstSeenAt={firstSeenByFindingId[finding.id]}
                     lifecycleTargetId={targetId}
                     state={findingStates[finding.id]}

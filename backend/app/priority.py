@@ -66,6 +66,8 @@ RISK_CLASS_PREFIXES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "connection-pool-high",
             "locks-blocked",
             "pooler-",
+            # Sprint 12: timeouts keep one forgotten session from stalling everyone.
+            "policy-",
         ),
     ),
     (
@@ -105,6 +107,7 @@ RISK_CLASS_PREFIXES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "partition-candidate-",
             "uuid-fragmentation-",
             "select-star",
+            "table-health-append-only-",
         ),
     ),
 )
@@ -163,6 +166,8 @@ HEURISTIC_PREFIXES = (
     "table-health-dead-tuple-forecast-",
     "write-amplification-",
     "consolidate-index-",
+    "table-health-autovacuum-tune-",
+    "table-health-append-only-",
 )
 
 # --- Effort -----------------------------------------------------------------------
@@ -197,6 +202,9 @@ QUICK_PREFIXES = (
     "redundant-index-",
     "unused-fk-index-",
     "unvalidated-constraint-",
+    "autovacuum-throttled",
+    "table-health-autovacuum-tune-",
+    "policy-",
 )
 
 PROJECT_PREFIXES = (

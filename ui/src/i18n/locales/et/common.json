@@ -58,6 +58,28 @@
   "coverage": {
     "text": "Andmeid on {{covered}} ulatuses viimase {{window}} jooksul"
   },
+  "workloadClass": {
+    "queue": {
+      "label": "järjekord / lukk",
+      "hint": "Read lisatakse ja eemaldatakse uuesti (töö- või väljundjärjekord) või uuendatakse samu üksikuid ridu ikka ja jälle (lukutabel). Surnud read on siin tavalised: jälgi tabeli suurust (paisumist) ja lase autovacuumil käivituda ridade arvu järgi."
+    },
+    "append_only": {
+      "label": "ainult lisamine",
+      "hint": "Peaaegu iga kirjutus on lisamine (logid, sündmused, mõõtmised). Tavaliselt tasub ära BRIN-indeks lisamisjärjekorras veerul ja ajapõhine partitsioneerimine."
+    },
+    "hot_update": {
+      "label": "sage uuendus",
+      "hint": "Enamik kirjutusi uuendab olemasolevaid ridu. Kõige olulisemad on HOT-uuendused (fillfactor) ja varasem autovacuumi käivitus."
+    },
+    "mixed": {
+      "label": "segakoormus",
+      "hint": "Lisamised, uuendused ja kustutused, ilma et üks domineeriks."
+    },
+    "quiet": {
+      "label": "vaikne",
+      "hint": "Statistika nullimisest saadik on liiga vähe kirjutusi, et mustrit öelda."
+    }
+  },
   "screens": {
     "dashboard": "Töölaud",
     "activity": "Tegevused",

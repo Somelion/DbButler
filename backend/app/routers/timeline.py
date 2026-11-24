@@ -26,6 +26,7 @@ from app.time_machine import (
     collector_outages,
     group_incidents,
     incident_facts,
+    main_root_blocker,
     root_blockers,
 )
 
@@ -156,9 +157,34 @@ def _load_series(cur, target_id, start, end) -> list[dict]:
     return series
 
 
+# The snapshot with the most blocked sessions inside an incident: where its
+# root blocker is named from (Sprint 12).
+INCIDENT_PEAK_SQL = """
+    SELECT sessions FROM lock_snapshots
+    WHERE target_id = %s AND collected_at >= %s AND collected_at <= %s
+    ORDER BY blocked_count DESC, collected_at
+    LIMIT 1
+"""
+# Incidents get a root blocker only up to this many per window (newest
+# first), so a week of flapping locks stays one cheap request.
+MAX_INCIDENT_ROOTS = 50
+
+
 def _load_incidents(cur, target_id, start, end) -> list[dict]:
+    """Incidents in the window, each with the root blocker of its worst
+    moment: pid, application, user, state, masked query (stored masked) and
+    how many sessions waited behind it."""
     cur.execute(LOCK_SNAPSHOTS_SQL, (target_id, start, end))
-    return group_incidents([SnapshotSummary(*row) for row in cur.fetchall()])
+    incidents = group_incidents([SnapshotSummary(*row) for row in cur.fetchall()])
+    for index, incident in enumerate(reversed(incidents)):
+        incident["root_blocker"] = None
+        if index >= MAX_INCIDENT_ROOTS:
+            continue
+        cur.execute(INCIDENT_PEAK_SQL, (target_id, incident["start"], incident["end"]))
+        row = cur.fetchone()
+        if row:
+            incident["root_blocker"] = main_root_blocker(row[0])
+    return incidents
 
 
 def _load_outages(cur, target_id, start, end) -> list[dict]:

@@ -11,6 +11,7 @@ import HeaderHint from "./HeaderHint";
 import TableHealthDetail from "./TableHealthDetail";
 import CategoryFilterDropdown from "./CategoryFilterDropdown";
 import { useFirstSeenMap } from "./useFirstSeenMap";
+import WorkloadClassChip from "./WorkloadClassChip";
 import {
   Alert,
   Card,
@@ -793,6 +794,7 @@ function TableRow({
             <ChevronRight size={14} className={`${tableStyles.chevron} ${styles.nameChevron}`} aria-hidden="true" />
             <TableName name={table.table_name} fullName={`${fullName} — ${t("row.showSuggestions")}`} />
           </button>
+          <WorkloadClassChip workloadClass={table.workload_class} className={styles.classChip} />
         </td>
         <td
           className={`${tableStyles.td} ${tableStyles.mono} ${styles.secondary}`}

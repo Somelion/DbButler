@@ -135,6 +135,7 @@
     "seqRowsRead": "Järjestikskannimisel loetud read",
     "rowsWritten": "Kirjutatud read",
     "hotUpdates": "HOT-uuendused",
+    "writePattern": "Kirjutusmuster",
     "partitions": "Partitsioonid / tükid",
     "openTableHealth": "Ava tabelite tervises",
     "indexAdvisor": "Indeksinõustaja",

@@ -33,6 +33,9 @@ class ColumnDetail(NamedTuple):
     attstattarget: int | None
     is_indexed: bool
     storage: str
+    # pg_stats.correlation: how closely the column's order follows the
+    # table's physical order (±1 = perfectly). BRIN only works near ±1.
+    correlation: float | None = None
 
 
 def find_never_vacuumed(schema_name, table_name, n_live_tup, last_vacuum, last_autovacuum) -> list[dict]:
@@ -68,7 +71,7 @@ def find_never_analyzed(schema_name, table_name, n_live_tup, last_analyze, last_
 
 
 def find_dead_tuple_finding(
-    schema_name, table_name, dead_pct, severity, vacuum_phase=None, vacuum_progress_pct=None
+    schema_name, table_name, dead_pct, severity, vacuum_phase=None, vacuum_progress_pct=None, blocker_note=None
 ) -> list[dict]:
     """Restates Table Health's own dead_pct/severity as an actionable card,
     same thresholds (severity.py::dead_pct_severity) as the column already
@@ -76,7 +79,11 @@ def find_dead_tuple_finding(
     vacuum_phase/vacuum_progress_pct (from pg_stat_progress_vacuum, routers/
     table_health.py) fold in whether a vacuum is already running on this
     table right now, so a DBA looking at a critical dead-tuple % isn't told
-    to do something that's already in flight."""
+    to do something that's already in flight.
+
+    blocker_note (Sprint 12): xmin_horizon.vacuum_blocker_note's (summary,
+    action, detail) when something holds back the vacuum horizon — the
+    cause is named, and ending it comes before vacuuming."""
     if severity == "healthy":
         return []
 
@@ -93,14 +100,21 @@ def find_dead_tuple_finding(
             "Run Vacuum from this screen, or lower this table's autovacuum_vacuum_scale_factor if this recurs."
         )
 
+    cause, detail_extra = "", ""
+    if blocker_note:
+        cause, suggested_action, detail_extra = blocker_note[0], blocker_note[1], " " + blocker_note[2]
+
     return [
         {
             "id": f"table-health-dead-tuples-{schema_name}-{table_name}",
             "category": CATEGORY,
             "severity": severity,
             "title": f"{schema_name}.{table_name} is accumulating dead rows",
-            "summary": f"About {dead_pct:.0f}% of this table's rows are dead but not yet reclaimed by vacuum.{progress_note}",
-            "detail": f"dead_pct={dead_pct:.1f}" + (f" vacuum_phase={vacuum_phase}" if vacuum_phase else ""),
+            "summary": (
+                f"About {dead_pct:.0f}% of this table's rows are dead but not yet reclaimed by vacuum."
+                f"{cause}{progress_note}"
+            ),
+            "detail": f"dead_pct={dead_pct:.1f}" + (f" vacuum_phase={vacuum_phase}" if vacuum_phase else "") + detail_extra,
             "suggested_action": suggested_action,
         }
     ]
@@ -405,5 +419,166 @@ def find_low_hot_update_ratio_candidate(schema_name, table_name, n_tup_upd, n_tu
             "recommended_ddl": (
                 f"ALTER TABLE {quote_qualified(schema_name, table_name)} SET (fillfactor = {SUGGESTED_FILLFACTOR});"
             ),
+        }
+    ]
+
+
+# --- Workload-class advice (Sprint 12, app/workload_class.py) -----------------
+
+# Queue / lock tables: trigger autovacuum on an absolute number of dead rows
+# instead of a share of a row count that swings all day, and don't throttle
+# a vacuum that is small anyway. The threshold is a fifth of the current
+# rows, rounded to thousands, between these bounds.
+QUEUE_VACUUM_THRESHOLD_MIN = 1_000
+QUEUE_VACUUM_THRESHOLD_MAX = 50_000
+QUEUE_NO_COST_DELAY_MAX_BYTES = 1024**3
+# Hot-update tables: only worth a per-table scale factor from this size.
+HOT_UPDATE_TUNE_MIN_ROWS = 100_000
+HOT_UPDATE_SCALE_FACTOR = 0.05
+
+
+def suggest_autovacuum_settings(
+    workload_class: str | None, n_live_tup: int, total_bytes: int | None, effective_scale_factor: float
+) -> dict[str, str]:
+    """Per-table autovacuum options for a hot table, as {option: value}.
+    Empty when the class needs nothing special."""
+    if workload_class == "queue":
+        threshold = round(0.2 * n_live_tup / 1000) * 1000
+        threshold = min(QUEUE_VACUUM_THRESHOLD_MAX, max(QUEUE_VACUUM_THRESHOLD_MIN, threshold))
+        settings = {"autovacuum_vacuum_scale_factor": "0", "autovacuum_vacuum_threshold": str(threshold)}
+        if total_bytes is not None and total_bytes <= QUEUE_NO_COST_DELAY_MAX_BYTES:
+            settings["autovacuum_vacuum_cost_delay"] = "0"
+        return settings
+    if workload_class == "hot_update" and n_live_tup >= HOT_UPDATE_TUNE_MIN_ROWS:
+        factor = (
+            SUGGESTED_AUTOVACUUM_VACUUM_SCALE_FACTOR
+            if n_live_tup >= AUTOVACUUM_SCALE_FACTOR_ROW_THRESHOLD
+            else HOT_UPDATE_SCALE_FACTOR
+        )
+        if effective_scale_factor <= factor:
+            return {}
+        return {"autovacuum_vacuum_scale_factor": str(factor), "autovacuum_analyze_scale_factor": str(factor)}
+    return {}
+
+
+def find_autovacuum_tuning(
+    schema_name,
+    table_name,
+    workload_class,
+    n_live_tup,
+    total_bytes,
+    effective_scale_factor,
+    overrides: dict[str, str],
+    dead_rows_piling: bool,
+) -> list[dict]:
+    """A ready-to-review ALTER TABLE … SET (…) for a queue or hot-update
+    table, leaving out any option the table already overrides. Attention
+    when dead rows are piling up now, otherwise a suggestion."""
+    suggested = suggest_autovacuum_settings(workload_class, n_live_tup, total_bytes, effective_scale_factor)
+    suggested = {name: value for name, value in suggested.items() if name not in overrides}
+    if not suggested:
+        return []
+    options = ", ".join(f"{name} = {value}" for name, value in suggested.items())
+    current = ", ".join(f"{name}={value}" for name, value in sorted(overrides.items())) or "none"
+    if workload_class == "queue":
+        title = f"{schema_name}.{table_name} is a queue or lock table: let autovacuum trigger on a row count"
+        why = (
+            "Rows are inserted and removed (or the same few rows updated) over and over, so the live row count, "
+            "and with it a percentage-based trigger, swings all day. A fixed dead-row threshold makes autovacuum "
+            "run as soon as there's real work, and a small table needs no throttling."
+        )
+    else:
+        title = f"{schema_name}.{table_name} is update-heavy: vacuum it sooner"
+        why = (
+            f"Most writes to this table update existing rows. At {effective_scale_factor * 100:.0f}% of "
+            f"{n_live_tup:,} rows, autovacuum waits for a lot of dead rows before it starts; a smaller scale "
+            "factor keeps each vacuum short and the table compact."
+        )
+    return [
+        {
+            "id": f"table-health-autovacuum-tune-{schema_name}-{table_name}",
+            "category": CATEGORY,
+            "severity": "attention" if dead_rows_piling else "unknown",
+            "title": title,
+            "summary": f"{why} Current per-table overrides: {current}.",
+            "detail": f"workload_class={workload_class} n_live_tup={n_live_tup} overrides={current} suggested={options}",
+            "suggested_action": (
+                "Review the statement below and apply it. It only changes this table's storage parameters "
+                "(a brief catalog lock); ALTER TABLE … RESET (…) undoes it."
+            ),
+            "recommended_ddl": f"ALTER TABLE {quote_qualified(schema_name, table_name)} SET ({options});",
+        }
+    ]
+
+
+APPEND_ONLY_MIN_BYTES = 1024**3
+BRIN_MIN_CORRELATION = 0.9
+_BRIN_TYPE_PREFIXES = ("timestamp", "date")
+_BRIN_INTEGER_TYPES = ("bigint", "integer")
+
+
+def brin_column(column_rows) -> ColumnDetail | None:
+    """The column whose values follow the physical row order closely
+    enough for BRIN: a timestamp/date first, else an integer key."""
+    candidates = [
+        col
+        for col in column_rows
+        if col.correlation is not None
+        and abs(col.correlation) >= BRIN_MIN_CORRELATION
+        and (col.data_type.startswith(_BRIN_TYPE_PREFIXES) or col.data_type in _BRIN_INTEGER_TYPES)
+    ]
+    candidates.sort(key=lambda col: (not col.data_type.startswith(_BRIN_TYPE_PREFIXES), -abs(col.correlation)))
+    return candidates[0] if candidates else None
+
+
+def find_append_only_candidate(schema_name, table_name, workload_class, table_bytes, column_rows) -> list[dict]:
+    """An append-only table of APPEND_ONLY_MIN_BYTES or more: a BRIN index
+    on its insertion-ordered column answers range queries for a tiny
+    fraction of a B-tree's size, and time partitioning turns retention into
+    DROP TABLE instead of DELETE + VACUUM."""
+    if workload_class != "append_only" or (table_bytes or 0) < APPEND_ONLY_MIN_BYTES:
+        return []
+    column = brin_column(column_rows)
+    size_gb = table_bytes / 1024**3
+    if column:
+        brin = (
+            f"{column.attname} ({column.data_type}) follows the physical row order (correlation "
+            f"{column.correlation:.2f}), so a BRIN index on it serves range filters on it at a fraction of a "
+            "B-tree's size."
+        )
+        index_name = f"{table_name}_{column.attname}_brin"
+        ddl = (
+            f"CREATE INDEX CONCURRENTLY {quote_ident(index_name)} "
+            f"ON {quote_qualified(schema_name, table_name)} USING brin ({quote_ident(column.attname)});"
+        )
+        action = (
+            "Check the queries filter on that column by range first (Query Intelligence, Workload Map). Build "
+            "the index with the statement below (CONCURRENTLY: reads and writes carry on), then see whether a "
+            "B-tree on the same column can go."
+        )
+    else:
+        brin = (
+            "No column follows the physical row order closely enough for BRIN yet (run Analyze if the table "
+            "hasn't been analyzed recently)."
+        )
+        ddl = None
+        action = "Analyze the table and look again; plan time partitioning if old rows are deleted by age."
+    detail = f"workload_class=append_only table_bytes={table_bytes}"
+    if column:
+        detail += f" brin_column={column.attname} correlation={column.correlation:.3f}"
+    return [
+        {
+            "id": f"table-health-append-only-{schema_name}-{table_name}",
+            "category": CATEGORY,
+            "severity": "unknown",
+            "title": f"{schema_name}.{table_name} is append-only ({size_gb:.1f} GB): consider BRIN and partitioning",
+            "summary": (
+                f"Almost every write to this table is an insert. {brin} If old rows are removed by age, "
+                "range-partition it by time, so retention becomes dropping a partition instead of a big DELETE "
+                "followed by VACUUM."
+            ),
+            "detail": detail,
+            "suggested_action": action,
+            "recommended_ddl": ddl,
         }
     ]

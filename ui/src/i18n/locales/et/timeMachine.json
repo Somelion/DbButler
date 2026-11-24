@@ -83,6 +83,11 @@
     "snapshots_one": "{{count}} hetktõmmis",
     "snapshots_other": "{{count}} hetktõmmist",
     "replay": "Taasesita",
+    "root_one": "Ahela algus: seanss {{pid}} ({{who}}), selle taga ootab {{count}} seanss",
+    "root_other": "Ahela algus: seanss {{pid}} ({{who}}), selle taga ootab {{count}} seanssi",
+    "rootUser": "kasutaja {{user}}",
+    "rootPrepared_one": "Ahela algus: ettevalmistatud tehing, selle taga ootab {{count}} seanss",
+    "rootPrepared_other": "Ahela algus: ettevalmistatud tehing, selle taga ootab {{count}} seanssi",
     "explain": "Selgita"
   },
   "events": {

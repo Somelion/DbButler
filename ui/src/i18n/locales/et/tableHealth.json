@@ -137,7 +137,15 @@
       "storageToast": "Salvestus ja TOAST",
       "statistics": "Statistika",
       "autovacuumUpdates": "Autovacuum ja uuendused",
+      "workloadPattern": "Koormusmuster",
       "other": "Muu"
+    },
+    "workload": {
+      "title": "Koormus",
+      "class": "Muster",
+      "writes": "Kirjutused statistika nullimisest",
+      "writesValue": "{{ins}} lisamist · {{upd}} uuendust · {{del}} kustutust",
+      "writesHint": "Ridade lisamised, uuendused ja kustutused alates statistika viimasest nullimisest — neist loetakse muster."
     },
     "columnHeaders": {
       "column": {
@@ -159,6 +167,10 @@
       "distinct": {
         "label": "Erinevaid",
         "hint": "Erinevate väärtuste hinnanguline arv (pg_stats.n_distinct). Mittenegatiivne arv on absoluutne arv; negatiivne arv on osa kõigist ridadest (nt -0.5 tähendab, et umbes pooled read on erinevad)."
+      },
+      "correlation": {
+        "label": "Korrelatsioon",
+        "hint": "Kui täpselt selle veeru väärtused järgivad ridade füüsilist järjekorda (pg_stats.correlation): 1 või -1 lähedal töötab sellel BRIN-indeks hästi, 0 lähedal mitte."
       },
       "statsTarget": {
         "label": "Statistika siht",
@@ -207,7 +219,14 @@
       "vacuumStatus": "Vacuumi olek",
       "running": "Käib ({{details}})",
       "notRunning": "Ei käi",
-      "vacuumStatusHint": "Kas sellel tabelil käib praegu VACUUM (käsitsi või autovacuum), vaate pg_stat_progress_vacuum põhjal. Näitab ainult hetkeseisu, mitte ajalugu."
+      "vacuumStatusHint": "Kas sellel tabelil käib praegu VACUUM (käsitsi või autovacuum), vaate pg_stat_progress_vacuum põhjal. Näitab ainult hetkeseisu, mitte ajalugu.",
+      "trigger": "Autovacuum käivitub",
+      "triggerValue_one": "{{rows}} surnud rea juures",
+      "triggerValue_other": "{{rows}} surnud rea juures",
+      "triggerHint": "lävi {{threshold}} + skaalategur {{factor}}% × elusad read. Autovacuum puhastab tabeli, kui surnud ridu on üle selle arvu.",
+      "overrides": "Tabeli seaded",
+      "noOverrides": "puuduvad (serveri vaikeväärtused)",
+      "overridesHint": "Selle tabeli enda autovacuumi ja fillfactori salvestusparameetrid (ALTER TABLE … SET), mis asendavad tema jaoks serveri üldseaded."
     },
     "columnsTitle": "Veerud",
     "default": "vaikimisi",

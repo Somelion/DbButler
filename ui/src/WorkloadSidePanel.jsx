@@ -9,6 +9,7 @@ import { targetKey } from "./queryClient";
 import { screenPath } from "./routes";
 import { Alert, Badge, SeverityBadge, Skeleton } from "./components";
 import { EDGE_KINDS, SEVERITY_LABELS, isUnindexedFkEdge } from "./workloadKinds";
+import WorkloadClassChip from "./WorkloadClassChip";
 
 const formatCount = (value) => (value == null ? "—" : Math.round(value).toLocaleString());
 
@@ -77,6 +78,7 @@ function TablePanel({ targetId, hours, until, node, edges, onSelect, onClose }) 
     <>
       <PanelHeader title={node.id} onClose={onClose}>
         <SeverityBadge severity={node.severity ?? "healthy"} label={severityLabel} />
+        <WorkloadClassChip workloadClass={node.workload_class} />
       </PanelHeader>
 
       <dl className={styles.stats}>
@@ -107,6 +109,12 @@ function TablePanel({ targetId, hours, until, node, edges, onSelect, onClose }) 
         <div>
           <dt>{t("panel.hotUpdates")}</dt>
           <dd>{node.hot_update_pct == null ? "—" : `${node.hot_update_pct}%`}</dd>
+        </div>
+        <div>
+          <dt>{t("panel.writePattern")}</dt>
+          <dd title={node.workload_class ? t(`common:workloadClass.${node.workload_class}.hint`) : undefined}>
+            {node.workload_class ? t(`common:workloadClass.${node.workload_class}.label`) : "—"}
+          </dd>
         </div>
         {node.folded_children > 0 && (
           <div>

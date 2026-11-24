@@ -135,6 +135,7 @@
     "seqRowsRead": "Seq-scan rows read",
     "rowsWritten": "Rows written",
     "hotUpdates": "HOT updates",
+    "writePattern": "Write pattern",
     "partitions": "Partitions / chunks",
     "openTableHealth": "Open in Table Health",
     "indexAdvisor": "Index Advisor",

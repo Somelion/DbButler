@@ -83,6 +83,11 @@
     "snapshots_one": "{{count}} snapshot",
     "snapshots_other": "{{count}} snapshots",
     "replay": "Replay",
+    "root_one": "Root blocker: session {{pid}} ({{who}}), {{count}} session waiting behind it",
+    "root_other": "Root blocker: session {{pid}} ({{who}}), {{count}} sessions waiting behind it",
+    "rootUser": "user {{user}}",
+    "rootPrepared_one": "Root blocker: a prepared transaction, {{count}} session waiting behind it",
+    "rootPrepared_other": "Root blocker: a prepared transaction, {{count}} sessions waiting behind it",
     "explain": "Explain"
   },
   "events": {

@@ -1,7 +1,7 @@
 """Table Health's live/dead counts after a statistics reset
 (app/live_tuples.py): the SQL fallback to pg_class.reltuples, the estimate
 flag through the row builders, and the TimescaleDB rollup keeping the
-17-column row shape."""
+19-column row shape."""
 
 from datetime import datetime, timezone
 
@@ -14,7 +14,9 @@ from app.scheduler import TABLE_METRICS_QUERY
 from app.timescaledb_health import aggregate_hypertable_rows
 
 
-def health_row(schema, table, live, dead, estimated=False, vacuumed=None, cache_hit=None, blocks_read=None):
+def health_row(
+    schema, table, live, dead, estimated=False, vacuumed=None, cache_hit=None, blocks_read=None, ins=0, upd=0, dele=0
+):
     return (
         schema,
         table,
@@ -29,10 +31,12 @@ def health_row(schema, table, live, dead, estimated=False, vacuumed=None, cache_
         cache_hit,
         1,
         0,
-        0,
+        upd,
         0,
         estimated,
         blocks_read,
+        ins,
+        dele,
     )
 
 
@@ -99,7 +103,7 @@ def test_hypertable_rollup_keeps_the_estimate_flag():
     )
     out = {(r[0], r[1]): r for r in aggregate_hypertable_rows(rows, cursor)}
     hypertable = out[("public", "metrics")]
-    assert len(hypertable) == 17
+    assert len(hypertable) == 19
     assert hypertable[2] == 1200 and hypertable[3] == 12
     assert hypertable[15] is True
     assert out[("public", "plain")][15] is False

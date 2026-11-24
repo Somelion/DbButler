@@ -175,6 +175,7 @@ const CONFIG_GROUPS = [
   { prefix: "random-page-cost-", label: "Planner Cost Settings", key: "plannerCostSettings" },
   { prefix: "pg-stat-statements-eviction", label: "pg_stat_statements Coverage", key: "pgStatStatementsCoverage" },
   { prefix: "version-eol-", label: "PostgreSQL Version Support", key: "postgresVersionSupport" },
+  { prefix: "policy-", label: "Session Timeouts", key: "sessionTimeouts" },
 ];
 
 const REPLICATION_GROUPS = [

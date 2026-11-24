@@ -103,6 +103,27 @@ function useTimeParams() {
   return { hours, until, at, update };
 }
 
+// Who was at the head of the lock chain at the incident's worst moment
+// (Sprint 12): pid, application, user, state and its (masked) query.
+function RootBlocker({ root, t }) {
+  if (root.pid === 0) {
+    return <span className={styles.rootBlocker}>{t("incidents.rootPrepared", { count: root.blocked })}</span>;
+  }
+  const who = [root.application_name, root.usename && t("incidents.rootUser", { user: root.usename }), root.state]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <span className={styles.rootBlocker}>
+      {t("incidents.root", { pid: root.pid, who: who || "—", count: root.blocked })}
+      {root.query && (
+        <code className={styles.rootQuery} title={root.query}>
+          {root.query}
+        </code>
+      )}
+    </span>
+  );
+}
+
 function ExplainDialog({ result, error, pending, onClose, open }) {
   const { t } = useTranslation("timeMachine");
   return (
@@ -481,6 +502,7 @@ export default function TimeMachineScreen({ targetId }) {
                         ` · ${t("longestWait", { seconds: incident.max_wait_seconds })}`}{" "}
                       · {t("incidents.snapshots", { count: incident.snapshots })}
                     </span>
+                    {incident.root_blocker && <RootBlocker root={incident.root_blocker} t={t} />}
                     <span className={styles.incidentActions}>
                       <button type="button" className="button-secondary button-sm" onClick={() => startReplay(incident)}>
                         <Play size={13} aria-hidden="true" />

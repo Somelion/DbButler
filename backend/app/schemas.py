@@ -195,6 +195,10 @@ class TableHealthRow(BaseModel):
     total_bytes_as_of: datetime | None = None
     cache_hit_pct: float | None
     cache_hit_pct_severity: str
+    # Sprint 12 (app/workload_class.py): queue | append_only | hot_update |
+    # mixed | quiet, from the write counters since the stats reset. A queue
+    # table's dead_pct_severity is always healthy: judge it by bloat.
+    workload_class: str | None = None
 
 
 class TableHealthResponse(BaseModel):
@@ -836,6 +840,7 @@ class TableColumnDetail(BaseModel):
     attstattarget: int | None
     is_indexed: bool
     storage: str  # 'plain' | 'extended' | 'external' | 'main'
+    correlation: float | None = None  # pg_stats.correlation (Sprint 12)
 
 
 class TableStorageDetail(BaseModel):
@@ -866,6 +871,16 @@ class TableAutovacuumDetail(BaseModel):
     vacuum_in_progress: bool
     vacuum_phase: str | None = None
     vacuum_progress_pct: float | None = None
+    # Sprint 12: the workload class (app/workload_class.py) and the inputs
+    # behind it, this table's own storage-parameter overrides
+    # ({"autovacuum_vacuum_threshold": "5000", …}), and the dead-row count
+    # at which autovacuum starts on it (threshold + scale factor × live rows).
+    workload_class: str | None = None
+    n_tup_ins: int = 0
+    n_tup_del: int = 0
+    vacuum_threshold: int | None = None
+    autovacuum_trigger: int | None = None
+    overrides: dict[str, str] = {}
 
 
 class TableHealthDetailResponse(BaseModel):
@@ -968,6 +983,9 @@ class WorkloadNode(BaseModel):
     idx_scans: int | None
     writes: int | None
     hot_update_pct: float | None
+    # Sprint 12 (app/workload_class.py), from the counter growth over the
+    # window: queue | append_only | hot_update | mixed | quiet, or None.
+    workload_class: str | None = None
     folded_children: int  # partitions / TimescaleDB chunks folded into this node
     top_queries: list[WorkloadTopQuery]
 
@@ -1101,12 +1119,29 @@ class TimelineSeries(BaseModel):
     points: list[TimelinePoint]
 
 
+class LockRootBlocker(BaseModel):
+    """Who was at the head of the lock chain at an incident's worst moment
+    (Sprint 12, time_machine.py::main_root_blocker). Only pid and blocked
+    are known for a blocker outside the snapshot (pid 0 = a prepared
+    transaction). query is stored with literals masked."""
+
+    pid: int
+    blocked: int
+    application_name: str | None = None
+    usename: str | None = None
+    state: str | None = None
+    query: str | None = None
+    xact_seconds: int | None = None
+    state_seconds: int | None = None
+
+
 class LockIncident(BaseModel):
     start: datetime
     end: datetime
     snapshots: int
     max_blocked: int
     max_wait_seconds: int | None
+    root_blocker: LockRootBlocker | None = None
 
 
 class TimelineMarker(BaseModel):

@@ -1,5 +1,6 @@
 import re
 import uuid
+from datetime import datetime, timezone
 
 import psycopg
 from fastapi import APIRouter, HTTPException
@@ -33,7 +34,9 @@ from app.severity import dead_rows_severity, table_cache_hit_severity, wraparoun
 from app.sql_ident import split_sql_statements
 from app.table_health_advisor import (
     ColumnDetail,
+    find_append_only_candidate,
     find_autovacuum_scale_factor_candidate,
+    find_autovacuum_tuning,
     find_dead_tuple_finding,
     find_dead_tuple_growth_forecast,
     find_low_hot_update_ratio_candidate,
@@ -45,6 +48,8 @@ from app.table_health_advisor import (
 )
 from app.target_conn import MAINTENANCE_STATEMENT_TIMEOUT_MS, connect_to_target
 from app.timescaledb_health import aggregate_hypertable_rows, fetch_chunk_map, is_timescaledb_installed
+from app.workload_class import QUEUE_BLOAT_NOTE, classify_table, tolerates_dead_rows
+from app.xmin_horizon import XMIN_HOLDERS_QUERY, vacuum_blocker_note, vacuum_blockers
 
 router = APIRouter(prefix="/api/targets", tags=["table-health"])
 
@@ -67,9 +72,12 @@ ALLOWED_APPLY_STATEMENT = re.compile(r"^\s*(ALTER\s+TABLE|ANALYZE)\s", re.IGNORE
 # n_live_tup falls back to the catalog's row estimate after a statistics
 # reset (app/live_tuples.py); the live_estimated column says so.
 #
-# heap_blks_read (last) is how many heap blocks came from outside
-# shared_buffers since the stats reset: the per-table cache hit % is only
-# colored once it passes TABLE_CACHE_HIT_MIN_BLOCK_READS (Sprint 10).
+# heap_blks_read is how many heap blocks came from outside shared_buffers
+# since the stats reset: the per-table cache hit % is only colored once it
+# passes TABLE_CACHE_HIT_MIN_BLOCK_READS (Sprint 10).
+#
+# n_tup_ins / n_tup_del (last, Sprint 12) complete the write counters for
+# the table's workload class (app/workload_class.py).
 _TABLE_HEALTH_COLUMNS = f"""
         s.schemaname,
         s.relname,
@@ -88,7 +96,9 @@ _TABLE_HEALTH_COLUMNS = f"""
         s.n_tup_upd,
         s.n_tup_hot_upd,
         {LIVE_TUPLES_ESTIMATED_SQL} AS live_estimated,
-        io.heap_blks_read
+        io.heap_blks_read,
+        s.n_tup_ins,
+        s.n_tup_del
 """
 
 # pg_total_relation_size() stats every segment file of a table's heap, TOAST
@@ -152,7 +162,8 @@ COLUMN_DETAIL_QUERY = """
         EXISTS (
             SELECT 1 FROM pg_index i WHERE i.indrelid = a.attrelid AND a.attnum = ANY(i.indkey::int2[])
         ) AS is_indexed,
-        a.attstorage
+        a.attstorage,
+        s.correlation
     FROM pg_attribute a
     LEFT JOIN pg_stats s ON s.schemaname = %s AND s.tablename = %s AND s.attname = a.attname
     WHERE a.attrelid = %s AND a.attnum > 0 AND NOT a.attisdropped
@@ -168,7 +179,8 @@ AUTOVACUUM_DEFAULTS_QUERY = """
     SELECT
         current_setting('autovacuum')::boolean,
         current_setting('autovacuum_vacuum_scale_factor')::float,
-        current_setting('autovacuum_analyze_scale_factor')::float
+        current_setting('autovacuum_analyze_scale_factor')::float,
+        current_setting('autovacuum_vacuum_threshold')::bigint
 """
 
 # pg_stat_progress_vacuum only has a row for a table while a VACUUM (manual
@@ -345,15 +357,18 @@ def _build_table_health_row(row, size_cache: dict | None = None, bloat_map: dict
         cache_hit_pct,
         _table_oid,
         _reltoastrelid,
-        _n_tup_upd,
+        n_tup_upd,
         _n_tup_hot_upd,
         live_estimated,
         heap_blocks_read,
+        n_tup_ins,
+        n_tup_del,
     ) = row
     live_tuples = live_tuples or 0
     dead_tuples = dead_tuples or 0
     total = live_tuples + dead_tuples
     dead_pct = (100.0 * dead_tuples / total) if total > 0 else 0.0
+    workload_class = classify_table(live_tuples, n_tup_ins, n_tup_upd, n_tup_del)
     total_bytes_as_of = None
     known_bytes = total_bytes
     if size_cache is not None:
@@ -368,7 +383,12 @@ def _build_table_health_row(row, size_cache: dict | None = None, bloat_map: dict
         live_tuples_estimated=bool(live_estimated),
         dead_tuples=dead_tuples,
         dead_pct=dead_pct,
-        dead_pct_severity=dead_rows_severity(dead_pct, dead_tuples, known_bytes),
+        # A queue or lock table lives with dead rows; its bloat column is
+        # what to watch (Sprint 12).
+        dead_pct_severity=(
+            "healthy" if tolerates_dead_rows(workload_class) else dead_rows_severity(dead_pct, dead_tuples, known_bytes)
+        ),
+        workload_class=workload_class,
         bloat_bytes=bloat.bloat_bytes if bloat else None,
         bloat_pct=bloat.bloat_pct if bloat else None,
         bloat_severity=table_bloat_severity(bloat),
@@ -385,7 +405,27 @@ def _build_table_health_row(row, size_cache: dict | None = None, bloat_map: dict
     )
 
 
-def _analyze_table(cur, row, target_id: uuid.UUID, bloat_map: dict | None = None) -> tuple[list[dict], dict]:
+def _autovacuum_overrides(reloptions) -> dict[str, str]:
+    """The table's own autovacuum and fillfactor storage parameters (its
+    TOAST table's too, as toast.*), as {name: value}."""
+    overrides = {}
+    for opt in reloptions or []:
+        name, _, value = opt.partition("=")
+        if name.startswith(("autovacuum_", "toast.autovacuum_")) or name == "fillfactor":
+            overrides[name] = value
+    return overrides
+
+
+def _seconds_since(*timestamps) -> float | None:
+    known = [ts for ts in timestamps if ts is not None]
+    if not known:
+        return None
+    return max(0.0, (datetime.now(timezone.utc) - max(known)).total_seconds())
+
+
+def _analyze_table(
+    cur, row, target_id: uuid.UUID, bloat_map: dict | None = None, xmin_holders: list | None = None
+) -> tuple[list[dict], dict]:
     """Runs every Table Health advisor query for one table once, and returns
     (findings, detail) — detail carries the raw supporting data (every
     column's stats, storage breakdown, effective autovacuum settings) the
@@ -404,7 +444,13 @@ def _analyze_table(cur, row, target_id: uuid.UUID, bloat_map: dict | None = None
     (_fetch_toast_bytes) and column/reloptions reads describe that one
     relation, not a chunk-aggregate. Known, scoped limitation: the primary
     Table Health list is chunk-aware; this expandable per-table detail panel
-    isn't yet."""
+    isn't yet.
+
+    Sprint 12: the table's workload class (app/workload_class.py) decides
+    which dead-row findings apply and adds tuning advice; xmin_holders
+    (XMIN_HOLDERS_QUERY rows, read here when not given — the deep scan
+    reads them once for all tables) name what keeps dead rows from being
+    removed."""
     (
         schema_name,
         table_name,
@@ -423,6 +469,8 @@ def _analyze_table(cur, row, target_id: uuid.UUID, bloat_map: dict | None = None
         n_tup_hot_upd,
         _live_estimated,
         _heap_blocks_read,
+        n_tup_ins,
+        n_tup_del,
     ) = row
     n_live_tup = n_live_tup or 0
     n_dead_tup = n_dead_tup or 0
@@ -430,9 +478,21 @@ def _analyze_table(cur, row, target_id: uuid.UUID, bloat_map: dict | None = None
     n_tup_hot_upd = n_tup_hot_upd or 0
     total = n_live_tup + n_dead_tup
     dead_pct = (100.0 * n_dead_tup / total) if total > 0 else 0.0
+    workload_class = classify_table(n_live_tup, n_tup_ins, n_tup_upd, n_tup_del)
 
     heap_bytes, toast_bytes = _fetch_toast_bytes(cur, table_oid, reltoastrelid)
-    severity = dead_rows_severity(dead_pct, n_dead_tup, heap_bytes + toast_bytes)
+    raw_severity = dead_rows_severity(dead_pct, n_dead_tup, heap_bytes + toast_bytes)
+    # A queue or lock table isn't judged by its dead-row share (Sprint 12).
+    severity = "healthy" if tolerates_dead_rows(workload_class) else raw_severity
+
+    blocker_note = None
+    if severity != "healthy":
+        if xmin_holders is None:
+            cur.execute(XMIN_HOLDERS_QUERY)
+            xmin_holders = cur.fetchall()
+        blocker_note = vacuum_blocker_note(
+            vacuum_blockers(xmin_holders, _seconds_since(last_vacuum, last_autovacuum))
+        )
     # The deep scan passes one bulk estimate for all tables; the live detail
     # endpoint measures this one table as exactly as it can (pgstattuple).
     if bloat_map is not None:
@@ -451,7 +511,13 @@ def _analyze_table(cur, row, target_id: uuid.UUID, bloat_map: dict | None = None
     reloptions = reloptions_row[0] if reloptions_row else None
 
     cur.execute(AUTOVACUUM_DEFAULTS_QUERY)
-    server_autovacuum_enabled, server_vacuum_scale_factor, server_analyze_scale_factor = cur.fetchone()
+    (
+        server_autovacuum_enabled,
+        server_vacuum_scale_factor,
+        server_analyze_scale_factor,
+        server_vacuum_threshold,
+    ) = cur.fetchone()
+    overrides = _autovacuum_overrides(reloptions)
 
     autovacuum_enabled_override = _reloption_value(reloptions, "autovacuum_enabled", None)
     autovacuum_enabled = (
@@ -465,24 +531,53 @@ def _analyze_table(cur, row, target_id: uuid.UUID, bloat_map: dict | None = None
         _reloption_value(reloptions, "autovacuum_analyze_scale_factor", server_analyze_scale_factor)
     )
     fillfactor = int(_reloption_value(reloptions, "fillfactor", 100))
+    vacuum_threshold = int(_reloption_value(reloptions, "autovacuum_vacuum_threshold", server_vacuum_threshold))
+    autovacuum_trigger = int(vacuum_threshold + vacuum_scale_factor * n_live_tup)
     hot_update_ratio = (n_tup_hot_upd / n_tup_upd) if n_tup_upd > 0 else None
 
     vacuum_phase, vacuum_progress_pct = _fetch_vacuum_progress(cur, table_oid)
-    dead_pct_history = _fetch_dead_pct_history(target_id, schema_name, table_name)
+    # A queue table gets no dead-% forecast either, so skip its history read.
+    dead_pct_history = (
+        [] if tolerates_dead_rows(workload_class) else _fetch_dead_pct_history(target_id, schema_name, table_name)
+    )
 
+    bloat_findings = find_table_bloat(schema_name, table_name, bloat, "table health")
+    if tolerates_dead_rows(workload_class):
+        for finding in bloat_findings:
+            finding["summary"] += QUEUE_BLOAT_NOTE
+    # A queue or hot-update table gets its own tuning suggestion, which
+    # covers what the generic large-table scale-factor one would say.
+    tuned_classes = ("queue", "hot_update")
     findings = (
         find_never_vacuumed(schema_name, table_name, n_live_tup, last_vacuum, last_autovacuum)
         + find_never_analyzed(schema_name, table_name, n_live_tup, last_analyze, last_autoanalyze)
-        + find_dead_tuple_finding(schema_name, table_name, dead_pct, severity, vacuum_phase, vacuum_progress_pct)
+        + find_dead_tuple_finding(
+            schema_name, table_name, dead_pct, severity, vacuum_phase, vacuum_progress_pct, blocker_note
+        )
         + find_dead_tuple_growth_forecast(schema_name, table_name, dead_pct, severity, dead_pct_history)
-        + find_table_bloat(schema_name, table_name, bloat, "table health")
+        + bloat_findings
         + find_toast_heavy(schema_name, table_name, heap_bytes, toast_bytes, column_rows)
         + find_wide_columns(schema_name, table_name, column_rows)
         + find_low_statistics_target_candidates(schema_name, table_name, n_live_tup, column_rows)
-        + find_autovacuum_scale_factor_candidate(
-            schema_name, table_name, n_live_tup, has_custom_scale_factor, vacuum_scale_factor
+        + (
+            []
+            if workload_class in tuned_classes
+            else find_autovacuum_scale_factor_candidate(
+                schema_name, table_name, n_live_tup, has_custom_scale_factor, vacuum_scale_factor
+            )
+        )
+        + find_autovacuum_tuning(
+            schema_name,
+            table_name,
+            workload_class,
+            n_live_tup,
+            heap_bytes + toast_bytes,
+            vacuum_scale_factor,
+            overrides,
+            dead_rows_piling=raw_severity != "healthy",
         )
         + find_low_hot_update_ratio_candidate(schema_name, table_name, n_tup_upd, n_tup_hot_upd, fillfactor)
+        + find_append_only_candidate(schema_name, table_name, workload_class, heap_bytes + toast_bytes, column_rows)
     )
 
     detail = {
@@ -503,15 +598,23 @@ def _analyze_table(cur, row, target_id: uuid.UUID, bloat_map: dict | None = None
         "vacuum_phase": vacuum_phase,
         "vacuum_progress_pct": vacuum_progress_pct,
         "bloat": bloat,
+        "workload_class": workload_class,
+        "n_tup_ins": int(n_tup_ins or 0),
+        "n_tup_del": int(n_tup_del or 0),
+        "vacuum_threshold": vacuum_threshold,
+        "autovacuum_trigger": autovacuum_trigger,
+        "overrides": overrides,
     }
     return findings, detail
 
 
-def compute_table_findings(cur, row, target_id: uuid.UUID, bloat_map: dict | None = None) -> list[dict]:
+def compute_table_findings(
+    cur, row, target_id: uuid.UUID, bloat_map: dict | None = None, xmin_holders: list | None = None
+) -> list[dict]:
     """Findings only — used by compute_all_table_health_findings (the
     nightly deep scan's per-table loop), which has no use for the detail
     half _analyze_table also computes."""
-    return _analyze_table(cur, row, target_id, bloat_map)[0]
+    return _analyze_table(cur, row, target_id, bloat_map, xmin_holders)[0]
 
 
 def compute_all_table_health_findings(cur, target_id: uuid.UUID) -> list[dict]:
@@ -527,9 +630,11 @@ def compute_all_table_health_findings(cur, target_id: uuid.UUID) -> list[dict]:
     allowed_schemas = get_allowed_schemas(target_id)
     rows = fetch_table_health_rows(cur, allowed_schemas)
     bloat_map = fetch_table_bloat(cur, allowed_schemas)
+    cur.execute(XMIN_HOLDERS_QUERY)
+    xmin_holders = cur.fetchall()
     findings = []
     for row in rows:
-        findings += compute_table_findings(cur, row, target_id, bloat_map)
+        findings += compute_table_findings(cur, row, target_id, bloat_map, xmin_holders)
     return findings
 
 
@@ -585,6 +690,7 @@ def get_table_health_findings(target_id: uuid.UUID, schema_name: str, table_name
                 attstattarget=col.attstattarget,
                 is_indexed=col.is_indexed,
                 storage=col.storage,
+                correlation=col.correlation,
             )
             for col in detail["columns"]
         ],
@@ -611,6 +717,12 @@ def get_table_health_findings(target_id: uuid.UUID, schema_name: str, table_name
             vacuum_in_progress=detail["vacuum_phase"] is not None,
             vacuum_phase=detail["vacuum_phase"],
             vacuum_progress_pct=detail["vacuum_progress_pct"],
+            workload_class=detail["workload_class"],
+            n_tup_ins=detail["n_tup_ins"],
+            n_tup_del=detail["n_tup_del"],
+            vacuum_threshold=detail["vacuum_threshold"],
+            autovacuum_trigger=detail["autovacuum_trigger"],
+            overrides=detail["overrides"],
         ),
     )
 

@@ -191,6 +191,25 @@ DELETE FROM job_locks WHERE name LIKE 'history-%';
 VACUUM job_locks;
 ANALYZE job_locks;
 
+-- A queue table (Sprint 12): jobs are inserted, picked up and deleted, so
+-- 300,000 went through it and 2,000 are waiting now. Without a vacuum since,
+-- it's 99% dead rows and ~45 MB of mostly empty file. DbButler classifies it
+-- as a queue (Table Health shows the chip): no dead-rows finding, since dead
+-- rows are a queue's normal state, but a physical-bloat finding and an
+-- autovacuum suggestion that triggers on a row count. The high threshold
+-- below only keeps autovacuum away so the demo state lasts — NOT a
+-- real-world recommendation; it also shows up as this table's override.
+CREATE TABLE job_queue (
+    id         BIGSERIAL PRIMARY KEY,
+    queue      TEXT NOT NULL DEFAULT 'default',
+    payload    TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+) WITH (autovacuum_vacuum_threshold = 10000000, autovacuum_analyze_threshold = 10000000);
+INSERT INTO job_queue (payload)
+SELECT repeat(md5(g::text), 3) FROM generate_series(1, 300000) AS g;
+DELETE FROM job_queue WHERE id <= 298000;
+ANALYZE job_queue;
+
 -- A forgotten two-phase transaction: prepared, then never committed or rolled
 -- back — what a crashed transaction manager leaves behind. It holds back the
 -- vacuum horizon for this database from here on, so the Dashboard's Vacuum

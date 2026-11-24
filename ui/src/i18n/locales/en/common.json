@@ -58,6 +58,28 @@
   "coverage": {
     "text": "Data covers {{covered}} of the last {{window}}"
   },
+  "workloadClass": {
+    "queue": {
+      "label": "queue / lock",
+      "hint": "Rows are inserted and removed again (a job or outbox queue), or a few rows are updated over and over (a lock table). Dead rows are normal here: watch its size (bloat) and let autovacuum trigger on a row count."
+    },
+    "append_only": {
+      "label": "append-only",
+      "hint": "Almost every write is an insert (logs, events, measurements). A BRIN index on the insertion-ordered column and time partitioning usually pay off."
+    },
+    "hot_update": {
+      "label": "hot-update",
+      "hint": "Most writes update existing rows. HOT updates (fillfactor) and an earlier autovacuum trigger matter most."
+    },
+    "mixed": {
+      "label": "mixed",
+      "hint": "Inserts, updates and deletes without one dominating."
+    },
+    "quiet": {
+      "label": "quiet",
+      "hint": "Too few writes since the statistics were reset to tell a pattern."
+    }
+  },
   "screens": {
     "dashboard": "Dashboard",
     "activity": "Activity",

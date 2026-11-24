@@ -37,6 +37,7 @@
     "plannerCostSettings": "Planner Cost Settings",
     "pgStatStatementsCoverage": "pg_stat_statements Coverage",
     "postgresVersionSupport": "PostgreSQL Version Support",
+    "sessionTimeouts": "Session Timeouts",
     "replicationLag": "Replication Lag",
     "inactiveReplicationSlots": "Inactive Replication Slots",
     "logicalReplicationSubscriptions": "Logical Replication Subscriptions",

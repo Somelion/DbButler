@@ -37,6 +37,7 @@
     "plannerCostSettings": "Planeerija kuluseaded",
     "pgStatStatementsCoverage": "pg_stat_statements katvus",
     "postgresVersionSupport": "PostgreSQL-i versiooni tugi",
+    "sessionTimeouts": "Seansi ajapiirangud",
     "replicationLag": "Replikatsiooni viivitus",
     "inactiveReplicationSlots": "Mitteaktiivsed replikatsioonipesad",
     "logicalReplicationSubscriptions": "Loogilise replikatsiooni tellimused",

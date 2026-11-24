@@ -66,4 +66,31 @@ DATABASE_MXID_AGE = Collector(
     query="SELECT mxid_age(datminmxid) FROM pg_database WHERE datname = current_database()",
 )
 
-COLLECTORS = [CONNECTION_COUNT, WORST_TABLE_DEAD_PCT, DATABASE_SIZE, WORST_TABLE_XID_AGE, DATABASE_MXID_AGE]
+# Autovacuum workers running cluster-wide, and how many of them are asleep
+# in their cost-limit delay right now (wait event VacuumDelay, PostgreSQL
+# 14+; always 0 before). Half an hour of these tells a saturated or
+# throttled autovacuum (app/autovacuum_pressure.py, Sprint 12).
+AUTOVACUUM_WORKERS_BUSY = Collector(
+    name="autovacuum_workers_busy",
+    metric_name="autovacuum_workers_busy",
+    query="SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'autovacuum worker'",
+)
+
+AUTOVACUUM_WORKERS_DELAYED = Collector(
+    name="autovacuum_workers_delayed",
+    metric_name="autovacuum_workers_delayed",
+    query=(
+        "SELECT count(*) FROM pg_stat_activity "
+        "WHERE backend_type = 'autovacuum worker' AND wait_event = 'VacuumDelay'"
+    ),
+)
+
+COLLECTORS = [
+    CONNECTION_COUNT,
+    WORST_TABLE_DEAD_PCT,
+    DATABASE_SIZE,
+    WORST_TABLE_XID_AGE,
+    DATABASE_MXID_AGE,
+    AUTOVACUUM_WORKERS_BUSY,
+    AUTOVACUUM_WORKERS_DELAYED,
+]

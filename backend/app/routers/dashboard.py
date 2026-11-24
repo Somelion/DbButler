@@ -4,6 +4,16 @@ from datetime import datetime, timezone
 import psycopg
 from fastapi import APIRouter, HTTPException
 
+from app.autovacuum_pressure import (
+    BUSY_METRIC,
+    DELAYED_METRIC,
+    AutovacuumSettings,
+    effective_cost_delay,
+    effective_cost_limit,
+    find_autovacuum_pressure,
+)
+from app.autovacuum_pressure import WINDOW_MINUTES as AUTOVACUUM_WINDOW_MINUTES
+from app.autovacuum_pressure import Sample as AutovacuumSample
 from app.backup_advisor import build_backup_status
 from app.bloat_estimate import BLOAT_MIN_WASTED_BYTES, find_table_bloat, get_table_bloat, table_bloat_severity
 from app.cache_hit import LIFETIME_CACHE_HIT_QUERY
@@ -33,9 +43,11 @@ from app.severity import (
     worse,
 )
 from app.target_conn import APPLICATION_NAME, connect_to_target
-from app.units import format_bytes
+from app.time_machine import main_root_blocker, mask_query
+from app.units import format_bytes, format_seconds
+from app.workload_class import classify_table, tolerates_dead_rows
 from app.wraparound import build_wraparound_status, fetch_wraparound_inputs
-from app.xmin_horizon import XMIN_HOLDERS_QUERY, build_xmin_horizon_status
+from app.xmin_horizon import XMIN_HOLDERS_QUERY, build_xmin_horizon_status, vacuum_blocker_note, vacuum_blockers
 
 router = APIRouter(prefix="/api/targets", tags=["dashboard"])
 
@@ -85,15 +97,159 @@ def find_stalest_waiting_table(table_rows, now: datetime, threshold: float, scal
             worst, worst_rank = (row[0], row[1], days_since, dead, trigger), rank
     return worst, waiting, with_data
 
+
+ROOT_QUERY_PREVIEW_CHARS = 200
+
+
+def blocked_sessions_finding(activity_rows, severity: str) -> dict:
+    """The live "a query is being blocked" finding. Since Sprint 12 it names
+    the root blocker (blocking others, blocked by no one; the one with the
+    longest chain behind it): its pid, application, user, state, how long
+    it's been in that state and its query (literals masked, since findings
+    are stored). Rows are ACTIVITY_SUMMARY_QUERY's: pid, state,
+    state_duration_seconds, blocked_by_pids, application_name, usename,
+    query."""
+    sessions = [
+        {
+            "pid": row[0],
+            "state": row[1],
+            "state_seconds": row[2],
+            "blocked_by": sorted(set(row[3] or [])),
+            "application_name": row[4],
+            "usename": row[5] if len(row) > 5 else None,
+            "query": row[6] if len(row) > 6 else None,
+        }
+        for row in activity_rows
+    ]
+    blocked = [s for s in sessions if s["blocked_by"]]
+    pids = [s["pid"] for s in blocked]
+    main_root = main_root_blocker(sessions)
+    summary = f"{len(blocked)} session(s) are waiting on a lock held by another session."
+    detail = f"blocked pids={pids}"
+    action = "Open Activity to see which session is blocking and consider cancelling or terminating it."
+    if main_root:
+        root_pid = main_root["pid"]
+        root = next((s for s in sessions if s["pid"] == root_pid), None)
+        behind = main_root["blocked"]
+        detail += f" root_blocker={root_pid}"
+        if root is None:
+            who = (
+                "a prepared transaction"
+                if root_pid == 0
+                else f"session {root_pid}, which isn't connected to this database"
+            )
+            summary += f" At the head of the chain is {who}, with {behind} session(s) waiting behind it."
+        else:
+            parts = [
+                f"application {root['application_name']}" if root["application_name"] else None,
+                f"user {root['usename']}" if root["usename"] else None,
+                f"{root['state']} for {format_seconds(root['state_seconds'])}"
+                if root["state"] and root["state_seconds"] is not None
+                else root["state"],
+            ]
+            query = " ".join((mask_query(root["query"]) or "").split())
+            if len(query) > ROOT_QUERY_PREVIEW_CHARS:
+                query = query[: ROOT_QUERY_PREVIEW_CHARS - 1] + "…"
+            summary += (
+                f" At the head of the chain is session {root_pid} ({', '.join(p for p in parts if p)}), with "
+                f"{behind} session(s) waiting behind it."
+            )
+            if query:
+                summary += f" Its {'last' if root['state'] != 'active' else 'current'} query: {query}"
+            if root["state"] in ("idle in transaction", "idle in transaction (aborted)"):
+                action = (
+                    f"Session {root_pid} isn't running anything: it holds its locks in an open transaction. "
+                    f"Ask its owner, or end it with SELECT pg_terminate_backend({root_pid}); "
+                    "idle_in_transaction_session_timeout stops this recurring."
+                )
+            else:
+                action = (
+                    f"Check whether session {root_pid}'s work is expected to take this long. Cancel its query with "
+                    f"SELECT pg_cancel_backend({root_pid}); or end the session with "
+                    f"SELECT pg_terminate_backend({root_pid}); (Activity has both buttons)."
+                )
+    return {
+        "id": "locks-blocked",
+        "category": "locks",
+        "severity": severity,
+        "title": "A query is being blocked",
+        "summary": summary,
+        "detail": detail,
+        "suggested_action": action,
+    }
+
+
+def dead_rows_finding(
+    schema_name, table_name, live, dead, pct, severity, xmin_holder_rows, last_vacuum, last_autovacuum, now=None
+) -> dict:
+    """The Dashboard's dead-rows finding. Since Sprint 12 it names what
+    holds back the vacuum horizon (app/xmin_horizon.py::vacuum_blockers) —
+    the session, its application and how long it has been open — and says
+    whether the table's last vacuum already ran into it."""
+    now = now or datetime.now(timezone.utc)
+    vacuum_times = [ts for ts in (last_vacuum, last_autovacuum) if ts is not None]
+    seconds_since_vacuum = (now - max(vacuum_times)).total_seconds() if vacuum_times else None
+    note = vacuum_blocker_note(vacuum_blockers(xmin_holder_rows, seconds_since_vacuum))
+    summary = (
+        f"{dead:,} rows ({pct:.0f}% of the table) were deleted or updated and haven't been cleaned "
+        "up by VACUUM yet. Until then they take space and slow scans of this table."
+    )
+    detail = f"dead_tup={dead} live_tup={live} dead_pct={pct:.1f}"
+    action = (
+        "Run VACUUM on this table. If it keeps coming back, lower its autovacuum_vacuum_scale_factor "
+        "(Table Health suggests values)."
+    )
+    if note:
+        summary += note[0]
+        action = note[1]
+        detail += " " + note[2]
+    return {
+        "id": f"dead-rows-{schema_name}-{table_name}",
+        "category": "dead rows",
+        "severity": severity,
+        "title": f"Table {schema_name}.{table_name} is accumulating dead rows",
+        "summary": summary,
+        "detail": detail,
+        "suggested_action": action,
+        "schema_name": schema_name,
+        "table_name": table_name,
+    }
+
 ACTIVITY_SUMMARY_QUERY = """
     SELECT
         pid,
         state,
         EXTRACT(EPOCH FROM (now() - state_change))::bigint AS state_duration_seconds,
         pg_blocking_pids(pid) AS blocked_by_pids,
-        application_name
+        application_name,
+        usename,
+        query
     FROM pg_stat_activity
     WHERE datname = current_database() AND pid <> pg_backend_pid()
+"""
+
+# Autovacuum's worker count and cost budget, for app/autovacuum_pressure.py.
+# pg_settings.setting has no unit suffix (the delays are in ms), unlike
+# current_setting(), which returns e.g. '2ms'.
+AUTOVACUUM_BUDGET_QUERY = """
+    SELECT
+        max(CASE WHEN name = 'autovacuum_max_workers' THEN setting END)::int,
+        max(CASE WHEN name = 'autovacuum_vacuum_cost_limit' THEN setting END)::int,
+        max(CASE WHEN name = 'vacuum_cost_limit' THEN setting END)::int,
+        max(CASE WHEN name = 'autovacuum_vacuum_cost_delay' THEN setting END)::float8,
+        max(CASE WHEN name = 'vacuum_cost_delay' THEN setting END)::float8
+    FROM pg_settings
+    WHERE name IN ('autovacuum_max_workers', 'autovacuum_vacuum_cost_limit', 'vacuum_cost_limit',
+                   'autovacuum_vacuum_cost_delay', 'vacuum_cost_delay')
+"""
+
+# The last half hour of the two autovacuum worker metrics (collectors).
+AUTOVACUUM_SAMPLES_QUERY = """
+    SELECT EXTRACT(EPOCH FROM now() - collected_at) / 60, metric_name, value
+    FROM metric_points
+    WHERE target_id = %s AND metric_name = ANY(%s)
+      AND collected_at >= now() - (%s * interval '1 minute')
+    ORDER BY collected_at
 """
 
 # PostgreSQL 17 moved checkpoint stats out of pg_stat_bgwriter into their own
@@ -133,6 +289,37 @@ def _fetch_cache_hit_pct(cur, target_id: uuid.UUID) -> tuple[float | None, bool]
     cur.execute(LIFETIME_CACHE_HIT_QUERY)
     row = cur.fetchone()
     return (float(row[0]) if row and row[0] is not None else None), False
+
+
+def _fetch_autovacuum_budget(cur) -> AutovacuumSettings:
+    cur.execute(AUTOVACUUM_BUDGET_QUERY)
+    max_workers, av_cost_limit, cost_limit, av_cost_delay, cost_delay = cur.fetchone()
+    return AutovacuumSettings(
+        max_workers=max_workers or 0,
+        cost_limit=effective_cost_limit(av_cost_limit, cost_limit),
+        cost_delay_ms=effective_cost_delay(av_cost_delay, cost_delay),
+    )
+
+
+def _fetch_autovacuum_samples(target_id: uuid.UUID) -> list[AutovacuumSample]:
+    """The collector's last half hour of busy/delayed worker counts, paired
+    by collection time. A store hiccup just means no judgement this time."""
+    try:
+        with store_conn() as conn, conn.cursor() as store_cur:
+            store_cur.execute(
+                AUTOVACUUM_SAMPLES_QUERY, (target_id, [BUSY_METRIC, DELAYED_METRIC], AUTOVACUUM_WINDOW_MINUTES)
+            )
+            rows = store_cur.fetchall()
+    except psycopg.Error:
+        return []
+    by_time: dict[float, dict[str, float]] = {}
+    for minutes_ago, metric, value in rows:
+        by_time.setdefault(round(float(minutes_ago), 2), {})[metric] = value
+    return [
+        AutovacuumSample(minutes_ago=minutes, busy=int(values[BUSY_METRIC]), delayed=int(values.get(DELAYED_METRIC, 0)))
+        for minutes, values in by_time.items()
+        if BUSY_METRIC in values
+    ]
 
 
 def _fetch_checkpoint_stats(cur):
@@ -266,6 +453,10 @@ def compute_health(cur, target_id: uuid.UUID) -> DashboardResponse:
 
     allowed_schemas = get_allowed_schemas(target_id)
     table_rows = fetch_table_health_rows(cur, allowed_schemas)
+    # Read once: the Vacuum Horizon tile and, since Sprint 12, the dead-rows
+    # finding (which names what keeps the rows from being removed).
+    cur.execute(XMIN_HOLDERS_QUERY)
+    xmin_holder_rows = cur.fetchall()
 
     cache_pct, cache_is_recent = _fetch_cache_hit_pct(cur, target_id)
 
@@ -381,18 +572,7 @@ def compute_health(cur, target_id: uuid.UUID) -> DashboardResponse:
         )
     )
     if blocked:
-        pids = [row[0] for row in blocked]
-        findings.append(
-            Finding(
-                id="locks-blocked",
-                category="locks",
-                severity=lock_severity,
-                title="A query is being blocked",
-                summary=f"{len(blocked)} session(s) are waiting on a lock held by another session.",
-                detail=f"blocked pids={pids}",
-                suggested_action="Open Activity to see which session is blocking and consider cancelling or terminating it.",
-            )
-        )
+        findings.append(Finding(**blocked_sessions_finding(activity_rows, lock_severity)))
 
     # Dead rows — the worst table among those big enough to matter
     # (severity.py::dead_rows_severity): rows deleted or updated that VACUUM
@@ -411,15 +591,24 @@ def compute_health(cur, target_id: uuid.UUID) -> DashboardResponse:
         # shows up here, not even as a green "99%".
         if dead < DEAD_ROWS_MIN_TUPLES or (table_bytes is not None and table_bytes < DEAD_ROWS_MIN_TABLE_BYTES):
             continue
+        # Nor a queue or lock table, which lives with dead rows; the Bloat
+        # tile watches its size (Sprint 12). Row [13] is n_tup_upd, [17]
+        # n_tup_ins and [18] n_tup_del (table_health._TABLE_HEALTH_COLUMNS).
+        if tolerates_dead_rows(classify_table(live, row[17], row[13], row[18])):
+            continue
         severity = dead_rows_severity(pct, dead, table_bytes)
         rank = (SEVERITY_RANK[severity], pct)
         if rank > worst_dead_rank:
-            worst_dead_rank, worst_dead = rank, (schema_name, table_name, live, dead, pct, severity)
+            worst_dead_rank, worst_dead = rank, (schema_name, table_name, live, dead, pct, severity, row[4], row[5])
     if worst_dead:
         dead_severity = worst_dead[5]
         dead_value, dead_detail = f"{worst_dead[4]:.0f}%", f"{worst_dead[1]} table"
     elif table_rows:
-        dead_severity, dead_value, dead_detail = "healthy", "OK", "no table of 10 MB+ with 1,000+ dead rows"
+        dead_severity, dead_value, dead_detail = (
+            "healthy",
+            "OK",
+            "no table of 10 MB+ with 1,000+ dead rows (queue tables aside)",
+        )
     else:
         dead_severity, dead_value, dead_detail = "unknown", "—", "no tables yet"
     categories.append(
@@ -428,27 +617,11 @@ def compute_health(cur, target_id: uuid.UUID) -> DashboardResponse:
         )
     )
     if worst_dead and dead_severity not in ("healthy", "unknown"):
-        schema_name, table_name, live, dead, pct, _severity = worst_dead
-        findings.append(
-            Finding(
-                id=f"dead-rows-{schema_name}-{table_name}",
-                category="dead rows",
-                severity=dead_severity,
-                title=f"Table {schema_name}.{table_name} is accumulating dead rows",
-                summary=(
-                    f"{dead:,} rows ({pct:.0f}% of the table) were deleted or updated and haven't been cleaned "
-                    "up by VACUUM yet. Until then they take space and slow scans of this table."
-                ),
-                detail=f"dead_tup={dead} live_tup={live} dead_pct={pct:.1f}",
-                suggested_action=(
-                    "Run VACUUM on this table. If it keeps coming back, lower its "
-                    "autovacuum_vacuum_scale_factor, and check the Vacuum Horizon tile for a session that "
-                    "stops VACUUM from removing rows."
-                ),
-                schema_name=schema_name,
-                table_name=table_name,
-            )
+        schema_name, table_name, live, dead, pct, _severity, last_vacuum, last_autovacuum = worst_dead
+        finding = dead_rows_finding(
+            schema_name, table_name, live, dead, pct, dead_severity, xmin_holder_rows, last_vacuum, last_autovacuum
         )
+        findings.append(Finding(**finding))
 
     # Bloat — empty space inside table files (app/bloat_estimate.py): the
     # most severe table, then the one wasting the most bytes. Statistics-
@@ -587,6 +760,15 @@ def compute_health(cur, target_id: uuid.UUID) -> DashboardResponse:
     if autovacuum_workers_running:
         autovacuum_detail += f" · {autovacuum_workers_running} running now"
 
+    # Saturated or throttled workers over the last half hour (Sprint 12).
+    pressure_findings = find_autovacuum_pressure(_fetch_autovacuum_samples(target_id), _fetch_autovacuum_budget(cur))
+    if pressure_findings:
+        autovacuum_severity = worse(autovacuum_severity, "attention")
+        autovacuum_detail += " · " + (
+            "all workers busy" if any(f["id"] == "autovacuum-saturated" for f in pressure_findings) else "throttled"
+        )
+    findings.extend(Finding(**f) for f in pressure_findings)
+
     categories.append(
         CategoryStatus(
             key="autovacuum", label="Autovacuum", severity=autovacuum_severity, value=autovacuum_value, detail=autovacuum_detail
@@ -630,8 +812,7 @@ def compute_health(cur, target_id: uuid.UUID) -> DashboardResponse:
     # Vacuum horizon — sessions, prepared transactions and replication slots
     # holding back the xmin horizon, i.e. why dead rows may not be going away
     # even though autovacuum runs (app/xmin_horizon.py)
-    cur.execute(XMIN_HOLDERS_QUERY)
-    horizon_category, horizon_findings = build_xmin_horizon_status(cur.fetchall())
+    horizon_category, horizon_findings = build_xmin_horizon_status(xmin_holder_rows)
     categories.append(horizon_category)
     findings.extend(Finding(**f) for f in horizon_findings)
 
