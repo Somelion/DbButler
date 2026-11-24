@@ -156,6 +156,78 @@ def group_incidents(snapshots: list[SnapshotSummary]) -> list[dict]:
     return incidents
 
 
+# --- Collector heartbeats -------------------------------------------------------
+
+# A gap between two heartbeats longer than this many collection intervals
+# means nothing was collected (Sprint 10): the same factor the UI charts use
+# to break their lines (ui/src/chartGaps.js).
+COLLECTOR_GAP_FACTOR = 3
+# collection_cycle's default cadence, for heartbeats written before the
+# interval was known.
+DEFAULT_COLLECTION_INTERVAL_SECONDS = 30
+MAX_OUTAGES = 200
+
+
+@dataclass
+class Heartbeat:
+    beat_at: datetime
+    status: str  # 'ok' | 'unreachable'
+    interval_seconds: int | None
+
+
+def _gap_limit(beat: Heartbeat) -> timedelta:
+    return timedelta(seconds=(beat.interval_seconds or DEFAULT_COLLECTION_INTERVAL_SECONDS) * COLLECTOR_GAP_FACTOR)
+
+
+def collector_outages(beats: list[Heartbeat], start: datetime, end: datetime, now: datetime) -> list[dict]:
+    """Stretches of [start, end] where nothing was collected:
+      collector_down      no heartbeat for more than COLLECTOR_GAP_FACTOR
+                          intervals — the backend (or its scheduler) wasn't running
+      target_unreachable  heartbeats kept coming but the database couldn't be
+                          reached
+
+    `beats` should include the newest heartbeat before `start` (if any), so
+    an outage that began before the window still shows from its left edge.
+    With no heartbeat at all before a stretch (DbButler wasn't installed
+    yet), nothing is reported for it. A collector that is down right now
+    shows as an outage up to min(end, now)."""
+    beats = sorted(beats, key=lambda b: b.beat_at)
+    outages: list[dict] = []
+    if not beats:
+        return outages
+
+    for previous, current in zip(beats, beats[1:], strict=False):
+        if current.beat_at - previous.beat_at > _gap_limit(previous):
+            outages.append({"kind": "collector_down", "start": previous.beat_at, "end": current.beat_at})
+    tail_end = min(end, now)
+    if tail_end - beats[-1].beat_at > _gap_limit(beats[-1]):
+        outages.append({"kind": "collector_down", "start": beats[-1].beat_at, "end": tail_end})
+
+    run_start: datetime | None = None
+    last_unreachable: datetime | None = None
+    for beat in beats:
+        if beat.status == "unreachable":
+            if run_start is None:
+                run_start = beat.beat_at
+            last_unreachable = beat.beat_at
+        elif run_start is not None:
+            outages.append({"kind": "target_unreachable", "start": run_start, "end": beat.beat_at})
+            run_start = None
+    if run_start is not None and last_unreachable is not None:
+        # Still unreachable at the last heartbeat; a single failed cycle
+        # still gets a one-interval band.
+        run_end = max(last_unreachable, run_start + _gap_limit(beats[-1]) / COLLECTOR_GAP_FACTOR)
+        outages.append({"kind": "target_unreachable", "start": run_start, "end": min(run_end, tail_end)})
+
+    clipped = []
+    for outage in outages:
+        outage_start, outage_end = max(outage["start"], start), min(outage["end"], end)
+        if outage_end > outage_start:
+            clipped.append({**outage, "start": outage_start, "end": outage_end})
+    clipped.sort(key=lambda o: o["start"])
+    return clipped[-MAX_OUTAGES:]
+
+
 # --- Target events --------------------------------------------------------------
 
 
@@ -178,6 +250,12 @@ def setting_value(setting: str, unit: str | None) -> str:
 
 
 # --- "Explain this incident" ------------------------------------------------------
+
+# So the AI doesn't read a stretch with no data as a quiet database.
+OUTAGE_FACTS = {
+    "collector_down": "DbButler's collector was down; nothing was recorded (missing data, not a quiet database)",
+    "target_unreachable": "the database could not be reached; nothing was recorded",
+}
 
 
 def incident_facts(
@@ -222,6 +300,10 @@ def incident_facts(
             if event["kind"] == "config_change":
                 names = ", ".join(c["name"] for c in event["detail"].get("changes", []))
                 lines.append(f"- {event['at'].isoformat()} configuration changed: {names}")
+            elif event["kind"] in OUTAGE_FACTS:
+                until = event["detail"].get("until")
+                span = f" to {until.isoformat()}" if until else ""
+                lines.append(f"- {event['at'].isoformat()}{span}: {OUTAGE_FACTS[event['kind']]}")
             else:
                 lines.append(f"- {event['at'].isoformat()} {event['kind'].replace('_', ' ')}")
     for label, values in metrics.items():

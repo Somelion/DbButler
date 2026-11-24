@@ -20,7 +20,11 @@
       },
       "rows": {
         "label": "Rows",
-        "help": "Total rows returned or affected across all calls combined."
+        "help": "Total rows returned or affected across all calls, as pg_stat_statements counts them. 0 is expected for statements that return nothing (BEGIN, SET, a lookup that finds no row). Before PostgreSQL 16 it also undercounts — often to 0 — queries a driver reads in batches through a portal or cursor (e.g. JDBC with a fetch size), because only the first batch was counted."
+      },
+      "rowsPerCall": {
+        "label": "Rows/call",
+        "help": "Rows divided by calls: how many rows one execution returns or changes on average. See Rows for when this reads 0 although the query does return rows."
       }
     },
     "actions": "Actions",

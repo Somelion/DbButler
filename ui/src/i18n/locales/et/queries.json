@@ -20,7 +20,11 @@
       },
       "rows": {
         "label": "Read",
-        "help": "Kõigi käivituste peale kokku tagastatud või muudetud read."
+        "help": "Kõigi käivituste peale kokku tagastatud või muudetud read, nii nagu pg_stat_statements neid loeb. 0 on ootuspärane lausetele, mis midagi ei tagasta (BEGIN, SET, otsing, mis rida ei leia). Enne PostgreSQL 16 loeb see ka liiga vähe — sageli 0 — päringuid, mida draiver loeb portaali või kursori kaudu osade kaupa (nt JDBC fetch size'iga), sest arvesse läks ainult esimene osa."
+      },
+      "rowsPerCall": {
+        "label": "Ridu/käivitus",
+        "help": "Read jagatud käivituste arvuga: mitu rida üks käivitus keskmiselt tagastab või muudab. Vaata veergu Read, miks see võib näidata 0, kuigi päring tagastab ridu."
       }
     },
     "actions": "Toimingud",

@@ -26,6 +26,8 @@ export default function Dashboard({ targetId }) {
       ) : (
         <TrendChart bare label={t("cacheChart.label")} unit="%" points={points} />
       )}
+      {/* The chart's own "data covers …" line counts from the first of these
+          samples to now, so a stopped collector shows up here too. */}
       <span className={styles.meta}>
         {t("cacheChart.samples", { count: points.length })} &middot;{" "}
         {t("cacheChart.refreshesEvery", { seconds: POLL_INTERVAL_MS / 1000 })}

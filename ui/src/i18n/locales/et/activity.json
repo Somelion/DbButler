@@ -1,6 +1,24 @@
 {
   "sessions_one": "{{count}} seanss",
   "sessions_other": "{{count}} seanssi",
+  "sessionsShown_one": "Näidatud {{shown}} seanss {{count}}-st",
+  "sessionsShown_other": "Näidatud {{shown}} seanssi {{count}}-st",
+  "filter": {
+    "label": "Näita seansse oleku järgi",
+    "active": "Aktiivne",
+    "idleInTransaction": "Tehingus jõude",
+    "idle": "Jõude",
+    "other": "Muu",
+    "allHidden_one": "Ainus seanss on olekufiltriga peidetud.",
+    "allHidden_other": "Kõik {{count}} seanssi on olekufiltriga peidetud."
+  },
+  "groupBy": {
+    "label": "Rühmita seansid",
+    "none": "Rühmitamata",
+    "application": "Rakenduse järgi",
+    "user": "Kasutaja järgi",
+    "header": "{{name}} · {{active}} aktiivset"
+  },
   "loading": "Seansside laadimine…",
   "empty": "Teisi seansse praegu pole.",
   "byApplication": "Seansid rakenduse järgi",
@@ -23,7 +41,10 @@
   "confirmTerminate": {
     "title": "Kas lõpetada seanss {{pid}}?",
     "message": "Sulgeb selle serveriprotsessi ühenduse (pg_terminate_backend). Avatud tehing pööratakse tagasi ja klient ühendatakse lahti.",
-    "confirm": "Lõpeta"
+    "confirm": "Lõpeta",
+    "user": "Kasutaja",
+    "application": "Rakendus",
+    "state": "Olek"
   },
   "confirmCancel": {
     "title": "Kas katkestada seansi {{pid}} päring?",

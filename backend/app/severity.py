@@ -51,6 +51,9 @@ def dead_rows_severity(pct: float, dead_tuples: int | None, table_bytes: int | N
 # use the same scale.
 WRAPAROUND_ATTENTION = 1_000_000_000
 WRAPAROUND_CRITICAL = 1_500_000_000
+# The hard ceiling the Dashboard tile shows the age as a share of (2^31):
+# PostgreSQL stops assigning new IDs shortly before it.
+WRAPAROUND_LIMIT = 2**31
 
 
 def wraparound_severity(xid_age: int | None) -> str:
@@ -72,6 +75,19 @@ def cache_hit_severity(pct: float | None) -> str:
     if pct >= 85:
         return "attention"
     return "critical"
+
+
+# Per-table cache hit % (Table Health) only means something once the table
+# has read a real number of blocks from outside shared_buffers since the
+# stats reset: a rarely-read table with 3 of 10 reads from disk is 70% and
+# harmless (Sprint 10). Below this many heap block reads it stays neutral.
+TABLE_CACHE_HIT_MIN_BLOCK_READS = 10_000
+
+
+def table_cache_hit_severity(pct: float | None, heap_blocks_read: int | None) -> str:
+    if heap_blocks_read is None or heap_blocks_read < TABLE_CACHE_HIT_MIN_BLOCK_READS:
+        return "unknown"
+    return cache_hit_severity(pct)
 
 
 def checkpoint_severity(timed: int, requested: int) -> str:

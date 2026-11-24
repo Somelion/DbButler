@@ -89,17 +89,25 @@
 }
 
 /* The name's "_"-parts each on their own line (TableName in the .jsx). */
+/* One line per name (Sprint 10), cut with an ellipsis past ~32 characters;
+   the full schema.name is in the tooltip. */
 .nameButton {
-  align-items: flex-start;
+  align-items: center;
+  max-width: 100%;
 }
 
 .nameChevron {
-  margin-top: 1px;
+  margin-top: 0;
 }
 
 .tableName {
   display: inline-block;
-  width: min-content;
+  min-width: 12ch;
+  max-width: 32ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
 }
 
 .nowrap {

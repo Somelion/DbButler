@@ -1087,11 +1087,21 @@ class LockIncident(BaseModel):
 class TimelineMarker(BaseModel):
     at: datetime
     # plan_change | finding_opened | finding_resolved | restart | stats_reset | config_change
+    # | collector_down | target_unreachable
     kind: str
     title: str
     detail: str | None
     severity: str | None
     ref: str | None  # queryid (as text — 64-bit) or finding id
+    until: datetime | None = None  # end of a stretch (collector_down, target_unreachable)
+
+
+class TimelineOutage(BaseModel):
+    """A stretch with nothing collected (app/time_machine.py::collector_outages)."""
+
+    kind: str  # collector_down | target_unreachable
+    start: datetime
+    end: datetime
 
 
 class TimelineResponse(BaseModel):
@@ -1100,6 +1110,7 @@ class TimelineResponse(BaseModel):
     series: list[TimelineSeries]
     incidents: list[LockIncident]
     markers: list[TimelineMarker]
+    outages: list[TimelineOutage] = []
 
 
 class LockSession(BaseModel):

@@ -210,6 +210,13 @@ RETENTION_RULES: list[tuple[str, str, int]] = [
         "DELETE FROM collector_runs WHERE finished_at < now() - (%(days)s * interval '1 day')",
         COLLECTOR_RUNS_RETENTION_DAYS,
     ),
+    # Kept as long as the metric lines they explain (Time Machine gaps).
+    (
+        "collector_heartbeats",
+        "DELETE FROM collector_heartbeats WHERE target_id = %(target_id)s "
+        "AND beat_at < now() - (%(days)s * interval '1 day')",
+        RETENTION_DAYS,
+    ),
     # The newest run per (target, category) is always kept: Table Health
     # shows "last deep scan" from it even if the nightly job has been off
     # for longer than the retention window.
@@ -520,6 +527,31 @@ def _run_query(target_conn, cur, label: str, errors: list[str], query: str, para
     return rows
 
 
+HEARTBEAT_INSERT = "INSERT INTO collector_heartbeats (target_id, status, interval_seconds) VALUES (%s, %s, %s)"
+
+
+def _collection_interval_seconds() -> int | None:
+    """The collection_cycle interval currently live in the scheduler (from
+    scheduler_jobs via reconcile), stored with each heartbeat so the Time
+    Machine judges gaps by the cadence of the time."""
+    signature = _last_applied_signatures.get("collection_cycle")
+    if not signature or signature[0] != "interval":
+        return None
+    return signature[1]
+
+
+def _record_skipped_heartbeat(target_row) -> None:
+    """A target in connect backoff is skipped by the collection cycle, but
+    still gets a heartbeat: the collector was running, the database wasn't
+    reachable. Without it the skip would look like the collector was down."""
+    try:
+        with store_conn() as conn, conn.cursor() as cur:
+            cur.execute(HEARTBEAT_INSERT, (target_row[0], "unreachable", _collection_interval_seconds()))
+            conn.commit()
+    except psycopg.Error as exc:
+        _problems.problem(("heartbeat", target_row[0]), "saving heartbeat failed: %s", _first_line(exc))
+
+
 def _sample_cache_hit_ratio(target_id, counters_row) -> float | None:
     if counters_row is None:
         return None
@@ -537,6 +569,7 @@ def _collect_point_metrics(target_row):
     started_at = datetime.now(timezone.utc)
     errors: list[str] = []
     values: list[tuple[str, float]] = []
+    heartbeat_status = "ok"
 
     try:
         with _target_session(target_row) as target_conn, target_conn.cursor() as cur:
@@ -550,6 +583,8 @@ def _collect_point_metrics(target_row):
                 values.append(("cache_hit_ratio", ratio))
     except Exception as exc:
         errors.append(str(exc))
+        if isinstance(exc, TargetUnreachable):
+            heartbeat_status = "unreachable"
         _job_failed("metrics collection", target_id, exc)
     else:
         _job_ok("metrics collection", target_id)
@@ -561,6 +596,7 @@ def _collect_point_metrics(target_row):
                 [(target_id, metric_name, value) for metric_name, value in values],
             )
         _record_collector_run(cur, target_id, "collection", started_at, errors)
+        cur.execute(HEARTBEAT_INSERT, (target_id, heartbeat_status, _collection_interval_seconds()))
         conn.commit()
 
 
@@ -902,15 +938,22 @@ def _run_guarded(fn: Callable, target_row) -> None:
         _job_ok(job, target_row[0])
 
 
-def _for_each_target(fn: Callable, *, respect_backoff: bool = True) -> None:
+def _for_each_target(
+    fn: Callable, *, respect_backoff: bool = True, on_skipped: Callable | None = None
+) -> None:
     """Runs fn(target_row) for every active target, up to
     settings.scheduler_max_parallel_targets at a time, so one slow or
     unreachable target no longer delays every other target's collection.
-    Targets in connect backoff are skipped unless respect_backoff is False."""
+    Targets in connect backoff are skipped unless respect_backoff is False;
+    on_skipped(target_row), if given, is called for each skipped one."""
     with store_conn() as conn:
         targets = _active_targets(conn)
     if respect_backoff:
-        targets = [target_row for target_row in targets if _backoff.should_attempt(target_row[0])]
+        skipped = [target_row for target_row in targets if not _backoff.should_attempt(target_row[0])]
+        targets = [target_row for target_row in targets if target_row not in skipped]
+        if on_skipped is not None:
+            for target_row in skipped:
+                on_skipped(target_row)
     if not targets:
         return
     if len(targets) == 1:
@@ -923,7 +966,7 @@ def _for_each_target(fn: Callable, *, respect_backoff: bool = True) -> None:
 
 
 def run_collection_cycle():
-    _for_each_target(_collect_point_metrics)
+    _for_each_target(_collect_point_metrics, on_skipped=_record_skipped_heartbeat)
 
 
 def run_table_metrics_cycle():

@@ -42,6 +42,43 @@
   min-width: 0;
 }
 
+/* The tile count varies (hidden tiles, the optional Pooler tile), so the
+   last row is stretched to fill instead of leaving an empty slot
+   (Sprint 10): one leftover tile spans the row; of two, the last takes
+   the remaining two columns. */
+.tile:last-child:nth-child(3n + 1) {
+  grid-column: span 3;
+}
+
+.tile:last-child:nth-child(3n + 2) {
+  grid-column: span 2;
+}
+
+@media (max-width: 720px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tile:last-child:nth-child(3n + 1),
+  .tile:last-child:nth-child(3n + 2) {
+    grid-column: auto;
+  }
+
+  .tile:last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 480px) {
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tile:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+
 .tileHeader {
   display: flex;
   align-items: center;

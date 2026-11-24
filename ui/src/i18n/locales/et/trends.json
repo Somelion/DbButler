@@ -53,6 +53,7 @@
     "multiSummary_one": "Trend: {{count}} andmerida, {{from}} kuni {{to}}. Viimased väärtused: {{latest}}.",
     "multiSummary_other": "Trend: {{count}} andmerida, {{from}} kuni {{to}}. Viimased väärtused: {{latest}}.",
     "noData": "andmed puuduvad",
-    "legend": "Legend"
+    "legend": "Legend",
+    "gapTitle": "Mõõtmisi pole ajavahemikus {{from}} – {{to}}"
   }
 }

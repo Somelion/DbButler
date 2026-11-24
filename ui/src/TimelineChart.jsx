@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./TimelineChart.module.css";
+import { segmentedPath, splitAtGaps } from "./chartGaps";
 
 const WIDTH = 1000;
 const PAD_LEFT = 8;
@@ -19,6 +20,15 @@ export const MARKER_KINDS = {
   restart: { labelKey: "markers.restart", className: "markerRestart", shape: "square" },
   stats_reset: { labelKey: "markers.stats_reset", className: "markerReset", shape: "square" },
   config_change: { labelKey: "markers.config_change", className: "markerConfig", shape: "square" },
+  collector_down: { labelKey: "markers.collector_down", className: "markerCollectorDown", shape: "square" },
+  target_unreachable: { labelKey: "markers.target_unreachable", className: "markerUnreachable", shape: "square" },
+};
+
+// Stretches with nothing collected (backend collector_outages), drawn as
+// shaded bands across every lane.
+export const OUTAGE_KINDS = {
+  collector_down: { labelKey: "outages.collector_down", className: "outageCollector" },
+  target_unreachable: { labelKey: "outages.target_unreachable", className: "outageUnreachable" },
 };
 
 const SERIES_CLASSES = ["line1", "line2", "line3", "line4"];
@@ -37,7 +47,7 @@ function markerShape(shape, x, y) {
 // click to pick it, or focus it and use the arrow keys (1% of the
 // window), Page Up/Down (10%), Home/End. Every marker and incident is also
 // listed as text beside the chart, so nothing is only in the picture.
-export default function TimelineChart({ start, end, series, incidents, markers, at, onPick, label }) {
+export default function TimelineChart({ start, end, series, incidents, markers, outages = [], at, onPick, label }) {
   const { t, i18n } = useTranslation("timeMachine");
   const timeFormat = new Intl.DateTimeFormat(i18n.language, {
     month: "short",
@@ -118,6 +128,27 @@ export default function TimelineChart({ start, end, series, incidents, markers, 
           );
         })}
 
+        {outages.map((outage) => {
+          const kind = OUTAGE_KINDS[outage.kind] ?? OUTAGE_KINDS.collector_down;
+          const x1 = xAt(new Date(outage.start).getTime());
+          const x2 = Math.max(xAt(new Date(outage.end).getTime()), x1 + 2);
+          return (
+            <rect
+              key={`${outage.kind}-${outage.start}`}
+              x={x1}
+              y={0}
+              width={x2 - x1}
+              height={height - AXIS}
+              className={styles[kind.className]}
+            >
+              <title>
+                {t(kind.labelKey)}: {formatTime(new Date(outage.start).getTime())} –{" "}
+                {formatTime(new Date(outage.end).getTime())}
+              </title>
+            </rect>
+          );
+        })}
+
         {series.map((line, index) => {
           const top = index * (LANE_HEIGHT + LANE_GAP);
           const values = line.points.map((p) => p.value);
@@ -125,9 +156,10 @@ export default function TimelineChart({ start, end, series, incidents, markers, 
           const max = values.length ? Math.max(...values) : 1;
           const range = max - min || 1;
           const yAt = (v) => top + LANE_HEIGHT - 4 - ((v - min) / range) * (LANE_HEIGHT - 12);
-          const path = line.points
-            .map((p, i) => `${i === 0 ? "M" : "L"}${xAt(new Date(p.ts).getTime()).toFixed(1)},${yAt(p.value).toFixed(1)}`)
-            .join(" ");
+          // Broken wherever buckets are missing (chartGaps.js), never
+          // bridged with a straight line.
+          const { segments } = splitAtGaps(line.points);
+          const path = segmentedPath(segments, xAt, yAt);
           return (
             <g key={line.metric}>
               <rect x={PAD_LEFT} y={top} width={PLOT_WIDTH} height={LANE_HEIGHT} className={styles.lane} />

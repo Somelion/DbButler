@@ -31,6 +31,17 @@ export const useTarget = (targetId) => {
 // Drop, Undo, stats resets). The backend refuses them too (403).
 export const useReadOnly = (targetId) => Boolean(useTarget(targetId)?.read_only);
 
+// True for the bundled demo database (docker compose --profile demo):
+// reached as the compose service from inside the stack, or as the "demo"
+// database on this machine. Developer hints such as
+// demo/stage-lock-incident.sh only make sense there (Sprint 10).
+const DEMO_HOSTS = new Set(["pgdba-demo-target"]);
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "host.docker.internal"]);
+export const isDemoTarget = (target) =>
+  Boolean(target) && (DEMO_HOSTS.has(target.host) || (LOCAL_HOSTS.has(target.host) && target.dbname === "demo"));
+
+export const useIsDemoTarget = (targetId) => isDemoTarget(useTarget(targetId));
+
 export const queryAnalysesQuery = (targetId) => ({
   queryKey: targetKey(targetId, "query-analyses"),
   queryFn: ({ signal }) => api.getQueryAnalyses(targetId, { signal }),

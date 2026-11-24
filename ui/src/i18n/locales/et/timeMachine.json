@@ -17,7 +17,16 @@
     "finding_resolved": "Leid lahendati",
     "restart": "Taaskäivitus",
     "stats_reset": "Statistika lähtestati",
-    "config_change": "Seadistus muutus"
+    "config_change": "Seadistus muutus",
+    "collector_down": "Koguja seisis",
+    "target_unreachable": "Andmebaas kättesaamatu"
+  },
+  "outages": {
+    "collector_down": "Andmete koguja seisis",
+    "target_unreachable": "Andmebaas oli kättesaamatu",
+    "eventTitle": "{{label}} {{from}} – {{to}}",
+    "legendCollector": "Andmed puuduvad (koguja seisis)",
+    "legendUnreachable": "Andmed puuduvad (andmebaas kättesaamatu)"
   },
   "explain": {
     "title": "Mis juhtus? (tehisaru)",
@@ -68,7 +77,8 @@
   },
   "incidents": {
     "title": "Lukuintsidendid ({{n}})",
-    "none": "Selles ajavahemikus ükski seanss lukku ei oodanud. Kui ootab, salvestatakse lukupuu iga 15 sekundi järel (demo: <code>demo/stage-lock-incident.sh</code> tekitab ühe).",
+    "none": "Selles ajavahemikus ükski seanss lukku ei oodanud. Kui ootab, salvestatakse lukupuu iga 15 sekundi järel.",
+    "demoHint": "Demo: <code>demo/stage-lock-incident.sh</code> tekitab ühe.",
     "upToBlocked": "kuni {{n}} blokeeritud",
     "snapshots_one": "{{count}} hetktõmmis",
     "snapshots_other": "{{count}} hetktõmmist",

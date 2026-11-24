@@ -265,7 +265,10 @@ def test_quote_literal_doubles_quotes():
 def test_wraparound_all_healthy():
     category, findings = build_wraparound_status(("public", "t", 1000), 2000, ("public", "t", 10), 20)
     assert category.severity == "healthy"
-    assert category.value == "2,000"
+    # A share of the 2^31 limit, with the age itself in a short form (Sprint 10)
+    assert category.value == "<1% of limit"
+    assert "2.0 k" in category.detail
+    assert "ago" not in category.detail
     assert findings == []
 
 

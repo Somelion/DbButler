@@ -54,6 +54,26 @@
   opacity: 0.16;
 }
 
+/* Nothing collected (Sprint 10): a neutral shade, so it reads as "no data"
+   rather than as a problem on the database itself. */
+.outageCollector {
+  fill: var(--text-muted);
+  opacity: 0.18;
+}
+
+.outageUnreachable {
+  fill: var(--attention-solid);
+  opacity: 0.14;
+}
+
+.markerCollectorDown {
+  fill: var(--text-muted);
+}
+
+.markerUnreachable {
+  fill: var(--attention-solid);
+}
+
 .markerAxis {
   stroke: var(--border);
 }

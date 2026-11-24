@@ -7,11 +7,13 @@ import styles from "./TimeMachineScreen.module.css";
 import tableStyles from "./components/Table.module.css";
 import { api } from "./api";
 import { formatMs } from "./format";
+import { formatDuration as formatSpan } from "./chartGaps";
 import { targetKey } from "./queryClient";
+import { useIsDemoTarget } from "./queries";
 import { screenPath } from "./routes";
 import { Alert, Badge, Card, Dialog, EmptyState, SegmentedControl, SeverityBadge, Skeleton } from "./components";
 import LockTreeView from "./LockTreeView";
-import TimelineChart, { MARKER_KINDS } from "./TimelineChart";
+import TimelineChart, { MARKER_KINDS, OUTAGE_KINDS } from "./TimelineChart";
 
 // labelKey is a key in the timeMachine namespace, translated at render.
 const RANGE_OPTIONS = [
@@ -49,6 +51,24 @@ const formatDuration = (ms, t) => {
   if (s < 3600) return t("duration.minutes", { m: Math.floor(s / 60), s: s % 60 });
   return t("duration.hours", { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60) });
 };
+
+// An outage marker (collector down / database unreachable) is titled in the
+// UI language with its own start and end; every other marker keeps the
+// backend's title and detail.
+function markerText(m, t, formatDateTime) {
+  const outage = OUTAGE_KINDS[m.kind];
+  if (outage && m.until) {
+    return {
+      title: t("outages.eventTitle", {
+        label: t(outage.labelKey),
+        from: formatDateTime(m.at),
+        to: formatDateTime(m.until),
+      }),
+      detail: formatSpan(new Date(m.until) - new Date(m.at)),
+    };
+  }
+  return { title: m.title, detail: m.detail };
+}
 
 function validDate(value) {
   if (!value) return null;
@@ -226,15 +246,18 @@ function MomentPanel({ targetId, at, moment, replay }) {
               <p className={styles.muted}>{t("moment.noneRecorded")}</p>
             ) : (
               <ul className={styles.list}>
-                {data.nearby.map((m, index) => (
-                  <li key={`${m.kind}-${m.at}-${index}`} className={styles.listItem}>
-                    <Badge tone="neutral">{MARKER_KINDS[m.kind] ? t(MARKER_KINDS[m.kind].labelKey) : m.kind}</Badge>
-                    <span>
-                      {formatDateTime(m.at)} — {m.title}
-                      {m.detail && <span className={styles.muted}> · {m.detail}</span>}
-                    </span>
-                  </li>
-                ))}
+                {data.nearby.map((m, index) => {
+                  const text = markerText(m, t, formatDateTime);
+                  return (
+                    <li key={`${m.kind}-${m.at}-${index}`} className={styles.listItem}>
+                      <Badge tone="neutral">{MARKER_KINDS[m.kind] ? t(MARKER_KINDS[m.kind].labelKey) : m.kind}</Badge>
+                      <span>
+                        {formatDateTime(m.at)} — {text.title}
+                        {text.detail && <span className={styles.muted}> · {text.detail}</span>}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
@@ -277,6 +300,7 @@ export default function TimeMachineScreen({ targetId }) {
   const [explainOpen, setExplainOpen] = useState(false);
   const [explainJobId, setExplainJobId] = useState(null);
   const [showAllMarkers, setShowAllMarkers] = useState(false);
+  const isDemo = useIsDemoTarget(targetId);
   const untilIso = until ? until.toISOString() : null;
 
   const timeline = useQuery({
@@ -407,6 +431,7 @@ export default function TimeMachineScreen({ targetId }) {
               series={data.series}
               incidents={data.incidents}
               markers={markers}
+              outages={data.outages ?? []}
               at={at}
               onPick={(date) => {
                 setPlaying(false);
@@ -416,6 +441,9 @@ export default function TimeMachineScreen({ targetId }) {
             />
             <div className={styles.legend} aria-hidden="true">
               <span className={styles.legendBand} /> {t("toolbar.lockIncident")}
+              <span className={`${styles.legendBand} ${styles.legendBandCollector}`} /> {t("outages.legendCollector")}
+              <span className={`${styles.legendBand} ${styles.legendBandUnreachable}`} />{" "}
+              {t("outages.legendUnreachable")}
               {Object.entries(MARKER_KINDS).map(([kind, meta]) => (
                 <span key={kind} className={styles.legendItem}>
                   <span className={`${styles.legendDot} ${styles[`dot_${kind}`]}`} />
@@ -432,7 +460,13 @@ export default function TimeMachineScreen({ targetId }) {
           <Card title={t("incidents.title", { n: data?.incidents.length ?? 0 })}>
             {data && data.incidents.length === 0 && (
               <p className={styles.muted}>
-                <Trans t={t} i18nKey="incidents.none" components={{ code: <code /> }} />
+                {t("incidents.none")}
+                {isDemo && (
+                  <>
+                    {" "}
+                    <Trans t={t} i18nKey="incidents.demoHint" components={{ code: <code /> }} />
+                  </>
+                )}
               </p>
             )}
             <ul className={styles.list}>
@@ -475,24 +509,27 @@ export default function TimeMachineScreen({ targetId }) {
           <Card title={t("events.title", { n: markers.length })}>
             {data && markers.length === 0 && <p className={styles.muted}>{t("events.none")}</p>}
             <ul className={styles.list}>
-              {shownMarkers.map((m, index) => (
-                <li key={`${m.kind}-${m.at}-${index}`}>
-                  <button
-                    type="button"
-                    className={styles.markerButton}
-                    onClick={() => {
-                      setPlaying(false);
-                      update({ at: new Date(m.at) });
-                    }}
-                  >
-                    <span className={`${styles.legendDot} ${styles[`dot_${m.kind}`]}`} aria-hidden="true" />
-                    <span className={styles.markerText}>
-                      <span className={styles.markerTime}>{formatDateTime(m.at)}</span> {m.title}
-                      {m.detail && <span className={styles.muted}> · {m.detail}</span>}
-                    </span>
-                  </button>
-                </li>
-              ))}
+              {shownMarkers.map((m, index) => {
+                const text = markerText(m, t, formatDateTime);
+                return (
+                  <li key={`${m.kind}-${m.at}-${index}`}>
+                    <button
+                      type="button"
+                      className={styles.markerButton}
+                      onClick={() => {
+                        setPlaying(false);
+                        update({ at: new Date(m.at) });
+                      }}
+                    >
+                      <span className={`${styles.legendDot} ${styles[`dot_${m.kind}`]}`} aria-hidden="true" />
+                      <span className={styles.markerText}>
+                        <span className={styles.markerTime}>{formatDateTime(m.at)}</span> {text.title}
+                        {text.detail && <span className={styles.muted}> · {text.detail}</span>}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
             {markers.length > MARKER_LIST_LIMIT && (
               <button type="button" className="button-link" onClick={() => setShowAllMarkers((v) => !v)}>

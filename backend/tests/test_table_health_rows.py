@@ -1,7 +1,7 @@
 """Table Health's live/dead counts after a statistics reset
 (app/live_tuples.py): the SQL fallback to pg_class.reltuples, the estimate
 flag through the row builders, and the TimescaleDB rollup keeping the
-16-column row shape."""
+17-column row shape."""
 
 from datetime import datetime, timezone
 
@@ -14,7 +14,7 @@ from app.scheduler import TABLE_METRICS_QUERY
 from app.timescaledb_health import aggregate_hypertable_rows
 
 
-def health_row(schema, table, live, dead, estimated=False, vacuumed=None):
+def health_row(schema, table, live, dead, estimated=False, vacuumed=None, cache_hit=None, blocks_read=None):
     return (
         schema,
         table,
@@ -26,13 +26,28 @@ def health_row(schema, table, live, dead, estimated=False, vacuumed=None):
         None,
         1000,
         None,
-        None,
+        cache_hit,
         1,
         0,
         0,
         0,
         estimated,
+        blocks_read,
     )
+
+
+def test_cache_hit_is_only_colored_with_real_read_volume():
+    # Sprint 10: a rarely read table at 50% stays neutral; a busy one is red.
+    from app.severity import TABLE_CACHE_HIT_MIN_BLOCK_READS
+
+    quiet = _build_table_health_row(health_row("public", "lookup", 10, 0, cache_hit=50.0, blocks_read=30), {})
+    assert quiet.cache_hit_pct_severity == "unknown"
+    busy = _build_table_health_row(
+        health_row("public", "orders", 10, 0, cache_hit=50.0, blocks_read=TABLE_CACHE_HIT_MIN_BLOCK_READS), {}
+    )
+    assert busy.cache_hit_pct_severity == "critical"
+    no_io_row = _build_table_health_row(health_row("public", "new", 10, 0, cache_hit=None, blocks_read=None), {})
+    assert no_io_row.cache_hit_pct_severity == "unknown"
 
 
 def test_every_live_count_query_uses_the_reset_safe_estimate():
@@ -84,7 +99,7 @@ def test_hypertable_rollup_keeps_the_estimate_flag():
     )
     out = {(r[0], r[1]): r for r in aggregate_hypertable_rows(rows, cursor)}
     hypertable = out[("public", "metrics")]
-    assert len(hypertable) == 16
+    assert len(hypertable) == 17
     assert hypertable[2] == 1200 and hypertable[3] == 12
     assert hypertable[15] is True
     assert out[("public", "plain")][15] is False

@@ -19,7 +19,15 @@ from app.ai_providers import AiProviderError, call_ai
 from app.crypto import decrypt
 from app.db.store import store_conn
 from app.schemas import TimelineExplainRequest, TimelineExplainResponse, TimelineMomentResponse, TimelineResponse
-from app.time_machine import EXPLAIN_PROMPT, SnapshotSummary, group_incidents, incident_facts, root_blockers
+from app.time_machine import (
+    EXPLAIN_PROMPT,
+    Heartbeat,
+    SnapshotSummary,
+    collector_outages,
+    group_incidents,
+    incident_facts,
+    root_blockers,
+)
 
 router = APIRouter(prefix="/api/targets", tags=["time-machine"])
 logger = logging.getLogger(__name__)
@@ -97,6 +105,21 @@ EVENTS_SQL = """
 """
 
 
+# The newest heartbeat before the window (so an outage already running at
+# its left edge is found) plus every heartbeat inside it.
+HEARTBEATS_SQL = """
+    (SELECT beat_at, status, interval_seconds FROM collector_heartbeats
+     WHERE target_id = %(target_id)s AND beat_at < %(start)s
+     ORDER BY beat_at DESC LIMIT 1)
+    UNION ALL
+    (SELECT beat_at, status, interval_seconds FROM collector_heartbeats
+     WHERE target_id = %(target_id)s AND beat_at >= %(start)s AND beat_at <= %(end)s
+     ORDER BY beat_at)
+"""
+
+OUTAGE_TITLES = {"collector_down": "Collector was down", "target_unreachable": "Database unreachable"}
+
+
 def _window(hours: int, until: datetime | None) -> tuple[datetime, datetime]:
     hours = max(1, min(hours, MAX_HOURS))
     end = until or datetime.now(timezone.utc)
@@ -138,8 +161,29 @@ def _load_incidents(cur, target_id, start, end) -> list[dict]:
     return group_incidents([SnapshotSummary(*row) for row in cur.fetchall()])
 
 
-def _load_markers(cur, target_id, start, end) -> list[dict]:
-    markers = []
+def _load_outages(cur, target_id, start, end) -> list[dict]:
+    cur.execute(HEARTBEATS_SQL, {"target_id": target_id, "start": start, "end": end})
+    beats = [Heartbeat(*row) for row in cur.fetchall()]
+    return collector_outages(beats, start, end, datetime.now(timezone.utc))
+
+
+def _outage_marker(outage: dict) -> dict:
+    minutes = max(1, round((outage["end"] - outage["start"]).total_seconds() / 60))
+    return {
+        "at": outage["start"],
+        "kind": outage["kind"],
+        "title": OUTAGE_TITLES.get(outage["kind"], outage["kind"]),
+        "detail": f"for about {minutes} min",
+        "severity": None,
+        "ref": None,
+        "until": outage["end"],
+    }
+
+
+def _load_markers(cur, target_id, start, end, outages: list[dict] | None = None) -> list[dict]:
+    if outages is None:
+        outages = _load_outages(cur, target_id, start, end)
+    markers = [_outage_marker(outage) for outage in outages]
     cur.execute(PLAN_CHANGES_SQL, (target_id, start, end, MAX_MARKERS))
     for at, queryid, summary in cur.fetchall():
         markers.append(
@@ -180,8 +224,16 @@ def get_timeline(target_id: uuid.UUID, hours: int = Query(24), until: datetime |
     with store_conn() as conn, conn.cursor() as cur:
         series = _load_series(cur, target_id, start, end)
         incidents = _load_incidents(cur, target_id, start, end)
-        markers = _load_markers(cur, target_id, start, end)
-    return {"start": start, "end": end, "series": series, "incidents": incidents, "markers": markers}
+        outages = _load_outages(cur, target_id, start, end)
+        markers = _load_markers(cur, target_id, start, end, outages)
+    return {
+        "start": start,
+        "end": end,
+        "series": series,
+        "incidents": incidents,
+        "markers": markers,
+        "outages": outages,
+    }
 
 
 @router.get("/{target_id}/timeline/moment", response_model=TimelineMomentResponse)
@@ -422,10 +474,13 @@ def build_window_facts(target_id, start: datetime, end: datetime) -> str:
         incidents = _load_incidents(cur, target_id, start, end)
         cur.execute(LOCK_FACTS_SQL, {"target_id": target_id, "start": start, "end": end})
         waiting_on, blocker_apps, blocker_states, session_rows = cur.fetchone()
-        markers = _load_markers(cur, target_id, start, end)
+        outages = _load_outages(cur, target_id, start, end)
+        markers = _load_markers(cur, target_id, start, end, outages)
         series = _load_series(cur, target_id, start, end)
         cur.execute(EVENTS_SQL, (target_id, start, end, MAX_MARKERS))
         events = [{"at": at, "kind": kind, "detail": detail or {}} for at, kind, detail in cur.fetchall()]
+    events += [{"at": o["start"], "kind": o["kind"], "detail": {"until": o["end"]}} for o in outages]
+    events.sort(key=lambda e: e["at"], reverse=True)  # newest first, like EVENTS_SQL
 
     lock_details = (
         [

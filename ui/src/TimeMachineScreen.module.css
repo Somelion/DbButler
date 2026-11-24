@@ -78,6 +78,25 @@
   background: var(--info-solid);
 }
 
+/* Nothing collected (Sprint 10) — matches TimelineChart's outage bands. */
+.legendBandCollector {
+  background: var(--text-muted);
+  opacity: 0.35;
+}
+
+.legendBandUnreachable {
+  background: var(--attention-solid);
+  opacity: 0.3;
+}
+
+.dot_collector_down {
+  background: var(--text-muted);
+}
+
+.dot_target_unreachable {
+  background: var(--attention-solid);
+}
+
 .columns {
   display: grid;
   grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);

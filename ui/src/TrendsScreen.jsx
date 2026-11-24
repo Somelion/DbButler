@@ -196,6 +196,7 @@ export default function TrendsScreen({ targetId }) {
                   thresholdMin={thresholdMin}
                   thresholdMax={thresholdMax}
                   footer={forecastFooter(s, t)}
+                  windowHours={hours}
                 />
               );
             })}
@@ -216,6 +217,9 @@ export default function TrendsScreen({ targetId }) {
           <MultiTrendChart
             unit=""
             series={waitEventsQuery.data.series.map((s) => ({ name: s.category, points: s.points }))}
+            // A category only gets a sample while some session waits on it,
+            // so "data covers …" would read as an outage here.
+            showCoverage={false}
           />
         )}
       </Card>
@@ -259,7 +263,7 @@ export default function TrendsScreen({ targetId }) {
             )}
 
             {selectedList.length > 0 && tableTrends && (
-              <MultiTrendChart unit={tableTrends.unit} series={chartSeries} />
+              <MultiTrendChart unit={tableTrends.unit} series={chartSeries} windowHours={hours} />
             )}
           </>
         )}

@@ -3,6 +3,99 @@
   color: var(--text-muted);
 }
 
+/* State filter chips + group-by (Sprint 10) */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.stateFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.stateChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-10);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.stateChip:hover {
+  border-color: var(--text-muted);
+}
+
+.stateChipOn {
+  color: var(--text);
+  background: var(--surface-sunken);
+  border-color: var(--accent);
+}
+
+.chipCount {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+  color: var(--text-muted);
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.sessionApp {
+  font-size: var(--font-size-2xs);
+  color: var(--text-muted);
+}
+
+/* Terminate confirmation */
+.confirmBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.confirmFacts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-4) var(--space-12);
+  margin: 0;
+  font-size: var(--font-size-xs);
+}
+
+.confirmFacts dt {
+  color: var(--text-muted);
+}
+
+.confirmFacts dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.confirmQuery {
+  max-height: 160px;
+  margin: 0;
+  padding: var(--space-8);
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface-sunken);
+  border-radius: var(--radius-sm);
+}
+
 .breakdown {
   display: flex;
   flex-wrap: wrap;

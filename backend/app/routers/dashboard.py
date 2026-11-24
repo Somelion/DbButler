@@ -44,6 +44,47 @@ router = APIRouter(prefix="/api/targets", tags=["dashboard"])
 # columns pg_stat_progress_vacuum exposes.
 AUTOVACUUM_RUNNING_QUERY = "SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'autovacuum worker'"
 
+# Autovacuum vacuums a table once its dead rows pass
+# threshold + scale_factor × reltuples. Server-wide values only: a per-table
+# override (reloptions) is Table Health's detail view's job.
+AUTOVACUUM_TRIGGER_QUERY = (
+    "SELECT current_setting('autovacuum_vacuum_threshold')::float8, "
+    "current_setting('autovacuum_vacuum_scale_factor')::float8"
+)
+
+
+def find_stalest_waiting_table(table_rows, now: datetime, threshold: float, scale_factor: float):
+    """Among tables whose dead rows are past autovacuum's trigger, the one
+    vacuumed longest ago (never = stalest). Returns (worst, waiting_count,
+    tables_with_data); worst is (schema, table, days_since_or_None, dead,
+    trigger) or None when no table is waiting. Rows are
+    TABLE_HEALTH_QUERY's shape: [2] live, [3] dead, [4] last_vacuum,
+    [5] last_autovacuum."""
+    worst = None
+    worst_rank = None
+    waiting = 0
+    with_data = 0
+    for row in table_rows:
+        live = row[2] or 0
+        dead = row[3] or 0
+        if live <= 0 and dead <= 0:
+            continue
+        with_data += 1
+        trigger = int(threshold + scale_factor * live)
+        if dead <= trigger:
+            continue
+        waiting += 1
+        # Whichever vacuum ran most recently, manual (row[4]) or auto
+        # (row[5]) — preferring autovacuum would keep reporting a months-old
+        # date right after a manual VACUUM (PROBLEMS.md #7).
+        vacuum_times = [ts for ts in (row[4], row[5]) if ts is not None]
+        last_vacuum_ts = max(vacuum_times) if vacuum_times else None
+        days_since = (now - last_vacuum_ts).total_seconds() / 86400 if last_vacuum_ts else None
+        rank = float("inf") if days_since is None else days_since
+        if worst_rank is None or rank > worst_rank:
+            worst, worst_rank = (row[0], row[1], days_since, dead, trigger), rank
+    return worst, waiting, with_data
+
 ACTIVITY_SUMMARY_QUERY = """
     SELECT
         pid,
@@ -500,36 +541,40 @@ def compute_health(cur, target_id: uuid.UUID) -> DashboardResponse:
     categories.append(wrap_category)
     findings.extend(Finding(**f) for f in wrap_findings)
 
-    # Autovacuum — a live worker count plus the staleness of the least-
-    # recently-vacuumed table with live rows. Reuses table_rows (already
-    # fetched above for Bloat/Wraparound) rather than a second table scan.
+    # Autovacuum — a live worker count plus the stalest table that actually
+    # *needs* a vacuum: dead rows past autovacuum's own trigger
+    # (threshold + scale_factor × live rows, server-wide settings). A static
+    # table nobody writes to doesn't need vacuuming however long ago it was
+    # last done (freezing is the Wraparound tile's job), and a table that's
+    # waiting is exactly where autovacuum is falling behind (Sprint 10).
+    # Reuses table_rows (already fetched above) rather than a second scan.
     cur.execute(AUTOVACUUM_RUNNING_QUERY)
     autovacuum_workers_running = cur.fetchone()[0]
+    cur.execute(AUTOVACUUM_TRIGGER_QUERY)
+    vacuum_threshold, vacuum_scale_factor = cur.fetchone()
 
     now = datetime.now(timezone.utc)
-    worst_stale = None  # (schema_name, table_name, days_since_or_None, rank)
-    for row in table_rows:
-        live = row[2] or 0
-        if live <= 0:
-            continue
-        # Whichever vacuum ran most recently, manual (row[4]) or auto
-        # (row[5]) — preferring autovacuum would keep reporting a months-old
-        # date right after a manual VACUUM (PROBLEMS.md #7).
-        vacuum_times = [ts for ts in (row[4], row[5]) if ts is not None]
-        last_vacuum_ts = max(vacuum_times) if vacuum_times else None
-        days_since = (now - last_vacuum_ts).total_seconds() / 86400 if last_vacuum_ts else None
-        rank = float("inf") if days_since is None else days_since
-        if worst_stale is None or rank > worst_stale[3]:
-            worst_stale = (row[0], row[1], days_since, rank)
+    worst_stale, waiting_count, tables_with_data = find_stalest_waiting_table(
+        table_rows, now, vacuum_threshold, vacuum_scale_factor
+    )
 
-    if worst_stale is None:
+    if tables_with_data == 0:
         autovacuum_severity, autovacuum_value, autovacuum_detail = "unknown", "—", "no tables with data yet"
+    elif worst_stale is None:
+        autovacuum_severity, autovacuum_value, autovacuum_detail = (
+            "healthy",
+            "OK",
+            "no table is past autovacuum's dead-row trigger",
+        )
     else:
-        stale_schema, stale_table, days_since, _ = worst_stale
+        stale_schema, stale_table, days_since, stale_dead, stale_trigger = worst_stale
         autovacuum_severity = autovacuum_staleness_severity(days_since)
         autovacuum_value = "never" if days_since is None else f"{days_since:.0f}d"
+        waiting = f"{waiting_count} table{'s' if waiting_count != 1 else ''} waiting"
         autovacuum_detail = (
-            f"{stale_table} never vacuumed" if days_since is None else f"{stale_table} last vacuumed {days_since:.0f}d ago"
+            f"{waiting} · stalest: {stale_table}, never vacuumed"
+            if days_since is None
+            else f"{waiting} · stalest: {stale_table}, last vacuumed {days_since:.0f}d ago"
         )
     if autovacuum_workers_running:
         autovacuum_detail += f" · {autovacuum_workers_running} running now"
@@ -540,28 +585,31 @@ def compute_health(cur, target_id: uuid.UUID) -> DashboardResponse:
         )
     )
     if worst_stale is not None and autovacuum_severity != "healthy":
-        stale_schema, stale_table, days_since, _ = worst_stale
+        stale_schema, stale_table, days_since, stale_dead, stale_trigger = worst_stale
         findings.append(
             Finding(
                 id=f"autovacuum-stale-{stale_schema}-{stale_table}",
                 category="autovacuum",
                 severity=autovacuum_severity,
                 title=(
-                    f"Table {stale_schema}.{stale_table} has never been vacuumed"
+                    f"Table {stale_schema}.{stale_table} needs a vacuum and has never had one"
                     if days_since is None
-                    else f"Table {stale_schema}.{stale_table} hasn't been vacuumed in {days_since:.0f} days"
+                    else f"Table {stale_schema}.{stale_table} needs a vacuum; the last one was {days_since:.0f} days ago"
                 ),
                 summary=(
-                    (
-                        f"{stale_table} has live rows but no vacuum — manual or automatic — has ever run on it."
+                    f"{stale_table} has {stale_dead:,} dead rows, past autovacuum's trigger of about "
+                    f"{stale_trigger:,}, "
+                    + (
+                        "and no vacuum — manual or automatic — has ever run on it."
                         if days_since is None
-                        else f"It's been {days_since:.0f} days since {stale_table} was last vacuumed (autovacuum or manual)."
+                        else f"but it was last vacuumed {days_since:.0f} days ago (autovacuum or manual)."
                     )
-                    + " A table that goes too long without vacuuming accumulates dead rows and risks falling "
-                    "behind on transaction ID freezing."
+                    + " Autovacuum isn't keeping up with this table: dead rows keep taking space and slow "
+                    "scans until a vacuum runs."
                 ),
                 detail=(
-                    f"schema={stale_schema} table={stale_table} "
+                    f"schema={stale_schema} table={stale_table} dead_rows={stale_dead} "
+                    f"autovacuum_trigger={stale_trigger} "
                     f"days_since_last_vacuum={'never' if days_since is None else f'{days_since:.1f}'} "
                     f"autovacuum_workers_running={autovacuum_workers_running}"
                 ),

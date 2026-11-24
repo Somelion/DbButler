@@ -4,6 +4,7 @@ import styles from "./MultiTrendChart.module.css";
 import { formatMetricValue } from "./format";
 import { findNearestPoint, useTimeChartInteraction } from "./useTimeChartInteraction";
 import ChartTooltip, { chartTooltipStyles } from "./ChartTooltip";
+import { commonGaps, coverageText, segmentedPath, splitAtGaps } from "./chartGaps";
 
 const W = 640;
 const H = 220;
@@ -33,7 +34,9 @@ function formatTick(ts) {
 
 const colorAt = (i) => MULTI_TREND_PALETTE[i % MULTI_TREND_PALETTE.length];
 
-export default function MultiTrendChart({ unit, series }) {
+// `windowHours`: the range the screen asked for, for the "data covers …"
+// line (see chartGaps.js::coverageText).
+export default function MultiTrendChart({ unit, series, windowHours = null, showCoverage = true }) {
   const { t } = useTranslation("trends");
   const allPoints = series.flatMap((s) => s.points);
 
@@ -49,10 +52,19 @@ export default function MultiTrendChart({ unit, series }) {
   const fullMin = Math.min(...times);
   const fullMax = Math.max(...times);
 
-  return <Chart unit={unit} series={series} fullMin={fullMin} fullMax={fullMax} />;
+  return (
+    <Chart
+      unit={unit}
+      series={series}
+      fullMin={fullMin}
+      fullMax={fullMax}
+      windowHours={windowHours}
+      showCoverage={showCoverage}
+    />
+  );
 }
 
-function Chart({ unit, series, fullMin, fullMax }) {
+function Chart({ unit, series, fullMin, fullMax, windowHours, showCoverage }) {
   const { t } = useTranslation("trends");
   const { svgRef, min, max, isZoomed, resetZoom, isDragging, dragBoxX1, dragBoxX2, hoverT, handlers } =
     useTimeChartInteraction({ fullMin, fullMax, width: W, padLeft: PAD_L, padRight: PAD_R });
@@ -65,6 +77,17 @@ function Chart({ unit, series, fullMin, fullMax }) {
     }),
   }));
   const visibleValues = visibleSeries.flatMap((s) => s.points.map((p) => p.value));
+  // Each line breaks at its own collection gaps; only stretches where no
+  // series has data are shaded (chartGaps.js). Steps come from the full
+  // series so zooming doesn't change what counts as a gap.
+  const seriesSteps = series.map((s) => splitAtGaps(s.points).step);
+  const sharedGaps = commonGaps(visibleSeries.map((s) => s.points));
+  const coverage = showCoverage
+    ? coverageText(
+        series.map((s) => s.points),
+        windowHours
+      )
+    : null;
 
   const xAt = (t) => PAD_L + ((t - min) / Math.max(max - min, 1)) * (W - PAD_L - PAD_R);
 
@@ -133,21 +156,39 @@ function Chart({ unit, series, fullMin, fullMax }) {
             </g>
           ))}
 
+          {sharedGaps.map(([from, to]) => (
+            <rect
+              key={from}
+              x={xAt(from)}
+              y={PAD_TOP}
+              width={Math.max(xAt(to) - xAt(from), 1)}
+              height={BOTTOM_Y - PAD_TOP}
+              className={styles.gap}
+            >
+              <title>{t("chart.gapTitle", { from: formatTick(from), to: formatTick(to) })}</title>
+            </rect>
+          ))}
+
           {visibleSeries.map((s, i) => {
             if (s.points.length === 0) return null;
             const color = colorAt(i);
-            const coords = s.points.map((p) => `${xAt(new Date(p.ts).getTime()).toFixed(1)},${yAt(p.value).toFixed(1)}`);
+            const { segments } = splitAtGaps(s.points, seriesSteps[i]);
             const last = s.points[s.points.length - 1];
             return (
               <g key={s.name}>
                 <path
-                  d={`M ${coords.join(" L ")}`}
+                  d={segmentedPath(segments, xAt, yAt)}
                   fill="none"
                   stroke={color}
                   strokeWidth="2"
                   strokeLinejoin="round"
                   strokeLinecap="round"
                 />
+                {segments
+                  .filter((segment) => segment.length === 1)
+                  .map(([p]) => (
+                    <circle key={p.ts} cx={xAt(new Date(p.ts).getTime())} cy={yAt(p.value)} r="2" fill={color} />
+                  ))}
                 <circle
                   cx={xAt(new Date(last.ts).getTime())}
                   cy={yAt(last.value)}
@@ -228,6 +269,12 @@ function Chart({ unit, series, fullMin, fullMax }) {
           );
         })}
       </ul>
+
+      {coverage && (
+        <span className={coverage.partial ? `${styles.coverage} ${styles.coveragePartial}` : styles.coverage}>
+          {coverage.text}
+        </span>
+      )}
     </div>
   );
 }

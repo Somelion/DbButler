@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -639,23 +639,13 @@ const ROW_ACTIONS = [
 // in the cell's tooltip.
 const COMPACT_NUMBER = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 
-// A table name with one line per "_"-separated part (order_line_items →
-// order_ / line_ / items), so the name column stays narrow. The breaks are
-// only break opportunities (<wbr>): copying the name gives it back whole.
-function TableName({ name }) {
-  const parts = name.split("_");
+// A table name on one line (Sprint 10: breaking at every "_" wrapped names
+// onto three lines). A name longer than the column is cut with an ellipsis;
+// the full schema.name is in the tooltip and the copied text.
+function TableName({ name, fullName }) {
   return (
-    <span className={styles.tableName}>
-      {parts.map((part, index) => (
-        <Fragment key={index}>
-          {part}
-          {index < parts.length - 1 && (
-            <>
-              _<wbr />
-            </>
-          )}
-        </Fragment>
-      ))}
+    <span className={styles.tableName} title={fullName}>
+      {name}
     </span>
   );
 }
@@ -798,11 +788,10 @@ function TableRow({
             className={`${tableStyles.expander} ${styles.nameButton}`}
             aria-expanded={expanded}
             aria-controls={detailId}
-            title={t("row.showSuggestions")}
             onClick={onToggleExpand}
           >
             <ChevronRight size={14} className={`${tableStyles.chevron} ${styles.nameChevron}`} aria-hidden="true" />
-            <TableName name={table.table_name} />
+            <TableName name={table.table_name} fullName={`${fullName} — ${t("row.showSuggestions")}`} />
           </button>
         </td>
         <td

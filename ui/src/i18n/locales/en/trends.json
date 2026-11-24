@@ -53,6 +53,7 @@
     "multiSummary_one": "Trend of {{count}} series, {{from}} to {{to}}. Latest: {{latest}}.",
     "multiSummary_other": "Trend of {{count}} series, {{from}} to {{to}}. Latest: {{latest}}.",
     "noData": "no data",
-    "legend": "Legend"
+    "legend": "Legend",
+    "gapTitle": "No samples from {{from}} to {{to}}"
   }
 }

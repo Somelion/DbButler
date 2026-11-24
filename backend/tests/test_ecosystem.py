@@ -577,6 +577,31 @@ def test_missing_wal_privilege_is_a_notice_not_a_problem():
     assert worse("healthy", "info") == "healthy"
 
 
+def test_backup_tile_never_shows_healthy_when_archiving_is_off():
+    # Sprint 10: no green check next to "archiving not configured"
+    from app.backup_advisor import build_backup_status
+
+    category, _ = build_backup_status("off", 0, None, None, None, 300 * 1024**2, 1024**3)
+    assert category.severity == "unknown"
+    assert category.value == "Not set up"
+    assert "0.3× max_wal_size" in category.detail
+    assert "normal below" in category.detail
+
+
+def test_backup_tile_explains_the_wal_ratio_when_archiving_is_on():
+    from app.backup_advisor import build_backup_status
+
+    category, findings = build_backup_status("on", 0, None, None, None, 300 * 1024**2, 1024**3)
+    assert category.severity == "healthy"
+    assert category.value == "Archiving on"
+    assert category.detail.startswith("pg_wal is 0.3× max_wal_size")
+    assert findings == []
+
+    category, _ = build_backup_status("off", 0, None, None, None, 6 * 1024**3, 1024**3)
+    assert category.severity == "critical"
+    assert category.value == "pg_wal 6.0×"
+
+
 # --- pg_stat_statements in a schema off the search_path -------------------------
 
 

@@ -217,7 +217,11 @@ export default function QueryHistoryScreen({ targetId }) {
           {historyLoading ? (
             <Skeleton height={180} label={t("history.loadingHistory")} />
           ) : (
-            <MultiTrendChart unit={compareMetric === "mean_exec_ms" ? "ms" : ""} series={compareSeries} />
+            <MultiTrendChart
+              unit={compareMetric === "mean_exec_ms" ? "ms" : ""}
+              series={compareSeries}
+              showCoverage={false}
+            />
           )}
         </Card>
       )}
@@ -231,13 +235,14 @@ export default function QueryHistoryScreen({ targetId }) {
             <Skeleton height={180} label={t("history.loadingHistory")} />
           ) : (
             <div className={styles.charts}>
-              <TrendChart label={t("history.callsChart")} unit="" points={focusedCallsPoints} />
+              <TrendChart label={t("history.callsChart")} unit="" points={focusedCallsPoints} showCoverage={false} />
               <TrendChart
                 label={t("history.latencyChart")}
                 unit="ms"
                 points={focusedLatencyPoints}
                 thresholdMin={0}
                 thresholdMax={anomalyThreshold}
+                showCoverage={false}
               />
             </div>
           )}

@@ -49,6 +49,15 @@
     "daysAgo_one": "{{count}} päev tagasi",
     "daysAgo_other": "{{count}} päeva tagasi"
   },
+  "duration": {
+    "seconds": "{{value}} s",
+    "minutes": "{{value}} min",
+    "hours": "{{value}} t",
+    "days": "{{value}} p"
+  },
+  "coverage": {
+    "text": "Andmeid on {{covered}} ulatuses viimase {{window}} jooksul"
+  },
   "screens": {
     "dashboard": "Töölaud",
     "activity": "Tegevused",

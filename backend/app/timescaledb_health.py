@@ -48,7 +48,8 @@ CHUNK_MAP_QUERY = """
     _N_TUP_UPD,
     _N_TUP_HOT_UPD,
     _LIVE_ESTIMATED,
-) = range(16)
+    _HEAP_BLKS_READ,
+) = range(17)
 
 
 def is_timescaledb_installed(cur) -> bool:
@@ -83,7 +84,7 @@ def aggregate_hypertable_rows(rows: list[tuple], cur) -> list[tuple]:
     """Rolls chunk rows (and the hypertable's own near-empty native row, if
     present in this result set) up onto one synthetic row per hypertable.
     Ordinary, non-hypertable tables pass through unchanged. Returns a new
-    list of rows in the exact same 16-column shape TABLE_HEALTH_QUERY
+    list of rows in the exact same 17-column shape TABLE_HEALTH_QUERY
     produces, safe to hand to _build_table_health_row/_analyze_table as-is."""
     chunk_map = fetch_chunk_map(cur)
     if not chunk_map:
@@ -112,6 +113,7 @@ def aggregate_hypertable_rows(rows: list[tuple], cur) -> list[tuple]:
         total_bytes = sum(r[_TOTAL_BYTES] or 0 for r in contributing)
         n_tup_upd = sum(r[_N_TUP_UPD] or 0 for r in contributing)
         n_tup_hot_upd = sum(r[_N_TUP_HOT_UPD] or 0 for r in contributing)
+        heap_blks_read = sum(r[_HEAP_BLKS_READ] or 0 for r in contributing)
 
         last_vacuum = last_autovacuum = last_analyze = last_autoanalyze = None
         xid_age = None
@@ -160,6 +162,7 @@ def aggregate_hypertable_rows(rows: list[tuple], cur) -> list[tuple]:
                 n_tup_upd,
                 n_tup_hot_upd,
                 any(r[_LIVE_ESTIMATED] for r in contributing),
+                heap_blks_read,
             )
         )
 

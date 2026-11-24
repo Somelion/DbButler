@@ -63,6 +63,21 @@
   border-radius: var(--radius-sm);
 }
 
+/* A stretch with no samples (chartGaps.js): shaded, never bridged. */
+.gap {
+  fill: var(--text-muted);
+  opacity: 0.1;
+}
+
+.coverage {
+  font-size: var(--font-size-2xs);
+  color: var(--text-muted);
+}
+
+.coveragePartial {
+  color: var(--attention-text);
+}
+
 .svg {
   display: block;
   width: 100%;

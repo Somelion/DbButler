@@ -17,7 +17,16 @@
     "finding_resolved": "Finding resolved",
     "restart": "Restart",
     "stats_reset": "Stats reset",
-    "config_change": "Config change"
+    "config_change": "Config change",
+    "collector_down": "Collector down",
+    "target_unreachable": "Database unreachable"
+  },
+  "outages": {
+    "collector_down": "Collector was down",
+    "target_unreachable": "Database unreachable",
+    "eventTitle": "{{label}} from {{from}} to {{to}}",
+    "legendCollector": "No data (collector down)",
+    "legendUnreachable": "No data (database unreachable)"
   },
   "explain": {
     "title": "What happened? (AI)",
@@ -68,7 +77,8 @@
   },
   "incidents": {
     "title": "Lock incidents ({{n}})",
-    "none": "No session waited on a lock in this window. Lock trees are recorded every 15 seconds while one does (demo: <code>demo/stage-lock-incident.sh</code> stages one).",
+    "none": "No session waited on a lock in this window. Lock trees are recorded every 15 seconds while one does.",
+    "demoHint": "Demo: <code>demo/stage-lock-incident.sh</code> stages one.",
     "upToBlocked": "up to {{n}} blocked",
     "snapshots_one": "{{count}} snapshot",
     "snapshots_other": "{{count}} snapshots",

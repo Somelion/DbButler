@@ -9,7 +9,7 @@ cleaned up, but never whether a backup is actually restorable.
 """
 
 from app.schemas import CategoryStatus
-from app.severity import wal_archiving_severity, wal_dir_size_severity, worse
+from app.severity import WAL_DIR_SIZE_ATTENTION_RATIO, wal_archiving_severity, wal_dir_size_severity, worse
 
 CATEGORY = "backup advisor"
 
@@ -159,16 +159,40 @@ def build_backup_status(
     for finding in findings:
         severity = worse(severity, finding["severity"])
 
+    # Archiving off can't be "healthy": nothing here can tell whether
+    # backups exist at all, so the tile shows the unknown state instead of a
+    # green check next to "not configured" (Sprint 10). A real problem
+    # (oversized pg_wal) still wins.
+    if archive_mode == "off" and severity == "healthy":
+        severity = "unknown"
+
+    # The ratio is pg_wal's size against max_wal_size, the WAL Postgres aims
+    # to keep between checkpoints: below 1× is normal, a warning starts at
+    # WAL_DIR_SIZE_ATTENTION_RATIO. Spelled out so "0.3x" means something.
     ratio = (wal_dir_bytes / max_wal_size_bytes) if max_wal_size_bytes and wal_dir_bytes is not None else None
-    value = f"{ratio:.1f}x" if ratio is not None else "—"
+    wal_text = (
+        f"pg_wal is {ratio:.1f}× max_wal_size (normal below {WAL_DIR_SIZE_ATTENTION_RATIO:.0f}×)"
+        if ratio is not None
+        else None
+    )
     if archive_mode == "off":
-        detail = "WAL archiving not configured"
-    elif ratio is not None:
-        detail = f"WAL dir {ratio:.1f}x max_wal_size"
-    elif wal_dir_bytes is None:
-        detail = "archiving on · WAL size not visible (needs pg_monitor)"
+        value = "Not set up"
+        detail = "WAL archiving is off — point-in-time recovery unknown"
+        if wal_text:
+            detail += f" · {wal_text}"
     else:
-        detail = "archiving on"
+        value = "Archiving on"
+        if wal_text:
+            detail = wal_text
+        elif wal_dir_bytes is None:
+            detail = "WAL size not visible (needs pg_monitor)"
+        else:
+            detail = "WAL size unknown"
+    archiving_failure = next((f for f in findings if f["id"] == "wal-archiving-failures"), None)
+    if archiving_failure is not None:
+        value = "Archiving failing" if archiving_failure["severity"] == "critical" else "Archiving had errors"
+    elif ratio is not None and severity in ("attention", "critical"):
+        value = f"pg_wal {ratio:.1f}×"
 
     return (
         CategoryStatus(key="backup", label="Backup & WAL", severity=severity, value=value, detail=detail),

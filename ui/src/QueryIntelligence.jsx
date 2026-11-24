@@ -19,7 +19,15 @@ const COLUMNS = [
   { key: "total_exec_ms", text: "total", numeric: true },
   { key: "mean_exec_ms", text: "mean", numeric: true },
   { key: "rows", text: "rows", numeric: true },
+  { key: "rows_per_call", text: "rowsPerCall", numeric: true },
 ];
+
+// Rows per call (Sprint 10): a total of 0 next to many calls is easier to
+// read as "this statement returns nothing" (or "counted elsewhere", see the
+// column help) than a bare 0.
+const rowsPerCall = (q) => (q.calls > 0 ? q.rows / q.calls : 0);
+const formatRowsPerCall = (value) =>
+  value === 0 ? "0" : value < 10 ? value.toFixed(value < 1 ? 2 : 1) : Math.round(value).toLocaleString();
 
 export default function QueryIntelligence({ targetId, onExplain, onAnalyzeWithAi }) {
   const { t } = useTranslation("queries");
@@ -69,7 +77,7 @@ export default function QueryIntelligence({ targetId, onExplain, onAnalyzeWithAi
 
   const sorted = useMemo(() => {
     if (!data?.queries) return [];
-    const copy = [...data.queries];
+    const copy = data.queries.map((q) => ({ ...q, rows_per_call: rowsPerCall(q) }));
     copy.sort((a, b) => {
       const av = a[sortKey];
       const bv = b[sortKey];
@@ -147,6 +155,9 @@ export default function QueryIntelligence({ targetId, onExplain, onAnalyzeWithAi
                   </td>
                   <td className={`${tableStyles.td} ${tableStyles.numeric} ${styles.secondaryCell}`}>
                     {q.rows.toLocaleString()}
+                  </td>
+                  <td className={`${tableStyles.td} ${tableStyles.numeric} ${styles.secondaryCell}`}>
+                    {formatRowsPerCall(q.rows_per_call)}
                   </td>
                   <td className={tableStyles.td}>
                     <div className={styles.rowActions}>

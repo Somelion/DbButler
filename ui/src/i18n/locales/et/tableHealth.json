@@ -32,7 +32,7 @@
     },
     "cacheHit": {
       "label": "Vahemälu tabamus %",
-      "help": "Mitu protsenti selle tabeli lugemistest tuli mälust, mitte kettalt (eesmärk: üle 95%). Üks kuum tabel võib jääda madalaks ka siis, kui kogu andmebaasi keskmine töölaual paistab korras."
+      "help": "Mitu protsenti selle tabeli lugemistest tuli mälust, mitte kettalt (eesmärk: üle 95%). Üks kuum tabel võib jääda madalaks ka siis, kui kogu andmebaasi keskmine töölaual paistab korras. Värvitakse alles siis, kui tabel on pärast statistika lähtestamist lugenud kettalt vähemalt 10 000 plokki — sellest vähemal on madal % ohutu."
     },
     "size": {
       "label": "Suurus",

@@ -49,6 +49,15 @@
     "daysAgo_one": "{{count}}d ago",
     "daysAgo_other": "{{count}}d ago"
   },
+  "duration": {
+    "seconds": "{{value}} s",
+    "minutes": "{{value}} min",
+    "hours": "{{value}} h",
+    "days": "{{value}} d"
+  },
+  "coverage": {
+    "text": "Data covers {{covered}} of the last {{window}}"
+  },
   "screens": {
     "dashboard": "Dashboard",
     "activity": "Activity",

@@ -29,7 +29,7 @@ from app.schemas import (
     TableHealthRow,
     TableStorageDetail,
 )
-from app.severity import cache_hit_severity, dead_rows_severity, wraparound_severity
+from app.severity import dead_rows_severity, table_cache_hit_severity, wraparound_severity
 from app.sql_ident import split_sql_statements
 from app.table_health_advisor import (
     ColumnDetail,
@@ -65,7 +65,11 @@ ALLOWED_APPLY_STATEMENT = re.compile(r"^\s*(ALTER\s+TABLE|ANALYZE)\s", re.IGNORE
 # and has relfrozenxid 0, which age() reports as the maximum, so it's 0.
 #
 # n_live_tup falls back to the catalog's row estimate after a statistics
-# reset (app/live_tuples.py); the trailing live_estimated column says so.
+# reset (app/live_tuples.py); the live_estimated column says so.
+#
+# heap_blks_read (last) is how many heap blocks came from outside
+# shared_buffers since the stats reset: the per-table cache hit % is only
+# colored once it passes TABLE_CACHE_HIT_MIN_BLOCK_READS (Sprint 10).
 _TABLE_HEALTH_COLUMNS = f"""
         s.schemaname,
         s.relname,
@@ -83,7 +87,8 @@ _TABLE_HEALTH_COLUMNS = f"""
         c.reltoastrelid,
         s.n_tup_upd,
         s.n_tup_hot_upd,
-        {LIVE_TUPLES_ESTIMATED_SQL} AS live_estimated
+        {LIVE_TUPLES_ESTIMATED_SQL} AS live_estimated,
+        io.heap_blks_read
 """
 
 # pg_total_relation_size() stats every segment file of a table's heap, TOAST
@@ -343,6 +348,7 @@ def _build_table_health_row(row, size_cache: dict | None = None, bloat_map: dict
         _n_tup_upd,
         _n_tup_hot_upd,
         live_estimated,
+        heap_blocks_read,
     ) = row
     live_tuples = live_tuples or 0
     dead_tuples = dead_tuples or 0
@@ -375,7 +381,7 @@ def _build_table_health_row(row, size_cache: dict | None = None, bloat_map: dict
         total_bytes=total_bytes,
         total_bytes_as_of=total_bytes_as_of,
         cache_hit_pct=cache_hit_pct,
-        cache_hit_pct_severity=cache_hit_severity(cache_hit_pct),
+        cache_hit_pct_severity=table_cache_hit_severity(cache_hit_pct, heap_blocks_read),
     )
 
 
@@ -416,6 +422,7 @@ def _analyze_table(cur, row, target_id: uuid.UUID, bloat_map: dict | None = None
         n_tup_upd,
         n_tup_hot_upd,
         _live_estimated,
+        _heap_blocks_read,
     ) = row
     n_live_tup = n_live_tup or 0
     n_dead_tup = n_dead_tup or 0

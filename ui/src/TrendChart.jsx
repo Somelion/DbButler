@@ -4,6 +4,7 @@ import styles from "./TrendChart.module.css";
 import { formatMetricValue } from "./format";
 import { findNearestPoint, useTimeChartInteraction } from "./useTimeChartInteraction";
 import ChartTooltip, { chartTooltipStyles } from "./ChartTooltip";
+import { coverageText, segmentedPath, splitAtGaps } from "./chartGaps";
 
 const W = 520;
 const H = 150;
@@ -21,11 +22,27 @@ function formatTick(ts) {
 // already renders its own card — Dashboard's cache-hit-rate widget — can
 // embed the chart without nesting a card inside a card. `footer` is an
 // optional caption below the chart (Trends' capacity-forecast text) — null
-// for every other caller, so this is a no-op change for them.
-export default function TrendChart({ label, unit, points, thresholdMin, thresholdMax, bare = false, footer = null }) {
+// for every other caller, so this is a no-op change for them. `windowHours`
+// is the range the screen asked for, used by the "data covers …" line under
+// the chart (without it the window runs from the first sample to now).
+export default function TrendChart({
+  label,
+  unit,
+  points,
+  thresholdMin,
+  thresholdMax,
+  bare = false,
+  footer = null,
+  windowHours = null,
+  showCoverage = true,
+}) {
   const { t } = useTranslation("trends");
   const latest = points.length ? points[points.length - 1].value : null;
   const latestText = formatMetricValue(latest, unit);
+  // Off for series that only get a sample when something happened (Query
+  // History skips idle intervals), where "covers 35 min" would read as an
+  // outage.
+  const coverage = showCoverage && points.length >= 2 ? coverageText([points], windowHours) : null;
 
   return (
     <div className={bare ? styles.bare : styles.card}>
@@ -47,6 +64,12 @@ export default function TrendChart({ label, unit, points, thresholdMin, threshol
           thresholdMin={thresholdMin}
           thresholdMax={thresholdMax}
         />
+      )}
+
+      {coverage && (
+        <span className={coverage.partial ? `${styles.coverage} ${styles.coveragePartial}` : styles.coverage}>
+          {coverage.text}
+        </span>
       )}
 
       {footer}
@@ -92,9 +115,23 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax }) 
   const yMax = dataMax + pad;
   const yAt = (v) => BOTTOM_Y - ((v - yMin) / Math.max(yMax - yMin, 0.0001)) * (BOTTOM_Y - PAD_TOP);
 
-  const coords = visible.map((p) => `${xAt(tAt(p)).toFixed(1)},${yAt(p.value).toFixed(1)}`);
-  const lineD = `M ${coords.join(" L ")}`;
-  const areaD = `M ${xAt(tAt(visible[0])).toFixed(1)},${BOTTOM_Y} L ${coords.join(" L ")} L ${xAt(tAt(visible[visible.length - 1])).toFixed(1)},${BOTTOM_Y} Z`;
+  // Split at collection gaps (chartGaps.js): one line + area per segment,
+  // and the gaps themselves shaded, so an outage never reads as a smooth
+  // straight line. The usual step comes from the whole series so a zoom
+  // doesn't change what counts as a gap.
+  const { step } = splitAtGaps(points);
+  const { segments, gaps } = splitAtGaps(visible, step);
+  const lineD = segmentedPath(segments, xAt, yAt);
+  const areaD = segments
+    .filter((segment) => segment.length > 1)
+    .map((segment) => {
+      const coords = segment.map((p) => `${xAt(tAt(p)).toFixed(1)},${yAt(p.value).toFixed(1)}`);
+      const first = xAt(tAt(segment[0])).toFixed(1);
+      const last = xAt(tAt(segment[segment.length - 1])).toFixed(1);
+      return `M ${first},${BOTTOM_Y} L ${coords.join(" L ")} L ${last},${BOTTOM_Y} Z`;
+    })
+    .join(" ");
+  const lonePoints = segments.filter((segment) => segment.length === 1).map((segment) => segment[0]);
 
   const bandY = hasBand ? yAt(thresholdMax) : 0;
   const bandHeight = hasBand ? Math.max(yAt(thresholdMin) - yAt(thresholdMax), 0) : 0;
@@ -131,9 +168,24 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax }) 
             opacity="0.08"
           />
         )}
+        {gaps.map(([from, to]) => (
+          <rect
+            key={from}
+            x={xAt(from)}
+            y={PAD_TOP}
+            width={Math.max(xAt(to) - xAt(from), 1)}
+            height={BOTTOM_Y - PAD_TOP}
+            className={styles.gap}
+          >
+            <title>{t("chart.gapTitle", { from: formatTick(from), to: formatTick(to) })}</title>
+          </rect>
+        ))}
         <line x1={PAD_L} y1={BOTTOM_Y} x2={W - PAD_R} y2={BOTTOM_Y} stroke="var(--chart-grid)" strokeWidth="1" />
-        <path d={areaD} fill="var(--chart-1)" opacity="0.08" />
+        {areaD && <path d={areaD} fill="var(--chart-1)" opacity="0.08" />}
         <path d={lineD} fill="none" stroke="var(--chart-1)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        {lonePoints.map((p) => (
+          <circle key={p.ts} cx={xAt(tAt(p))} cy={yAt(p.value)} r="2" fill="var(--chart-1)" />
+        ))}
         <circle
           cx={xAt(tAt(lastPoint))}
           cy={yAt(lastPoint.value)}

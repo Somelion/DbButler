@@ -40,6 +40,21 @@
   cursor: crosshair;
 }
 
+/* A stretch where no series has samples (chartGaps.js). */
+.gap {
+  fill: var(--text-muted);
+  opacity: 0.1;
+}
+
+.coverage {
+  font-size: var(--font-size-2xs);
+  color: var(--text-muted);
+}
+
+.coveragePartial {
+  color: var(--attention-text);
+}
+
 /* Tooltip rows; --series-color is set per row from the palette. */
 .tooltipRow {
   display: flex;

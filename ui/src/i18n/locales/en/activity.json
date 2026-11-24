@@ -1,6 +1,24 @@
 {
   "sessions_one": "{{count}} session",
   "sessions_other": "{{count}} sessions",
+  "sessionsShown_one": "{{shown}} of {{count}} session shown",
+  "sessionsShown_other": "{{shown}} of {{count}} sessions shown",
+  "filter": {
+    "label": "Show sessions by state",
+    "active": "Active",
+    "idleInTransaction": "Idle in transaction",
+    "idle": "Idle",
+    "other": "Other",
+    "allHidden_one": "The {{count}} session is hidden by the state filter.",
+    "allHidden_other": "All {{count}} sessions are hidden by the state filter."
+  },
+  "groupBy": {
+    "label": "Group sessions",
+    "none": "No grouping",
+    "application": "By application",
+    "user": "By user",
+    "header": "{{name}} · {{active}} active"
+  },
   "loading": "Loading sessions…",
   "empty": "No other sessions right now.",
   "byApplication": "Sessions by application",
@@ -23,7 +41,10 @@
   "confirmTerminate": {
     "title": "Terminate session {{pid}}?",
     "message": "Closes this backend's connection (pg_terminate_backend). Any open transaction is rolled back and the client gets disconnected.",
-    "confirm": "Terminate"
+    "confirm": "Terminate",
+    "user": "User",
+    "application": "Application",
+    "state": "State"
   },
   "confirmCancel": {
     "title": "Cancel the query for session {{pid}}?",

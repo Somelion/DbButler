@@ -32,7 +32,7 @@
     },
     "cacheHit": {
       "label": "Cache hit %",
-      "help": "Percent of this table's reads served from memory rather than disk (target: above 95%). A single hot table can run low even when the database-wide average on the Dashboard looks healthy."
+      "help": "Percent of this table's reads served from memory rather than disk (target: above 95%). A single hot table can run low even when the database-wide average on the Dashboard looks healthy. Only colored once the table has read at least 10,000 blocks from disk since the stats reset — below that a low % is harmless."
     },
     "size": {
       "label": "Size",

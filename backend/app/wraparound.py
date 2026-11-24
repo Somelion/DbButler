@@ -17,7 +17,8 @@ as the maximum age).
 """
 
 from app.schemas import CategoryStatus
-from app.severity import worse, wraparound_severity
+from app.severity import WRAPAROUND_LIMIT, worse, wraparound_severity
+from app.units import format_count_short
 
 DATABASE_WRAPAROUND_QUERY = """
     SELECT age(datfrozenxid)::bigint, mxid_age(datminmxid)::bigint
@@ -152,8 +153,21 @@ def build_wraparound_status(
     if xid_age is None and mxid_age is None:
         return CategoryStatus(key="wraparound", label="Wraparound", severity="unknown", value="—", detail="no tables yet"), []
 
-    detail = "oldest transaction age"
+    # A share of the hard limit, not a raw ID count that read like a time
+    # ("160,829,491 … ago") — Sprint 10. The age itself stays in the detail,
+    # in a short form.
+    value = share_of_limit(xid_age) if xid_age is not None else "—"
+    detail = (
+        f"oldest transaction ID is {format_count_short(xid_age)} old"
+        if xid_age is not None
+        else "transaction IDs unknown"
+    )
     if mxid_age is not None and wraparound_severity(mxid_age) not in ("healthy", "unknown"):
-        detail += f" · multixact {mxid_age:,}"
-    value = f"{xid_age:,}" if xid_age is not None else "—"
+        detail += f" · multixact {share_of_limit(mxid_age)} ({format_count_short(mxid_age)})"
     return CategoryStatus(key="wraparound", label="Wraparound", severity=severity, value=value, detail=detail), findings
+
+
+def share_of_limit(age: int) -> str:
+    """'8% of limit'; '<1% of limit' for a young database."""
+    pct = 100.0 * age / WRAPAROUND_LIMIT
+    return "<1% of limit" if pct < 1 else f"{pct:.0f}% of limit"
