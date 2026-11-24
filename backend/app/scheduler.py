@@ -24,6 +24,7 @@ from app.logging_setup import ProblemLog
 from app.logging_setup import first_line as _first_line
 from app.pg_stat_statements import is_enabled as pg_stat_statements_enabled
 from app.plan_fingerprint import build_explain_sql, build_fingerprint, hash_fingerprint, summarize_fingerprint
+from app.priority import score_finding
 from app.query_history_delta import Baseline, QueryCounters, compute_interval
 from app.routers.backup_advisor import compute_backup_advisor_findings
 from app.routers.config_advisor import compute_config_advisor_findings
@@ -252,6 +253,12 @@ RETENTION_RULES: list[tuple[str, str, int]] = [
         "DELETE FROM health_reports WHERE generated_at < now() - (%(days)s * interval '1 day')",
         REPORT_RETENTION_DAYS,
     ),
+    # A maintenance window that ended long ago no longer mutes anything.
+    (
+        "maintenance_windows",
+        "DELETE FROM maintenance_windows WHERE ends_at < now() - (%(days)s * interval '1 day')",
+        RETENTION_DAYS,
+    ),
     (
         "hardware_profiles",
         "DELETE FROM hardware_profiles WHERE id IN ("
@@ -267,6 +274,9 @@ RETENTION_EXEMPT_TABLES = frozenset(
         "targets",
         "pgbouncer_connections",
         "archived_findings",
+        # Snooze, acknowledgement, owner and note per finding: a person's
+        # decision, kept like an archive entry until the target is removed.
+        "finding_states",
         "tracked_indexes",
         # Each row is the only copy of a dropped index's definition (Undo):
         # kept for as long as the target exists. A few rows per drop, ever.
@@ -1005,6 +1015,15 @@ def run_retention_cycle():
             _problems.resolved(("retention", table), "retention for %s works again", table)
 
 
+def _priority_score(finding: dict) -> float:
+    """The validated finding already carries its priority (schemas.py's
+    _Prioritised); recomputed only if it somehow doesn't."""
+    priority = finding.get("priority")
+    if priority and priority.get("score") is not None:
+        return priority["score"]
+    return score_finding(finding).score
+
+
 def _reconcile_category_findings(cur, target_id, category: str, findings: list[dict], run_status: str) -> list[dict]:
     """Upserts already-validated finding dicts into deep_scan_findings for
     one (target_id, category) pair and resolves whatever's no longer
@@ -1032,13 +1051,13 @@ def _reconcile_category_findings(cur, target_id, category: str, findings: list[d
 
         cur.execute(
             """
-            INSERT INTO deep_scan_findings (target_id, finding_id, category, finding)
-            VALUES (%s, %s, %s, %s)
+            INSERT INTO deep_scan_findings (target_id, finding_id, category, finding, priority_score)
+            VALUES (%s, %s, %s, %s, %s)
             ON CONFLICT (target_id, finding_id) DO UPDATE
-                SET finding = EXCLUDED.finding, status = 'open',
+                SET finding = EXCLUDED.finding, status = 'open', priority_score = EXCLUDED.priority_score,
                     last_seen_at = now(), resolved_at = NULL
             """,
-            (target_id, finding["id"], category, Jsonb(finding)),
+            (target_id, finding["id"], category, Jsonb(finding), _priority_score(finding)),
         )
 
     if run_status == "ok":

@@ -1,7 +1,32 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from app.priority import score_finding
+
+
+class FindingPriority(BaseModel):
+    """Sprint 11's impact score (app/priority.py), attached to every finding
+    the API returns and every finding the deep scan stores. Always computed
+    from the finding's own fields — a value sent in by a client is replaced."""
+
+    score: float
+    impact: float
+    confidence: float
+    effort: str  # "quick" | "moderate" | "project"
+    risk_class: str  # "durability" | "availability" | "security" | "performance" | "hygiene"
+    impact_bytes: int | None = None
+    db_time_pct: float | None = None
+
+
+class _Prioritised(BaseModel):
+    priority: FindingPriority | None = None
+
+    @model_validator(mode="after")
+    def _attach_priority(self):
+        self.priority = FindingPriority(**score_finding(self).as_dict())
+        return self
 
 
 class TargetCreate(BaseModel):
@@ -184,7 +209,7 @@ class CategoryStatus(BaseModel):
     detail: str
 
 
-class Finding(BaseModel):
+class Finding(_Prioritised):
     id: str
     category: str
     severity: str
@@ -328,7 +353,7 @@ class DropContext(BaseModel):
     rollback_ddl: str | None = None
 
 
-class IndexFinding(BaseModel):
+class IndexFinding(_Prioritised):
     id: str
     category: str
     severity: str
@@ -1343,3 +1368,95 @@ class IntegrationsStatus(BaseModel):
 class FeatureFlags(BaseModel):
     # The Workload Map's "3D map" view (FEATURE_WORKLOAD_3D).
     workload_map_3d: bool
+
+
+# --- Prioritisation and finding lifecycle (Sprint 11) -------------------------
+
+FINDING_OWNER_MAX_CHARS = 200
+FINDING_COMMENT_MAX_CHARS = 2000
+BULK_FINDINGS_MAX = 1000
+
+
+class FindingStateOut(BaseModel):
+    finding_id: str
+    snoozed_until: datetime | None
+    acknowledged_at: datetime | None
+    owner: str | None
+    comment: str | None
+    # The snapshot saved with the state (None if the client sent none).
+    finding: IndexFinding | None
+    updated_at: datetime
+
+
+class FindingStatesResponse(BaseModel):
+    states: list[FindingStateOut]
+
+
+class FindingStateUpdate(BaseModel):
+    """Replaces the whole state. snoozed_until must be in the future (None
+    ends a snooze); acknowledged keeps the original acknowledgement time
+    when it was already set."""
+
+    snoozed_until: datetime | None = None
+    acknowledged: bool = False
+    owner: str | None = Field(default=None, max_length=FINDING_OWNER_MAX_CHARS)
+    comment: str | None = Field(default=None, max_length=FINDING_COMMENT_MAX_CHARS)
+    finding: IndexFinding | None = None
+
+
+class BulkFindingAction(BaseModel):
+    action: str  # "snooze" | "archive"
+    findings: list[IndexFinding] = Field(min_length=1, max_length=BULK_FINDINGS_MAX)
+    snoozed_until: datetime | None = None  # required for "snooze"
+
+
+class BulkFindingResult(BaseModel):
+    action: str
+    count: int
+
+
+class PriorityItem(BaseModel):
+    """One line of the Dashboard's "Top 5 this week" — an open finding from
+    deep_scan_findings, not archived and not snoozed."""
+
+    finding_id: str
+    category: str
+    severity: str
+    title: str
+    summary: str
+    suggested_action: str
+    schema_name: str | None = None
+    table_name: str | None = None
+    priority: FindingPriority
+    first_seen_at: datetime
+    owner: str | None = None
+    acknowledged_at: datetime | None = None
+
+
+class PrioritiesResponse(BaseModel):
+    items: list[PriorityItem]
+    # Open attention/critical findings in total, and how many of those are
+    # left out because they're archived or snoozed.
+    open_total: int
+    hidden_count: int
+
+
+class MaintenanceWindowCreate(BaseModel):
+    starts_at: datetime
+    ends_at: datetime
+    reason: str | None = Field(default=None, max_length=FINDING_OWNER_MAX_CHARS)
+
+
+class MaintenanceWindowOut(BaseModel):
+    id: uuid.UUID
+    target_id: uuid.UUID
+    starts_at: datetime
+    ends_at: datetime
+    reason: str | None
+    created_at: datetime
+    active: bool
+
+
+class MaintenanceWindowsResponse(BaseModel):
+    windows: list[MaintenanceWindowOut]
+    active: bool

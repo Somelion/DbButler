@@ -1,0 +1,100 @@
+{
+  "scoreShort": "Prioriteet {{score}}",
+  "scoreHelp": "Mõjuskoor 0–100: kui palju on ohus või raisku läheb, korda kui kindel kontroll on, jagatud paranduse töömahuga. Suurem tähendab, et tasub teha varem.",
+  "risk": {
+    "durability": "andmekao oht",
+    "availability": "katkestuse oht",
+    "security": "turvarisk",
+    "hygiene": "disainisoovitus"
+  },
+  "reason": {
+    "reclaim": "{{size}} vabastada",
+    "dbTime": "{{pct}}% andmebaasi ajast"
+  },
+  "effort": {
+    "quick": "kiire parandus",
+    "moderate": "mõni samm",
+    "project": "projekt"
+  },
+  "copyIssue": "Kopeeri piletiks",
+  "track": "Jälgi…",
+  "exportCsv": "Ekspordi CSV",
+  "view": {
+    "label": "Vaade",
+    "cards": "Kaardid",
+    "table": "Tabel"
+  },
+  "state": {
+    "title": "Leiu jälgimine",
+    "clear": "Tühjenda kõik",
+    "snoozeUntil": "Peida kuni",
+    "snoozeHint": "Peidetud Nõustajast, Töölaualt ja Top 5-st kuni selle kuupäevani, siis tuleb tagasi, kui probleem on alles.",
+    "snoozeDays_one": "{{count}} päev",
+    "snoozeDays_other": "{{count}} päeva",
+    "noSnooze": "Ära peida",
+    "acknowledged": "Teadvustatud — keegi on seda näinud",
+    "owner": "Vastutaja",
+    "ownerHint": "Kes sellega tegeleb (vaba tekst, nt nimi või meeskond).",
+    "comment": "Märkus",
+    "snoozedUntil": "Peidetud kuni {{date}}",
+    "acknowledgedOn": "Teadvustatud {{date}}",
+    "ownerIs": "Vastutaja: {{owner}}"
+  },
+  "bulk": {
+    "selected_one": "{{count}} valitud",
+    "selected_other": "{{count}} valitud",
+    "snoozeUntil": "Peida kuni",
+    "snooze": "Peida valitud",
+    "archive": "Arhiveeri valitud",
+    "selectAll": "Vali kõik selle vaate leiud",
+    "selectOne": "Vali: {{title}}",
+    "archiveTitle_one": "Arhiveerida {{count}} leid?",
+    "archiveTitle_other": "Arhiveerida {{count}} leidu?",
+    "archiveMessage": "Need ei ilmu Nõustajasse enne, kui taastad need Arhiivi vaates."
+  },
+  "table": {
+    "label": "Leiud",
+    "finding": "Leid",
+    "object": "Objekt",
+    "size": "Suurus",
+    "impact": "Mõju",
+    "age": "Avatud alates",
+    "owner": "Vastutaja"
+  },
+  "top": {
+    "title": "Selle nädala Top 5",
+    "description": "Avatud leiud, millega tasub alustada, kõigist nõustajatest.",
+    "openTotal_one": "{{count}} avatud",
+    "openTotal_other": "{{count}} avatud",
+    "hidden_one": "{{count}} peidetud või arhiveeritud",
+    "hidden_other": "{{count}} peidetud või arhiveeritud",
+    "loading": "Leidude järjestamine…",
+    "emptyTitle": "Praegu pole midagi teha",
+    "emptyBody": "Ühtegi avatud tähelepanu või kriitilise tasemega leidu pole. Nimekiri täitub öisest süvaskannimisest ja iga minut jooksvatest kontrollidest.",
+    "openFor": "avatud alates {{time}}"
+  },
+  "maintenance": {
+    "button": "Hooldus",
+    "buttonActive": "Hooldus käib",
+    "activeBanner": "Hooldusaken on avatud kuni {{until}}: selle andmebaasi teavitused on vaigistatud. Andmete kogumine ja leiud jätkuvad.",
+    "title": "Hooldusaknad",
+    "description": "Akna ajal selle andmebaasi kohta teavituste veebikonksu ei saadeta. Kõik kogutakse edasi, nii et Ajamasin ja leidude ajalugu katavad ka selle aja.",
+    "none": "Ühtegi hooldusakent pole planeeritud.",
+    "statusActive": "praegu avatud",
+    "statusEnded": "lõppenud",
+    "statusPlanned": "planeeritud",
+    "endNow": "Lõpeta kohe",
+    "add": "Planeeri aken",
+    "starts": "Algus",
+    "ends": "Lõpp",
+    "reason": "Põhjus (valikuline)",
+    "schedule": "Lisa aken"
+  },
+  "snoozed": {
+    "title": "Peidetud leiud",
+    "description": "Peidetud kuni oma kuupäevani. Tulevad ise tagasi, kui probleem on alles.",
+    "count_one": "{{count}} peidetud",
+    "count_other": "{{count}} peidetud",
+    "wake": "Too kohe tagasi"
+  }
+}

@@ -121,6 +121,22 @@ def _format_payload(kind: str, target_id, target_label: str, findings: list[dict
     return _format_generic_payload(target_id, target_label, findings)
 
 
+ACTIVE_MAINTENANCE_SQL = """
+    SELECT EXISTS (
+        SELECT 1 FROM maintenance_windows
+        WHERE target_id = %s AND starts_at <= now() AND ends_at > now()
+    )
+"""
+
+
+def in_maintenance_window(target_id) -> bool:
+    """True while one of the target's maintenance windows (Sprint 11,
+    routers/maintenance_windows.py) is open."""
+    with store_conn() as conn, conn.cursor() as cur:
+        cur.execute(ACTIVE_MAINTENANCE_SQL, (target_id,))
+        return bool(cur.fetchone()[0])
+
+
 def _get_alert_settings():
     with store_conn() as conn, conn.cursor() as cur:
         cur.execute("SELECT enabled, encrypted_webhook_url, min_severity FROM alert_settings WHERE id = 1")
@@ -174,6 +190,14 @@ def maybe_send_alert(target_id, target_label: str, newly_open_findings: list[dic
     threshold = SEVERITY_RANK.get(min_severity, SEVERITY_RANK["critical"])
     qualifying = [f for f in newly_open_findings if SEVERITY_RANK.get(f["severity"], 0) >= threshold]
     if not qualifying:
+        return
+
+    # Planned work: the findings are already recorded (the caller reconciled
+    # them first), only the message is skipped. A finding that opened during
+    # the window isn't "new" any more once it ends, so it isn't sent then
+    # either; it's on the Dashboard and in the weekly report.
+    if in_maintenance_window(target_id):
+        logger.info("alert for target %s not sent: a maintenance window is open", target_id)
         return
 
     webhook_url = _decrypt_webhook_url(encrypted_webhook_url)

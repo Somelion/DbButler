@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { formatBytes } from "./format";
 import FindingCard from "./FindingCard";
+import { useFindingStates } from "./findingLifecycle";
 import CollapsibleGroup from "./CollapsibleGroup";
 import HeaderHint from "./HeaderHint";
 import tableStyles from "./components/Table.module.css";
@@ -42,7 +43,8 @@ function groupFindings(findings) {
   return order.map((label) => ({ label, findings: byLabel.get(label) }));
 }
 
-export default function TableHealthDetail({ detail, onArchive, onApply, firstSeenByFindingId = {} }) {
+export default function TableHealthDetail({ targetId, detail, onArchive, onApply, firstSeenByFindingId = {} }) {
+  const findingStates = useFindingStates(targetId);
   const { t } = useTranslation("tableHealth");
   const { findings, columns, storage, autovacuum } = detail;
   const groups = groupFindings(findings);
@@ -182,6 +184,8 @@ export default function TableHealthDetail({ detail, onArchive, onApply, firstSee
                     onArchive={() => onArchive(finding)}
                     onApply={() => onApply(finding)}
                     firstSeenAt={firstSeenByFindingId[finding.id]}
+                    lifecycleTargetId={targetId}
+                    state={findingStates[finding.id]}
                   />
                 ))}
               </CollapsibleGroup>

@@ -272,3 +272,29 @@
   font-size: var(--font-size-xs);
   color: var(--text-muted);
 }
+
+/* Sprint 11: the impact score and why, after "open since". */
+.priority {
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.priorityReason {
+  font-weight: normal;
+  color: var(--text-muted);
+}
+
+.stateLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.stateComment {
+  font-style: italic;
+  overflow-wrap: anywhere;
+}

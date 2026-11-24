@@ -12,6 +12,7 @@ webhook message; both are pure.
 import html
 from datetime import datetime, timedelta
 
+from app.priority import reason_text, score_finding, top_findings
 from app.routers.plan_regressions import get_plan_regressions
 from app.severity import SEVERITY_RANK
 from app.time_machine import SnapshotSummary, group_incidents, mask_query
@@ -19,6 +20,7 @@ from app.units import format_bytes, format_seconds
 
 REPORT_PERIOD = timedelta(days=7)
 TOP_FINDINGS = 10
+TOP_PRIORITIES = 5
 TOP_QUERIES = 10
 TOP_TABLES = 5
 TOP_INCIDENTS = 5
@@ -37,9 +39,16 @@ TARGET_SQL = "SELECT id, name, host, port, dbname, detected_pg_version FROM targ
 
 OPEN_FINDINGS_SQL = """
     SELECT finding_id, category, finding->>'severity', finding->>'title', finding->>'summary',
-           finding->>'suggested_action', first_seen_at
+           finding->>'suggested_action', first_seen_at, finding
     FROM deep_scan_findings
     WHERE target_id = %s AND status = 'open'
+"""
+
+# Left out of the Top 5 (Sprint 11): archived, or snoozed past the report's end.
+HIDDEN_FINDINGS_SQL = """
+    SELECT finding_id FROM archived_findings WHERE target_id = %(target_id)s
+    UNION
+    SELECT finding_id FROM finding_states WHERE target_id = %(target_id)s AND snoozed_until > %(at)s
 """
 
 OPENED_SQL = """
@@ -214,6 +223,11 @@ def _findings(cur, target_id, start, end) -> dict:
         entry["total"] += 1
         if severity in ("critical", "attention"):
             entry[severity] += 1
+    cur.execute(HIDDEN_FINDINGS_SQL, {"target_id": target_id, "at": end})
+    hidden = {row[0] for row in cur.fetchall()}
+    priorities = top_findings(
+        [row for row in open_rows if row[0] not in hidden and row[7]], TOP_PRIORITIES, key=lambda row: row[7]
+    )
     open_rows.sort(key=lambda r: (-_severity_key(r[2]), r[6]))
     top = [
         {
@@ -225,7 +239,7 @@ def _findings(cur, target_id, start, end) -> dict:
             "suggested_action": action,
             "first_seen_at": _iso(first_seen),
         }
-        for fid, category, severity, title, summary, action, first_seen in open_rows[:TOP_FINDINGS]
+        for fid, category, severity, title, summary, action, first_seen, _finding in open_rows[:TOP_FINDINGS]
     ]
     cur.execute(OPENED_SQL, (target_id, start, end))
     opened = cur.fetchall()
@@ -237,12 +251,28 @@ def _findings(cur, target_id, start, end) -> dict:
         "open_total": len(open_rows),
         "open_by_category": sorted(by_category.values(), key=lambda c: (-c["critical"], -c["attention"], c["category"])),
         "top_open": top,
+        "top_priorities": [_priority_entry(row) for row in priorities],
         "opened": len(opened),
         "resolved": resolved,
         "new": [
             {"finding_id": fid, "category": category, "severity": severity, "title": title, "first_seen_at": _iso(at)}
             for fid, category, severity, title, at in opened_sorted[:TOP_FINDINGS]
         ],
+    }
+
+
+def _priority_entry(row) -> dict:
+    fid, category, severity, title, _summary, action, first_seen, finding = row
+    priority = score_finding(finding)
+    return {
+        "finding_id": fid,
+        "category": category,
+        "severity": severity,
+        "title": title,
+        "suggested_action": action,
+        "first_seen_at": _iso(first_seen),
+        "score": priority.score,
+        "reason": reason_text(priority, format_bytes),
     }
 
 
@@ -390,6 +420,9 @@ def report_summary_lines(data: dict) -> list[str]:
         f"Open findings: {by_severity.get('critical', 0)} critical, {by_severity.get('attention', 0)} attention "
         f"({findings['opened']} new this week, {findings['resolved']} resolved)"
     ]
+    priorities = findings.get("top_priorities") or []
+    if priorities:
+        lines.append(f"Do first: {priorities[0]['title']} ({priorities[0]['reason']})")
     size = _metric(data, "database_size_bytes")
     if size and size["last"] is not None:
         growth = (size["last"] - size["first"]) if size["first"] is not None else None
@@ -445,6 +478,9 @@ code { font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; word-br
 .badge.attention { color: var(--attention); background: var(--attention-bg); }
 .badge.healthy { color: var(--healthy); background: var(--healthy-bg); }
 .empty { color: var(--muted); margin: 0; }
+details > summary { cursor: pointer; list-style-position: outside; }
+details > summary h2 { display: inline; }
+details[open] > summary { margin-bottom: 8px; }
 """
 
 
@@ -495,11 +531,35 @@ def render_report_html(data: dict, generated_at: datetime | None = None) -> str:
         "</ul></section>",
     ]
 
+    # Reports stored before Sprint 11 have no top_priorities: they show the
+    # full list open, as they always did.
+    priorities = findings.get("top_priorities")
+    if priorities is not None:
+        rows = [
+            [_e(str(i)), _badge(p["severity"]), _e(p["title"]), _e(p["reason"]), _e(p["suggested_action"])]
+            for i, p in enumerate(priorities, start=1)
+        ]
+        parts.append("<section><h2>Top 5 this week</h2>")
+        parts.append(
+            _table(
+                [("#", True), ("Severity", False), ("Finding", False), ("Why", False), ("What to do", False)],
+                rows,
+                "Nothing needs doing: no open finding at attention or critical.",
+            )
+        )
+        parts.append("</section>")
+
     rows = [
         [_badge(f["severity"]), _e(f["title"]), _e(f["category"]), _e(f["suggested_action"]), _e(_date(f["first_seen_at"]))]
         for f in findings["top_open"]
     ]
-    parts.append("<section><h2>Open findings</h2>")
+    folded = priorities is not None
+    parts.append("<section>")
+    parts.append(
+        f"<details><summary><h2>All open findings ({findings['open_total']})</h2></summary>"
+        if folded
+        else "<h2>Open findings</h2>"
+    )
     parts.append(
         _table(
             [("Severity", False), ("Finding", False), ("Category", False), ("What to do", False), ("Open since", True)],
@@ -509,7 +569,7 @@ def render_report_html(data: dict, generated_at: datetime | None = None) -> str:
     )
     if findings["open_total"] > len(findings["top_open"]):
         parts.append(f'<p class="empty">… and {findings["open_total"] - len(findings["top_open"])} more in DbButler.</p>')
-    parts.append("</section>")
+    parts.append("</details></section>" if folded else "</section>")
 
     rows = [[_badge(f["severity"]), _e(f["title"]), _e(f["category"]), _e(_datetime(f["first_seen_at"]))] for f in findings["new"]]
     parts.append("<section><h2>New this week</h2>")

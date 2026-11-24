@@ -6,6 +6,8 @@ import DiagnoseNow from "./DiagnoseNow";
 import Dashboard from "./Dashboard";
 import WaitEventBreakdown from "./WaitEventBreakdown";
 import DashboardSettingsDropdown from "./DashboardSettingsDropdown";
+import TopPriorities from "./TopPriorities";
+import MaintenanceWindowsButton, { MaintenanceBanner } from "./MaintenanceWindows";
 import styles from "./DashboardScreen.module.css";
 
 export default function DashboardScreen({ targetId }) {
@@ -34,12 +36,15 @@ export default function DashboardScreen({ targetId }) {
 
   return (
     <div className={styles.screen}>
-      {settings && (
-        <div className={styles.toolbar}>
+      <div className={styles.toolbar}>
+        <MaintenanceWindowsButton targetId={targetId} />
+        {settings && (
           <DashboardSettingsDropdown categories={settings.categories} hidden={hidden} onToggle={toggleCategory} />
-        </div>
-      )}
+        )}
+      </div>
+      <MaintenanceBanner targetId={targetId} />
       <HealthOverview targetId={targetId} hiddenCategories={hidden} />
+      {!hidden.has("top_priorities") && <TopPriorities targetId={targetId} />}
       <DiagnoseNow targetId={targetId} />
       {!hidden.has("wait_events") && <WaitEventBreakdown targetId={targetId} />}
       {!hidden.has("cache_trend") && <Dashboard targetId={targetId} />}

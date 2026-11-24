@@ -11,6 +11,7 @@ import { Alert, SEVERITY, SeverityIcon, Skeleton } from "./components";
 import tone from "./components/tone.module.css";
 import FindingCard from "./FindingCard";
 import { useFirstSeenMap } from "./useFirstSeenMap";
+import { useFindingStates } from "./findingLifecycle";
 import styles from "./HealthOverview.module.css";
 
 const POLL_INTERVAL_MS = 15000;
@@ -70,6 +71,7 @@ export default function HealthOverview({ targetId, hiddenCategories = EMPTY_HIDD
   const queryClient = useQueryClient();
   const findingsHeadingId = useId();
   const [firstSeenByFindingId] = useFirstSeenMap(targetId);
+  const findingStates = useFindingStates(targetId);
   const dashboardKey = targetKey(targetId, "dashboard");
   const readOnly = useReadOnly(targetId);
 
@@ -130,6 +132,8 @@ export default function HealthOverview({ targetId, hiddenCategories = EMPTY_HIDD
                 navigateTo={destinationPath(destination, targetId)}
                 navigateLabel={destinationLabel(destination, t)}
                 onVacuum={vacuumHelps(finding) && !readOnly ? () => handleVacuum(finding) : undefined}
+                lifecycleTargetId={targetId}
+                state={findingStates[finding.id]}
               />
             );
           })}

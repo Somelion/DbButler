@@ -13,7 +13,7 @@ from app.pg_stat_statements import is_enabled as pg_stat_statements_enabled
 from app.pgbouncer_conn import connect_to_pgbouncer, get_pgbouncer_credentials
 from app.pgbouncer_status import build_pooler_status
 from app.replication_advisor import build_replication_status
-from app.routers.advisor_archive import get_archived_finding_ids
+from app.routers.advisor_archive import get_archived_finding_ids, get_snoozed_finding_ids
 from app.routers.backup_advisor import ARCHIVER_STATUS_QUERY, MAX_WAL_SIZE_QUERY, fetch_wal_dir_bytes
 from app.routers.replication_advisor import REPLICATION_STATUS_QUERY, fetch_replication_slots
 from app.routers.table_health import fetch_table_health_rows, fetch_table_size_cache
@@ -187,9 +187,17 @@ def _fetch_pooler_status(target_id: uuid.UUID, dbname: str) -> tuple[CategorySta
 def get_dashboard(target_id: uuid.UUID):
     try:
         with connect_to_target(target_id) as conn, conn.cursor() as cur:
-            return compute_health(cur, target_id)
+            response = compute_health(cur, target_id)
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
+    # Snoozed findings leave the list but still count toward their tile's
+    # colour: the tile reports the database, the list is a to-do list. Done
+    # here, not in compute_health, which the scheduler also runs and which
+    # must keep reconciling a snoozed finding as open.
+    snoozed = get_snoozed_finding_ids(target_id)
+    if snoozed:
+        response.findings = [f for f in response.findings if f.id not in snoozed]
+    return response
 
 
 @router.get("/{target_id}/extension-status", response_model=ExtensionStatusResponse)

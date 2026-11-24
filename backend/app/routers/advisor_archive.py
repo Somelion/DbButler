@@ -10,6 +10,16 @@ router = APIRouter(prefix="/api/targets", tags=["advisor-archive"])
 
 _COLUMNS = "id, target_id, finding_id, category, finding, archived_at"
 
+ARCHIVE_UPSERT_SQL = f"""
+    INSERT INTO archived_findings (target_id, finding_id, category, finding)
+    VALUES (%s, %s, %s, %s)
+    ON CONFLICT (target_id, finding_id) DO UPDATE
+        SET finding = EXCLUDED.finding, archived_at = now()
+    RETURNING {_COLUMNS}
+"""
+
+SNOOZED_IDS_SQL = "SELECT finding_id FROM finding_states WHERE target_id = %s AND snoozed_until > now()"
+
 
 def _row_to_archived(row) -> ArchivedFindingOut:
     return ArchivedFindingOut(
@@ -31,6 +41,36 @@ def get_archived_finding_ids(target_id: uuid.UUID) -> set[str]:
         return {row[0] for row in cur.fetchall()}
 
 
+def get_snoozed_finding_ids(target_id: uuid.UUID) -> set[str]:
+    with store_conn() as conn, conn.cursor() as cur:
+        cur.execute(SNOOZED_IDS_SQL, (target_id,))
+        return {row[0] for row in cur.fetchall()}
+
+
+def get_hidden_finding_ids(target_id: uuid.UUID) -> set[str]:
+    """Archived findings plus the ones snoozed until a later date (Sprint 11,
+    routers/finding_states.py) — what every Advisor endpoint leaves out of
+    its response. A snooze only hides: the scheduler keeps reconciling the
+    finding as usual (compute_health, the deep scan), so it keeps its
+    "open since" and isn't reported as new when the snooze ends."""
+    with store_conn() as conn, conn.cursor() as cur:
+        cur.execute("SELECT finding_id FROM archived_findings WHERE target_id = %s", (target_id,))
+        hidden = {row[0] for row in cur.fetchall()}
+        cur.execute(SNOOZED_IDS_SQL, (target_id,))
+        hidden.update(row[0] for row in cur.fetchall())
+        return hidden
+
+
+def archive_findings(cur, target_id: uuid.UUID, findings: list[IndexFinding]) -> list[ArchivedFindingOut]:
+    """Archives each finding (re-archiving refreshes its snapshot) on an open
+    store cursor; the caller commits. Shared with bulk archive."""
+    archived = []
+    for finding in findings:
+        cur.execute(ARCHIVE_UPSERT_SQL, (target_id, finding.id, finding.category, Jsonb(finding.model_dump())))
+        archived.append(_row_to_archived(cur.fetchone()))
+    return archived
+
+
 @router.get("/{target_id}/advisor/archive", response_model=ArchivedFindingsResponse)
 def list_archived_findings(target_id: uuid.UUID):
     with store_conn() as conn, conn.cursor() as cur:
@@ -44,19 +84,9 @@ def list_archived_findings(target_id: uuid.UUID):
 @router.post("/{target_id}/advisor/archive", response_model=ArchivedFindingOut, status_code=201)
 def archive_finding(target_id: uuid.UUID, payload: IndexFinding):
     with store_conn() as conn, conn.cursor() as cur:
-        cur.execute(
-            f"""
-            INSERT INTO archived_findings (target_id, finding_id, category, finding)
-            VALUES (%s, %s, %s, %s)
-            ON CONFLICT (target_id, finding_id) DO UPDATE
-                SET finding = EXCLUDED.finding, archived_at = now()
-            RETURNING {_COLUMNS}
-            """,
-            (target_id, payload.id, payload.category, Jsonb(payload.model_dump())),
-        )
-        row = cur.fetchone()
+        (archived,) = archive_findings(cur, target_id, [payload])
         conn.commit()
-        return _row_to_archived(row)
+        return archived
 
 
 @router.delete("/{target_id}/advisor/archive/{finding_id}", status_code=204)

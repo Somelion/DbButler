@@ -190,6 +190,8 @@ def test_a_second_operation_on_a_busy_schema_is_refused(monkeypatch):
     from app.routers import maintenance
 
     monkeypatch.setattr(maintenance, "get_allowed_schemas", lambda target_id: None)
+    # The read-only check (Sprint 9) reads the store; this test is about the job lock.
+    monkeypatch.setattr(maintenance, "ensure_writable", lambda target_id, action: None)
     now = datetime.now(timezone.utc)
     maintenance._schema_jobs["busy"] = {
         "job_id": "busy", "target_id": "t", "operation": "analyze", "schema_name": "public", "status": "running",

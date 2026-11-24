@@ -8,6 +8,8 @@ import { formatBytes, formatRelativeTime } from "./format";
 import { Alert, Badge, CopyButton, SeverityBadge, useConfirm } from "./components";
 import tableStyles from "./components/Table.module.css";
 import IndexCoverageAnalysisPanel from "./IndexCoverageAnalysisPanel";
+import FindingStateDialog from "./FindingStateDialog";
+import { findingMarkdown, isSnoozed, priorityReason } from "./findingLifecycle";
 import styles from "./FindingCard.module.css";
 
 // Covering-index column verdicts: a tone plus a text label, so the verdict
@@ -37,6 +39,8 @@ function ColumnChip({ column, className }) {
 // `navigateTo` is a router path (e.g. from screenPath()) rendered as an
 // "Open …" link labelled by `navigateLabel`. `actions` is any extra buttons
 // a screen adds to the card's action row (Plan Regressions' "Compare plans").
+// `lifecycleTargetId` turns on Sprint 11's "Track…" (snooze, acknowledge,
+// owner, note) and "Copy as issue"; `state` is the finding's saved state.
 export default function FindingCard({
   finding,
   actions,
@@ -50,11 +54,16 @@ export default function FindingCard({
   targetId,
   archivedAt,
   firstSeenAt,
+  lifecycleTargetId,
+  state,
+  targetName,
 }) {
   const { t } = useTranslation("findings");
+  const { t: tp } = useTranslation("priorities");
   const mode = useMode();
   const confirm = useConfirm();
   const titleId = useId();
+  const [tracking, setTracking] = useState(false);
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState(null);
   const [vacuuming, setVacuuming] = useState(false);
@@ -132,6 +141,12 @@ export default function FindingCard({
               {t("openSince", { time: formatRelativeTime(firstSeenAt) })}
             </span>
           )}
+          {finding.priority && (
+            <span className={styles.priority} title={tp("scoreHelp")}>
+              {tp("scoreShort", { score: Math.round(finding.priority.score) })}
+              <span className={styles.priorityReason}> · {priorityReason(finding.priority, tp)}</span>
+            </span>
+          )}
         </div>
         <div className={styles.actions}>
           {canVacuum && (
@@ -155,6 +170,17 @@ export default function FindingCard({
               {applying ? t("running") : t("common:actions.apply")}
             </button>
           )}
+          {lifecycleTargetId && (
+            <CopyButton
+              text={findingMarkdown(finding, { targetName, state, firstSeenAt })}
+              label={tp("copyIssue")}
+            />
+          )}
+          {lifecycleTargetId && (
+            <button type="button" className="button-secondary button-sm" onClick={() => setTracking(true)}>
+              {tp("track")}
+            </button>
+          )}
           {onArchive && (
             <button type="button" className="button-secondary button-sm" onClick={onArchive}>
               {t("common:actions.archive")}
@@ -173,6 +199,7 @@ export default function FindingCard({
           {finding.title}
         </h3>
         <p className={styles.summary}>{finding.summary}</p>
+        {state && <StateLine state={state} />}
         {vacuumError && (
           <Alert tone="critical" compact>
             {t("vacuumFailed", { error: vacuumError })}
@@ -314,7 +341,32 @@ export default function FindingCard({
       {archivedAt && (
         <p className={styles.archived}>{t("archivedAt", { time: new Date(archivedAt).toLocaleString() })}</p>
       )}
+
+      {tracking && (
+        <FindingStateDialog
+          targetId={lifecycleTargetId}
+          finding={finding}
+          state={state}
+          onClose={() => setTracking(false)}
+        />
+      )}
     </article>
+  );
+}
+
+// Snoozed until / acknowledged / owner / note, as one quiet line.
+function StateLine({ state }) {
+  const { t } = useTranslation("priorities");
+  const parts = [];
+  if (isSnoozed(state)) parts.push(t("state.snoozedUntil", { date: new Date(state.snoozed_until).toLocaleDateString() }));
+  if (state.acknowledged_at) parts.push(t("state.acknowledgedOn", { date: new Date(state.acknowledged_at).toLocaleDateString() }));
+  if (state.owner) parts.push(t("state.ownerIs", { owner: state.owner }));
+  if (parts.length === 0 && !state.comment) return null;
+  return (
+    <div className={styles.stateLine}>
+      {parts.length > 0 && <span>{parts.join(" · ")}</span>}
+      {state.comment && <span className={styles.stateComment}>“{state.comment}”</span>}
+    </div>
   );
 }
 

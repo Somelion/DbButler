@@ -10,7 +10,7 @@ from app.extension_advisor import (
     find_recommended_extension_findings,
     find_timescaledb_uncompressed_hypertable_findings,
 )
-from app.routers.advisor_archive import get_archived_finding_ids
+from app.routers.advisor_archive import get_hidden_finding_ids
 from app.schema_filter import get_allowed_schemas, schema_filter_params, schema_filter_sql
 from app.schemas import ExtensionAdvisorResponse, IndexFinding
 from app.target_conn import connect_to_target
@@ -82,8 +82,8 @@ def get_extension_advisor(target_id: uuid.UUID):
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
 
-    archived_ids = get_archived_finding_ids(target_id)
-    findings = [finding for finding in findings if finding["id"] not in archived_ids]
+    hidden_ids = get_hidden_finding_ids(target_id)
+    findings = [finding for finding in findings if finding["id"] not in hidden_ids]
     return ExtensionAdvisorResponse(findings=[IndexFinding(**finding) for finding in findings])
 
 

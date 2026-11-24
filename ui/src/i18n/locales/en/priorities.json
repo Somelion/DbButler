@@ -1,0 +1,100 @@
+{
+  "scoreShort": "Priority {{score}}",
+  "scoreHelp": "Impact score 0–100: how much is at risk or wasted, times how sure the check is, divided by how much work the fix is. Higher means do it sooner.",
+  "risk": {
+    "durability": "risk of losing data",
+    "availability": "risk of an outage",
+    "security": "security exposure",
+    "hygiene": "design hint"
+  },
+  "reason": {
+    "reclaim": "{{size}} to reclaim",
+    "dbTime": "{{pct}}% of database time"
+  },
+  "effort": {
+    "quick": "quick fix",
+    "moderate": "a few steps",
+    "project": "a project"
+  },
+  "copyIssue": "Copy as issue",
+  "track": "Track…",
+  "exportCsv": "Export CSV",
+  "view": {
+    "label": "View",
+    "cards": "Cards",
+    "table": "Table"
+  },
+  "state": {
+    "title": "Track this finding",
+    "clear": "Clear all",
+    "snoozeUntil": "Snooze until",
+    "snoozeHint": "Hidden from the Advisor, Dashboard and Top 5 until this date, then it comes back if it's still there.",
+    "snoozeDays_one": "{{count}} day",
+    "snoozeDays_other": "{{count}} days",
+    "noSnooze": "Don't snooze",
+    "acknowledged": "Acknowledged — someone has seen this",
+    "owner": "Owner",
+    "ownerHint": "Who is looking after it (free text, e.g. a name or a team).",
+    "comment": "Note",
+    "snoozedUntil": "Snoozed until {{date}}",
+    "acknowledgedOn": "Acknowledged {{date}}",
+    "ownerIs": "Owner: {{owner}}"
+  },
+  "bulk": {
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected",
+    "snoozeUntil": "Snooze until",
+    "snooze": "Snooze selected",
+    "archive": "Archive selected",
+    "selectAll": "Select every finding in this view",
+    "selectOne": "Select: {{title}}",
+    "archiveTitle_one": "Archive {{count}} finding?",
+    "archiveTitle_other": "Archive {{count}} findings?",
+    "archiveMessage": "They stay out of the Advisor until you restore them from the Archive screen."
+  },
+  "table": {
+    "label": "Findings",
+    "finding": "Finding",
+    "object": "Object",
+    "size": "Size",
+    "impact": "Impact",
+    "age": "Open since",
+    "owner": "Owner"
+  },
+  "top": {
+    "title": "Top 5 this week",
+    "description": "The open findings worth doing first, across every advisor.",
+    "openTotal_one": "{{count}} open",
+    "openTotal_other": "{{count}} open",
+    "hidden_one": "{{count}} snoozed or archived",
+    "hidden_other": "{{count}} snoozed or archived",
+    "loading": "Ranking findings…",
+    "emptyTitle": "Nothing to do right now",
+    "emptyBody": "No open finding at attention or critical. The list fills from the nightly deep scan and the live checks that run every minute.",
+    "openFor": "open since {{time}}"
+  },
+  "maintenance": {
+    "button": "Maintenance",
+    "buttonActive": "Maintenance on",
+    "activeBanner": "Maintenance window open until {{until}}: alerts for this database are muted. Data collection and findings carry on.",
+    "title": "Maintenance windows",
+    "description": "During a window no alert webhook is sent for this database. Everything is still collected, so the Time Machine and findings history cover it.",
+    "none": "No maintenance window planned.",
+    "statusActive": "open now",
+    "statusEnded": "ended",
+    "statusPlanned": "planned",
+    "endNow": "End now",
+    "add": "Plan a window",
+    "starts": "Starts",
+    "ends": "Ends",
+    "reason": "Reason (optional)",
+    "schedule": "Add window"
+  },
+  "snoozed": {
+    "title": "Snoozed findings",
+    "description": "Hidden until their date. They come back by themselves if the problem is still there.",
+    "count_one": "{{count}} snoozed",
+    "count_other": "{{count}} snoozed",
+    "wake": "Wake up now"
+  }
+}

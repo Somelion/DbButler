@@ -2,17 +2,19 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { CircleCheck } from "lucide-react";
+import { CircleCheck, Download } from "lucide-react";
 import styles from "./Advisor.module.css";
 import { api } from "./api";
-import { useReadOnly } from "./queries";
+import { useReadOnly, useTarget } from "./queries";
 import { targetKey } from "./queryClient";
 import { screenPath } from "./routes";
-import { Alert, Card, EmptyState, Skeleton, TabPanel, Tabs } from "./components";
+import { Alert, Card, EmptyState, SegmentedControl, Skeleton, TabPanel, Tabs } from "./components";
 import CategoryFilterDropdown from "./CategoryFilterDropdown";
 import FindingCard from "./FindingCard";
+import AdvisorTable from "./AdvisorTable";
 import CollapsibleGroup from "./CollapsibleGroup";
 import { useFirstSeenMap } from "./useFirstSeenMap";
+import { byPriority, downloadText, findingsCsv, useFindingStates } from "./findingLifecycle";
 
 // All three show/hide preferences below are stored as a JSON array under
 // one localStorage key each. A missing, corrupt or blocked entry reads as
@@ -63,6 +65,27 @@ const HIDDEN_TABS_KEY = "pgdba.advisor.hiddenTabs";
 // connection's own allowed_schemas allowlist (Connections screen) already
 // limited the server to computing in the first place.
 const hiddenSchemasKey = (targetId) => `pgdba.advisor.hiddenSchemas.${targetId}`;
+
+// Cards (grouped by check) or one table (Sprint 11); remembered per browser.
+const VIEW_KEY = "pgdba.advisor.view";
+const VIEWS = ["cards", "table"];
+
+function loadView() {
+  try {
+    const stored = localStorage.getItem(VIEW_KEY);
+    return VIEWS.includes(stored) ? stored : "cards";
+  } catch {
+    return "cards";
+  }
+}
+
+function saveView(view) {
+  try {
+    localStorage.setItem(VIEW_KEY, view);
+  } catch {
+    // Storage blocked — the choice just won't persist.
+  }
+}
 
 // `label` is the English name and the stable id the hidden-tabs preference
 // is stored under; the displayed name is translated at render from
@@ -250,7 +273,14 @@ export default function Advisor({ targetId }) {
   const { tab: urlTab } = useParams();
 
   const [firstSeenByFindingId] = useFirstSeenMap(targetId);
+  const findingStates = useFindingStates(targetId);
+  const target = useTarget(targetId);
   const readOnly = useReadOnly(targetId);
+  const [view, setView] = useState(loadView);
+  const changeView = (next) => {
+    setView(next);
+    saveView(next);
+  };
   const [hiddenTabs, setHiddenTabs] = useState(() => loadStoredSet(HIDDEN_TABS_KEY));
   // Loaded once per mount: App remounts this screen (key={targetId}) when
   // the target changes, so a fresh target always reads its own key.
@@ -299,8 +329,10 @@ export default function Advisor({ targetId }) {
   const allSchemaNames = activeFindings
     ? [...new Set(activeFindings.filter((f) => f.schema_name).map((f) => f.schema_name))].sort()
     : [];
+  // Highest priority first (Sprint 11): inside each group, and the groups
+  // themselves by their top finding, since grouping keeps first-seen order.
   const schemaFilteredFindings = activeFindings
-    ? activeFindings.filter((f) => !f.schema_name || !hiddenSchemas.has(f.schema_name))
+    ? activeFindings.filter((f) => !f.schema_name || !hiddenSchemas.has(f.schema_name)).sort(byPriority)
     : null;
   const allGroups = schemaFilteredFindings ? groupFindings(schemaFilteredFindings, GROUPS_BY_TAB[tab]) : [];
   const categoryLabels = allGroups.map((g) => g.label);
@@ -308,6 +340,16 @@ export default function Advisor({ targetId }) {
   const categoryItemLabel = (label) => t(`groups.${groupKeyByLabel.get(label) ?? "other"}`);
   const visibleGroups = allGroups.filter((g) => !hiddenCategories.has(g.label));
   const visibleFindingCount = visibleGroups.reduce((sum, g) => sum + g.findings.length, 0);
+  const visibleFindings = visibleGroups.flatMap((g) => g.findings);
+
+  const exportCsv = () => {
+    const name = (target?.name ?? "target").replace(/[^A-Za-z0-9._-]+/g, "-");
+    downloadText(
+      findingsCsv(visibleFindings, { firstSeen: firstSeenByFindingId, states: findingStates }),
+      `dbbutler-findings-${name}-${tab}-${new Date().toISOString().slice(0, 10)}.csv`,
+      "text/csv;charset=utf-8"
+    );
+  };
 
   const persistHiddenCategories = (next) => {
     setHiddenCategories(next);
@@ -347,10 +389,13 @@ export default function Advisor({ targetId }) {
 
   // Drops a finding from one tab's cached result — what Archive and Apply
   // do on success, instead of refetching the whole advisor.
-  const removeFinding = (tabKey, findingId) =>
+  const removeFindings = (tabKey, findingIds) => {
+    const gone = new Set(findingIds);
     queryClient.setQueryData(advisorKey(targetId, tabKey), (prev) =>
-      prev ? { ...prev, findings: prev.findings.filter((f) => f.id !== findingId) } : prev
+      prev ? { ...prev, findings: prev.findings.filter((f) => !gone.has(f.id)) } : prev
     );
+  };
+  const removeFinding = (tabKey, findingId) => removeFindings(tabKey, [findingId]);
 
   const handleArchive = (finding) => {
     const tabKey = tab;
@@ -399,6 +444,21 @@ export default function Advisor({ targetId }) {
         )}
         <div className={styles.filters}>
           {countText && <span className={styles.count}>{countText}</span>}
+          {visibleTabs.length > 0 && (
+            <SegmentedControl
+              size="sm"
+              label={t("priorities:view.label")}
+              value={view}
+              onChange={changeView}
+              options={VIEWS.map((v) => ({ value: v, label: t(`priorities:view.${v}`) }))}
+            />
+          )}
+          {visibleFindings.length > 0 && (
+            <button type="button" className="button-secondary button-sm" onClick={exportCsv}>
+              <Download size={13} aria-hidden="true" />
+              {t("priorities:exportCsv")}
+            </button>
+          )}
           <CategoryFilterDropdown
             label={t("filters.tabs")}
             items={tabLabels}
@@ -459,7 +519,18 @@ export default function Advisor({ targetId }) {
             schemaFilteredFindings.length > 0 &&
             visibleGroups.length === 0 && <p className={styles.note}>{t("allCategoriesHidden")}</p>}
 
-          {visibleGroups.length > 0 && (
+          {visibleGroups.length > 0 && view === "table" && (
+            <AdvisorTable
+              key={tab}
+              targetId={targetId}
+              findings={visibleFindings}
+              firstSeen={firstSeenByFindingId}
+              states={findingStates}
+              onRemoved={(ids) => removeFindings(tab, ids)}
+            />
+          )}
+
+          {visibleGroups.length > 0 && view === "cards" && (
             <div className={styles.groups}>
               {visibleGroups.map((group) => (
                 <CollapsibleGroup key={group.label} label={t(`groups.${group.key}`)} count={group.findings.length}>
@@ -480,6 +551,9 @@ export default function Advisor({ targetId }) {
                           : undefined
                       }
                       firstSeenAt={firstSeenByFindingId[finding.id]}
+                      lifecycleTargetId={targetId}
+                      state={findingStates[finding.id]}
+                      targetName={target?.name}
                     />
                   ))}
                 </CollapsibleGroup>

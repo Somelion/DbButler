@@ -161,6 +161,25 @@ export const api = {
   getArchivedFindings: (targetId, opts) => request(`/api/targets/${targetId}/advisor/archive`, opts),
   restoreFinding: (targetId, findingId) =>
     request(`/api/targets/${targetId}/advisor/archive/${encodeURIComponent(findingId)}`, { method: "DELETE" }),
+  // Sprint 11: the ranked to-do list and each finding's snooze / owner /
+  // note. `finding` is the snapshot shown on the Archive screen's Snoozed list.
+  getPriorities: (targetId, limit, opts) => request(`/api/targets/${targetId}/priorities?limit=${limit}`, opts),
+  getFindingStates: (targetId, opts) => request(`/api/targets/${targetId}/finding-states`, opts),
+  saveFindingState: (targetId, findingId, payload) =>
+    request(`/api/targets/${targetId}/finding-states/${encodeURIComponent(findingId)}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  clearFindingState: (targetId, findingId) =>
+    request(`/api/targets/${targetId}/finding-states/${encodeURIComponent(findingId)}`, { method: "DELETE" }),
+  // action: "snooze" (with snoozed_until) | "archive"
+  bulkFindingAction: (targetId, payload) =>
+    request(`/api/targets/${targetId}/finding-states/bulk`, { method: "POST", body: JSON.stringify(payload) }),
+  getMaintenanceWindows: (targetId, opts) => request(`/api/targets/${targetId}/maintenance-windows`, opts),
+  createMaintenanceWindow: (targetId, payload) =>
+    request(`/api/targets/${targetId}/maintenance-windows`, { method: "POST", body: JSON.stringify(payload) }),
+  deleteMaintenanceWindow: (targetId, windowId) =>
+    request(`/api/targets/${targetId}/maintenance-windows/${encodeURIComponent(windowId)}`, { method: "DELETE" }),
   detectHardware: (targetId, opts) => request(`/api/targets/${targetId}/hardware-profile/detect`, opts),
   getHardwareProfile: (targetId, opts) => request(`/api/targets/${targetId}/hardware-profile`, opts),
   saveHardwareProfile: (targetId, payload) =>

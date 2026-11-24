@@ -15,7 +15,7 @@ from app.config_advisor import (
     find_version_eol_findings,
 )
 from app.pg_stat_statements import is_enabled as pg_stat_statements_enabled
-from app.routers.advisor_archive import get_archived_finding_ids
+from app.routers.advisor_archive import get_hidden_finding_ids
 from app.schema_filter import get_allowed_schemas, schema_filter_params, schema_filter_sql
 from app.schemas import ConfigAdvisorResponse, IndexFinding
 from app.target_conn import connect_to_target
@@ -52,8 +52,8 @@ def get_config_advisor(target_id: uuid.UUID):
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
 
-    archived_ids = get_archived_finding_ids(target_id)
-    findings = [finding for finding in findings if finding["id"] not in archived_ids]
+    hidden_ids = get_hidden_finding_ids(target_id)
+    findings = [finding for finding in findings if finding["id"] not in hidden_ids]
     return ConfigAdvisorResponse(findings=[IndexFinding(**finding) for finding in findings])
 
 

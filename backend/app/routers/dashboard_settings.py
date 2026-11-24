@@ -56,6 +56,11 @@ DASHBOARD_CATEGORIES = [
         key="pooler", label="Pooler", description="PgBouncer pool wait times — only shown when a PgBouncer connection is configured."
     ),
     DashboardCategoryInfo(
+        key="top_priorities",
+        label="Top 5 this week",
+        description="The five highest-priority open findings across every advisor, ranked by impact score.",
+    ),
+    DashboardCategoryInfo(
         key="wait_events",
         label="Active Sessions by Wait State",
         description="A live breakdown of currently-active sessions by what they're waiting on (CPU, lock, I/O, ...).",

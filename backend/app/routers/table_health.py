@@ -15,7 +15,7 @@ from app.db.store import store_conn
 from app.live_tuples import LIVE_TUPLES_ESTIMATED_SQL, LIVE_TUPLES_SQL
 from app.logging_setup import audit
 from app.read_only import ensure_writable
-from app.routers.advisor_archive import get_archived_finding_ids
+from app.routers.advisor_archive import get_hidden_finding_ids
 from app.schema_filter import get_allowed_schemas
 from app.schemas import (
     ApplyTableHealthFindingRequest,
@@ -568,8 +568,8 @@ def get_table_health_findings(target_id: uuid.UUID, schema_name: str, table_name
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
 
-    archived_ids = get_archived_finding_ids(target_id)
-    findings = [finding for finding in findings if finding["id"] not in archived_ids]
+    hidden_ids = get_hidden_finding_ids(target_id)
+    findings = [finding for finding in findings if finding["id"] not in hidden_ids]
 
     index_bytes = max(0, detail["total_bytes"] - detail["heap_bytes"] - detail["toast_bytes"])
 

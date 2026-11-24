@@ -21,7 +21,7 @@ from app.refactoring_advisor import (
     TableInfo,
     compute_refactoring_findings,
 )
-from app.routers.advisor_archive import get_archived_finding_ids
+from app.routers.advisor_archive import get_hidden_finding_ids
 from app.schemas import IndexFinding, RefactoringAdvisorResponse
 from app.timescaledb_health import fetch_chunk_map, is_timescaledb_installed
 from app.workload_data import collect_workload, table_filter, validate_hours
@@ -203,8 +203,8 @@ def get_refactoring_advisor(target_id: uuid.UUID, hours: int = Query(168)):
             include_table=context.include_table,
         )
     )
-    archived = get_archived_finding_ids(target_id)
+    hidden = get_hidden_finding_ids(target_id)
     return RefactoringAdvisorResponse(
-        findings=[IndexFinding(**f) for f in findings if f["id"] not in archived],
+        findings=[IndexFinding(**f) for f in findings if f["id"] not in hidden],
         meta=context.graph["meta"],
     )

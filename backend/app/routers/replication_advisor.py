@@ -8,7 +8,7 @@ from app.replication_advisor import (
     find_replication_lag_findings,
     find_subscription_apply_worker_down_findings,
 )
-from app.routers.advisor_archive import get_archived_finding_ids
+from app.routers.advisor_archive import get_hidden_finding_ids
 from app.schemas import IndexFinding, ReplicationAdvisorResponse
 from app.target_conn import connect_to_target
 
@@ -106,8 +106,8 @@ def get_replication_advisor(target_id: uuid.UUID):
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
 
-    archived_ids = get_archived_finding_ids(target_id)
-    findings = [finding for finding in findings if finding["id"] not in archived_ids]
+    hidden_ids = get_hidden_finding_ids(target_id)
+    findings = [finding for finding in findings if finding["id"] not in hidden_ids]
     return ReplicationAdvisorResponse(findings=[IndexFinding(**finding) for finding in findings])
 
 

@@ -25,12 +25,14 @@ from app.routers.diagnose import router as diagnose_router
 from app.routers.explain import router as explain_router
 from app.routers.extension_advisor import router as extension_advisor_router
 from app.routers.features import router as features_router
+from app.routers.finding_states import router as finding_states_router
 from app.routers.hardware_profile import router as hardware_profile_router
 from app.routers.index_advisor import router as index_advisor_router
 from app.routers.index_coverage_analysis import router as index_coverage_analysis_router
 from app.routers.index_testing import router as index_testing_router
 from app.routers.integrations import router as integrations_router
 from app.routers.maintenance import router as maintenance_router
+from app.routers.maintenance_windows import router as maintenance_windows_router
 from app.routers.mcp import router as mcp_router
 from app.routers.metrics import router as metrics_router
 from app.routers.pgbouncer import router as pgbouncer_router
@@ -99,6 +101,7 @@ app.include_router(index_testing_router, dependencies=_AUTH)
 app.include_router(applied_actions_router, dependencies=_AUTH)
 app.include_router(schema_lint_router, dependencies=_AUTH)
 app.include_router(advisor_archive_router, dependencies=_AUTH)
+app.include_router(finding_states_router, dependencies=_AUTH)
 app.include_router(config_advisor_router, dependencies=_AUTH)
 app.include_router(replication_advisor_router, dependencies=_AUTH)
 app.include_router(backup_advisor_router, dependencies=_AUTH)
@@ -108,6 +111,7 @@ app.include_router(extension_advisor_router, dependencies=_AUTH)
 app.include_router(hardware_profile_router, dependencies=_AUTH)
 app.include_router(config_tuning_router, dependencies=_AUTH)
 app.include_router(maintenance_router, dependencies=_AUTH)
+app.include_router(maintenance_windows_router, dependencies=_AUTH)
 app.include_router(scheduler_settings_router, dependencies=_AUTH)
 app.include_router(ai_settings_router, dependencies=_AUTH)
 app.include_router(alert_settings_router, dependencies=_AUTH)

@@ -925,6 +925,7 @@ function TableRow({
             )}
             {detail && (
               <TableHealthDetail
+                targetId={targetId}
                 detail={detail}
                 onArchive={handleArchive}
                 onApply={readOnly ? undefined : handleApply}

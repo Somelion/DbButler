@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, HTTPException
 
 from app.db.store import store_conn
-from app.routers.advisor_archive import get_archived_finding_ids
+from app.routers.advisor_archive import get_hidden_finding_ids
 from app.schemas import IndexFinding, PlanHistoryResponse, PlanRegressionsResponse
 from app.severity import plan_regression_severity
 
@@ -117,8 +117,8 @@ def get_plan_regressions(target_id: uuid.UUID):
                 }
             )
 
-    archived_ids = get_archived_finding_ids(target_id)
-    findings = [finding for finding in findings if finding["id"] not in archived_ids]
+    hidden_ids = get_hidden_finding_ids(target_id)
+    findings = [finding for finding in findings if finding["id"] not in hidden_ids]
     return PlanRegressionsResponse(findings=[IndexFinding(**finding) for finding in findings])
 
 

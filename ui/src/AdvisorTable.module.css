@@ -1,0 +1,59 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  min-width: 0;
+}
+
+.bulkBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-10);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+}
+
+.selectedCount {
+  font-weight: var(--weight-semibold);
+  margin-right: auto;
+}
+
+.snoozeLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-secondary);
+}
+
+.checkCol {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.findingCell {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  min-width: 18ch;
+}
+
+.title {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.object {
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .selectedCount {
+    width: 100%;
+  }
+}
