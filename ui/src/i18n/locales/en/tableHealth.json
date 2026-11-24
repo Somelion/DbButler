@@ -12,7 +12,11 @@
     },
     "deadPct": {
       "label": "Dead %",
-      "help": "Percent of this table's rows that are dead (deleted or updated but not yet reclaimed by VACUUM). High values mean autovacuum is falling behind."
+      "help": "Percent of this table's rows that are dead (deleted or updated but not yet reclaimed by VACUUM). High values mean autovacuum is falling behind. Only flagged on tables with at least 1,000 dead rows and 10 MB on disk."
+    },
+    "bloat": {
+      "label": "Bloat",
+      "help": "Empty space inside the table file, estimated from statistics. VACUUM makes it reusable but can't shrink the file — that takes pg_repack or VACUUM FULL. \"—\" means no estimate: the table needs ANALYZE, or DbButler's role can't read its statistics."
     },
     "lastVacuum": {
       "label": "Last vacuum",
@@ -92,6 +96,9 @@
     "actionsAria": "Actions for {{name}}",
     "asOf": "as of {{time}}",
     "pending": "pending",
+    "bloatPct": "{{pct}}% empty",
+    "bloatTitle": "Estimated empty space in the table file",
+    "bloatUnknown": "No estimate: the table needs ANALYZE, or DbButler's role can't read its statistics (pg_stats shows only tables the role may SELECT from).",
     "loadingDetails": "Loading details for {{name}}…",
     "deadTuplesUnchanged": "Dead tuples unchanged ({{dead}}) — VACUUM completed without error, but something else may be holding the rows back from actually being reclaimed: check Activity for a long-running or idle-in-transaction session, or Advisor → Replication Advisor for an inactive replication slot.",
     "deadTuplesChanged": "Dead tuples: {{before}} → {{after}}.",
@@ -175,7 +182,12 @@
       "indexes": "Indexes",
       "indexesHint": "Combined size of every index on this table. Derived (total minus heap minus TOAST), not its own separate measurement.",
       "total": "Total",
-      "totalHint": "Everything for this table combined — heap + TOAST + indexes."
+      "totalHint": "Everything for this table combined — heap + TOAST + indexes.",
+      "bloat": "Bloat",
+      "bloatHint": {
+        "estimate": "Empty space in the table file that VACUUM can't give back, estimated from table statistics.",
+        "pgstattuple": "Empty space in the table file beyond its fillfactor reserve, measured with pgstattuple_approx."
+      }
     },
     "autovacuum": {
       "title": "Autovacuum & updates",

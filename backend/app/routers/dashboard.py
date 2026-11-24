@@ -5,6 +5,7 @@ import psycopg
 from fastapi import APIRouter, HTTPException
 
 from app.backup_advisor import build_backup_status
+from app.bloat_estimate import BLOAT_MIN_WASTED_BYTES, find_table_bloat, get_table_bloat, table_bloat_severity
 from app.cache_hit import LIFETIME_CACHE_HIT_QUERY
 from app.db.store import store_conn
 from app.pg_stat_statements import installed_but_too_old, installed_without_access, unavailable_message
@@ -15,20 +16,24 @@ from app.replication_advisor import build_replication_status
 from app.routers.advisor_archive import get_archived_finding_ids
 from app.routers.backup_advisor import ARCHIVER_STATUS_QUERY, MAX_WAL_SIZE_QUERY, fetch_wal_dir_bytes
 from app.routers.replication_advisor import REPLICATION_STATUS_QUERY, fetch_replication_slots
-from app.routers.table_health import fetch_table_health_rows
+from app.routers.table_health import fetch_table_health_rows, fetch_table_size_cache
 from app.schema_filter import get_allowed_schemas
 from app.schemas import CategoryStatus, DashboardResponse, ExtensionStatusResponse, Finding
 from app.severity import (
+    DEAD_ROWS_MIN_TABLE_BYTES,
+    DEAD_ROWS_MIN_TUPLES,
+    SEVERITY_RANK,
     autovacuum_staleness_severity,
     cache_hit_severity,
     checkpoint_severity,
     connection_pool_severity,
-    dead_pct_severity,
+    dead_rows_severity,
     idle_in_tx_severity,
     long_running_query_severity,
     worse,
 )
 from app.target_conn import APPLICATION_NAME, connect_to_target
+from app.units import format_bytes
 from app.wraparound import build_wraparound_status, fetch_wraparound_inputs
 from app.xmin_horizon import XMIN_HOLDERS_QUERY, build_xmin_horizon_status
 
@@ -340,43 +345,87 @@ def compute_health(cur, target_id: uuid.UUID) -> DashboardResponse:
             )
         )
 
-    # Bloat — worst table across the target
-    worst_bloat = None
-    worst_pct = -1.0
+    # Dead rows — the worst table among those big enough to matter
+    # (severity.py::dead_rows_severity): rows deleted or updated that VACUUM
+    # hasn't cleaned up yet. Ranked by severity, then percentage, so a tiny
+    # table at 99% no longer outranks a large one at 15%.
+    size_cache = fetch_table_size_cache(target_id)
+    worst_dead = None
+    worst_dead_rank = (-1, -1.0)
     for row in table_rows:
         schema_name, table_name, live, dead = row[0], row[1], row[2] or 0, row[3] or 0
         total = live + dead
         pct = (100.0 * dead / total) if total > 0 else 0.0
-        if pct > worst_pct:
-            worst_pct, worst_bloat = pct, (schema_name, table_name, live, dead, pct)
-    bloat_severity = dead_pct_severity(worst_pct) if worst_bloat else "unknown"
+        cached = size_cache.get((schema_name, table_name))
+        table_bytes = cached[0] if cached else None
+        # Only tables past both floors take part, so a small table never
+        # shows up here, not even as a green "99%".
+        if dead < DEAD_ROWS_MIN_TUPLES or (table_bytes is not None and table_bytes < DEAD_ROWS_MIN_TABLE_BYTES):
+            continue
+        severity = dead_rows_severity(pct, dead, table_bytes)
+        rank = (SEVERITY_RANK[severity], pct)
+        if rank > worst_dead_rank:
+            worst_dead_rank, worst_dead = rank, (schema_name, table_name, live, dead, pct, severity)
+    if worst_dead:
+        dead_severity = worst_dead[5]
+        dead_value, dead_detail = f"{worst_dead[4]:.0f}%", f"{worst_dead[1]} table"
+    elif table_rows:
+        dead_severity, dead_value, dead_detail = "healthy", "OK", "no table of 10 MB+ with 1,000+ dead rows"
+    else:
+        dead_severity, dead_value, dead_detail = "unknown", "—", "no tables yet"
     categories.append(
         CategoryStatus(
-            key="bloat",
-            label="Bloat",
-            severity=bloat_severity,
-            value=f"{worst_pct:.0f}%" if worst_bloat else "—",
-            detail=f"{worst_bloat[1]} table" if worst_bloat else "no tables yet",
+            key="dead_rows", label="Dead rows", severity=dead_severity, value=dead_value, detail=dead_detail
         )
     )
-    if worst_bloat and bloat_severity != "healthy":
-        schema_name, table_name, live, dead, pct = worst_bloat
+    if worst_dead and dead_severity not in ("healthy", "unknown"):
+        schema_name, table_name, live, dead, pct, _severity = worst_dead
         findings.append(
             Finding(
-                id=f"bloat-{schema_name}-{table_name}",
-                category="bloat",
-                severity=bloat_severity,
+                id=f"dead-rows-{schema_name}-{table_name}",
+                category="dead rows",
+                severity=dead_severity,
                 title=f"Table {schema_name}.{table_name} is accumulating dead rows",
                 summary=(
-                    f"About {pct:.0f}% of this table has not been cleaned up yet. "
-                    "This can slow it down over time."
+                    f"{dead:,} rows ({pct:.0f}% of the table) were deleted or updated and haven't been cleaned "
+                    "up by VACUUM yet. Until then they take space and slow scans of this table."
                 ),
                 detail=f"dead_tup={dead} live_tup={live} dead_pct={pct:.1f}",
-                suggested_action="Run VACUUM on this table, or lower its autovacuum_vacuum_scale_factor if this recurs.",
+                suggested_action=(
+                    "Run VACUUM on this table. If it keeps coming back, lower its "
+                    "autovacuum_vacuum_scale_factor, and check the Vacuum Horizon tile for a session that "
+                    "stops VACUUM from removing rows."
+                ),
                 schema_name=schema_name,
                 table_name=table_name,
             )
         )
+
+    # Bloat — empty space inside table files (app/bloat_estimate.py): the
+    # most severe table, then the one wasting the most bytes. Statistics-
+    # based, cached for 5 minutes.
+    bloat_map = get_table_bloat(cur, target_id, allowed_schemas)
+    worst_bloat = max(
+        bloat_map.items(),
+        key=lambda item: (SEVERITY_RANK[table_bloat_severity(item[1])], item[1].bloat_bytes),
+        default=None,
+    )
+    if worst_bloat is None:
+        bloat_severity = "unknown"
+        bloat_value = "—"
+        bloat_detail = "needs table statistics (ANALYZE) readable by DbButler's role"
+    else:
+        (bloat_schema, bloat_table), bloat = worst_bloat
+        bloat_severity = table_bloat_severity(bloat)
+        if bloat.bloat_bytes < BLOAT_MIN_WASTED_BYTES:
+            bloat_value, bloat_detail = "OK", "no table with significant empty space"
+        else:
+            bloat_value = format_bytes(bloat.bloat_bytes)
+            bloat_detail = f"{bloat_table} table · {bloat.bloat_pct:.0f}% empty (estimate)"
+        findings.extend(Finding(**f) for f in find_table_bloat(bloat_schema, bloat_table, bloat, "bloat"))
+    categories.append(
+        CategoryStatus(key="bloat", label="Bloat", severity=bloat_severity, value=bloat_value, detail=bloat_detail)
+    )
 
     # Cache hit rate — over recent activity when the scheduler has a sample,
     # otherwise since the last stats reset (which barely moves, so it's

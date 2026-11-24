@@ -42,6 +42,31 @@ QUALIFIED_NAME_PATTERN = rf"{_IDENT_PART}(?:\.{_IDENT_PART})*"
 
 ALLOWED_APPLY_STATEMENT = re.compile(r"^\s*(CREATE\s+INDEX\s+CONCURRENTLY|DROP\s+INDEX\s+CONCURRENTLY)\s", re.IGNORECASE)
 
+# The only statement an Undo of a dropped index runs (routers/applied_actions.py).
+ROLLBACK_ALLOWED_STATEMENT = re.compile(r"^\s*CREATE\s+(UNIQUE\s+)?INDEX\s+CONCURRENTLY\s", re.IGNORECASE)
+
+# pg_get_indexdef() renders "CREATE [UNIQUE] INDEX name ON schema.table
+# USING ...", with the index name unqualified: CREATE INDEX always puts an
+# index in its table's schema, so the statement recreates it in place.
+_CREATE_INDEX_PREFIX = re.compile(r"^\s*CREATE\s+(UNIQUE\s+)?INDEX\s+", re.IGNORECASE)
+
+
+def concurrent_rollback_ddl(index_definition: str | None) -> str | None:
+    """pg_get_indexdef() text -> the same index built CONCURRENTLY, so
+    recreating a dropped index doesn't block writes to its table. None if
+    the text isn't a CREATE INDEX (or already says CONCURRENTLY, which
+    pg_get_indexdef never does)."""
+    if not index_definition:
+        return None
+    match = _CREATE_INDEX_PREFIX.match(index_definition)
+    if match is None:
+        return None
+    rest = index_definition[match.end():].strip().rstrip(";")
+    if rest.upper().startswith("CONCURRENTLY "):
+        return None
+    unique = "UNIQUE " if match.group(1) else ""
+    return f"CREATE {unique}INDEX CONCURRENTLY {rest};"
+
 
 def quote_ident(name: str) -> str:
     """Mirrors PostgreSQL's quote_ident(): leaves a plain lowercase,

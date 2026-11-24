@@ -17,7 +17,10 @@ NOW = datetime(2026, 11, 13, tzinfo=timezone.utc)
 
 
 def returned_row(username):
-    return (TARGET_ID, "Billing", "db1", 5432, "billing", username, "prefer", "17.2", True, NOW, None, True, NOW, None)
+    return (
+        TARGET_ID, "Billing", "db1", 5432, "billing", username, "prefer", "17.2", True, NOW, None, True, NOW, None,
+        False, False, True,
+    )
 
 
 class FakeCursor:
@@ -130,3 +133,39 @@ def test_undecryptable_password_needs_a_new_one_with_the_new_user(store, monkeyp
     with pytest.raises(HTTPException) as refused:
         targets.update_target(TARGET_ID, TargetUpdate(username="reporter"))
     assert refused.value.status_code == 409
+
+
+def test_login_change_saves_the_role_flags(store, monkeypatch):
+    cursor, _conn = store
+
+    def fake_test(*_args):
+        return {"ok": True, "pg_version": "17.2", "message": None, "is_superuser": True, "has_pg_monitor": True}
+
+    monkeypatch.setattr(targets, "test_connection", fake_test)
+    out = targets.update_target(TARGET_ID, TargetUpdate(username="postgres"))
+    update_sql, params = cursor.executed[-1]
+    assert "role_is_superuser = %s" in update_sql
+    assert params[8] is True and params[9] is True
+    assert out.role_has_pg_monitor is True
+
+
+def test_read_only_alone_is_a_valid_update(store, monkeypatch):
+    cursor, conn = store
+    stub_test(monkeypatch)
+    # The plain UPDATE branch: (name, is_active, allowed_schemas, read_only, id).
+    cursor.execute = lambda sql, params=None: (
+        cursor.executed.append((" ".join(sql.split()), params)),
+        setattr(cursor, "current", returned_row("monitor")[:14] + (params[3], None, None)),
+    )
+    out = targets.update_target(TARGET_ID, TargetUpdate(read_only=True))
+    update_sql, params = cursor.executed[-1]
+    assert "read_only = COALESCE(%s, read_only)" in update_sql and params[3] is True
+    assert out.read_only is True
+    assert conn.committed
+
+
+def test_empty_update_is_refused(store, monkeypatch):
+    stub_test(monkeypatch)
+    with pytest.raises(HTTPException) as refused:
+        targets.update_target(TARGET_ID, TargetUpdate())
+    assert refused.value.status_code == 400

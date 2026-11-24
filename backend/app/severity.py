@@ -29,6 +29,23 @@ def dead_pct_severity(pct: float) -> str:
     return "healthy"
 
 
+# A percentage alone turns a 20-row table with 15 dead rows red (Sprint 9):
+# on a table that small, dead rows cost nothing measurable and autovacuum
+# gets to them in its own time. Both floors must be met before the dead-row
+# percentage counts. Size is the table's total on-disk size when known; with
+# no size (no background sample yet) only the row floor applies.
+DEAD_ROWS_MIN_TUPLES = 1_000
+DEAD_ROWS_MIN_TABLE_BYTES = 10 * 1024 * 1024
+
+
+def dead_rows_severity(pct: float, dead_tuples: int | None, table_bytes: int | None) -> str:
+    if (dead_tuples or 0) < DEAD_ROWS_MIN_TUPLES:
+        return "healthy"
+    if table_bytes is not None and table_bytes < DEAD_ROWS_MIN_TABLE_BYTES:
+        return "healthy"
+    return dead_pct_severity(pct)
+
+
 # XID wraparound: alert past 1 billion (of the 2.147 billion hard ceiling).
 # Multixact IDs are also 32-bit counters with the same ceiling, so mxid ages
 # use the same scale.

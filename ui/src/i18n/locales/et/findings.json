@@ -8,7 +8,17 @@
   "applyConfirm": {
     "title": "Käivitada see sinu andmebaasis?",
     "message": "See muudab andmebaasi otse.",
-    "confirmLabel": "Kinnita ja käivita"
+    "confirmLabel": "Kinnita ja käivita",
+    "dropTitle": "Kustutada see indeks?",
+    "indexSize": "Vabanev kettaruum",
+    "statsWindow": "Kasutamata",
+    "statsWindowValue": "{{days}} päeva (alates kasutusstatistika viimasest lähtestamisest)",
+    "tableWrites": "Kirjutused, mis uuendasid ka seda indeksit",
+    "tableWritesValue": "{{count}} lisamist, muutmist ja kustutamist selle aja jooksul",
+    "unknown": "teadmata",
+    "rollback": "Tagasivõtmiseks käivitab DbButler:",
+    "rollbackSaved": "Indeksi definitsioon salvestatakse enne kustutamist. „Indeksite testimine“ → „Kustutatud indeksid“ saab selle uuesti luua (CREATE INDEX CONCURRENTLY – lugemine ja kirjutamine jätkuvad ehitamise ajal).",
+    "replicaNote": "Lugemiskoopiate päringuid siin ei arvestata – kontrolli neid ka, kui koopiad teenindavad päringuid."
   },
   "vacuumConfirm": {
     "title": "Käivitada VACUUM ANALYZE?",

@@ -151,6 +151,9 @@ export const api = {
     request(`/api/targets/${targetId}/pgbouncer/retest`, { method: "POST" }),
   deletePgBouncerConnection: (targetId) => request(`/api/targets/${targetId}/pgbouncer`, { method: "DELETE" }),
   getIndexTesting: (targetId, opts) => request(`/api/targets/${targetId}/index-testing`, opts),
+  getAppliedActions: (targetId, opts) => request(`/api/targets/${targetId}/applied-actions`, opts),
+  undoAppliedAction: (targetId, actionId) =>
+    request(`/api/targets/${targetId}/applied-actions/${actionId}/undo`, { method: "POST" }),
   dropTrackedIndex: (targetId, trackedId) =>
     request(`/api/targets/${targetId}/index-testing/${trackedId}/drop`, { method: "POST" }),
   archiveFinding: (targetId, finding) =>

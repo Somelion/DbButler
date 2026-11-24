@@ -14,7 +14,16 @@ router = APIRouter(prefix="/api/dashboard-settings", tags=["dashboard-settings"]
 DASHBOARD_CATEGORIES = [
     DashboardCategoryInfo(key="connections", label="Connections", description="Active sessions and idle-in-transaction time."),
     DashboardCategoryInfo(key="locks", label="Locks", description="Sessions currently blocked waiting on another session."),
-    DashboardCategoryInfo(key="bloat", label="Bloat", description="The worst table's dead-row percentage."),
+    DashboardCategoryInfo(
+        key="dead_rows",
+        label="Dead rows",
+        description="Rows deleted or updated but not yet cleaned up by VACUUM, on tables of 10 MB or more.",
+    ),
+    DashboardCategoryInfo(
+        key="bloat",
+        label="Bloat",
+        description="Empty space inside table files that VACUUM can't give back, estimated from statistics.",
+    ),
     DashboardCategoryInfo(key="cache", label="Cache Hit Rate", description="Share of recent reads served from memory vs. disk."),
     DashboardCategoryInfo(key="checkpoints", label="Checkpoints", description="Scheduled vs. forced checkpoints."),
     DashboardCategoryInfo(

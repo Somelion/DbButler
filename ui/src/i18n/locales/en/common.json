@@ -99,7 +99,10 @@
     "loadingConnections": "Loading connections…",
     "loadingWorkloadMap": "Loading the Workload Map…",
     "aiReady_one": "An AI query analysis is ready — check the AI Analysis screen.",
-    "aiReady_other": "{{count}} AI query analyses are ready — check the AI Analysis screen."
+    "aiReady_other": "{{count}} AI query analyses are ready — check the AI Analysis screen.",
+    "superuserTitle": "Monitoring as a superuser",
+    "superuserBody": "DbButler logs in to {{name}} as {{user}}, a superuser. If DbButler's stored password ever leaked, it would give full control of this server. Use a role with pg_monitor instead — Connections shows how.",
+    "readOnly": "Read-only mode: DbButler won't change anything on {{name}}. Apply, Vacuum, Analyze, Cancel and Terminate are hidden."
   },
   "auth": {
     "checkingAccess": "Checking access…",

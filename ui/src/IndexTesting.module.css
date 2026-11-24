@@ -1,7 +1,35 @@
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
 .list {
   display: flex;
   flex-direction: column;
   gap: var(--space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Saved rollback statement (Dropped indexes) and the Undo confirm dialog. */
+.code {
+  margin: 0;
+  padding: var(--space-8) var(--space-10);
+  background: var(--row-bg);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--text);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.confirmBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
 }
 
 .item {

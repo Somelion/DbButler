@@ -261,6 +261,9 @@ RETENTION_EXEMPT_TABLES = frozenset(
         "pgbouncer_connections",
         "archived_findings",
         "tracked_indexes",
+        # Each row is the only copy of a dropped index's definition (Undo):
+        # kept for as long as the target exists. A few rows per drop, ever.
+        "applied_actions",
         "scheduler_jobs",
         "ai_settings",
         "alert_settings",
@@ -343,6 +346,11 @@ IMMEDIATE_ON_FIRST_SCHEDULE = {
 DASHBOARD_FINDING_CATEGORIES = [
     "connections",
     "locks",
+    # Before 0.4.0 "bloat" held the dead-row finding (bloat-<schema>-<table>);
+    # it now holds real bloat (table-bloat-…), and dead rows have their own
+    # category. Old open bloat-… rows resolve on the first cycle, since
+    # nothing produces those ids any more.
+    "dead rows",
     "bloat",
     "cache",
     "checkpoints",

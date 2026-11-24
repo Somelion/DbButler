@@ -14,6 +14,7 @@ from app.routers.activity import router as activity_router
 from app.routers.advisor_archive import router as advisor_archive_router
 from app.routers.ai_settings import router as ai_settings_router
 from app.routers.alert_settings import router as alert_settings_router
+from app.routers.applied_actions import router as applied_actions_router
 from app.routers.backup_advisor import router as backup_advisor_router
 from app.routers.config_advisor import router as config_advisor_router
 from app.routers.config_tuning import router as config_tuning_router
@@ -95,6 +96,7 @@ app.include_router(diagnose_router, dependencies=_AUTH)
 app.include_router(index_advisor_router, dependencies=_AUTH)
 app.include_router(index_coverage_analysis_router, dependencies=_AUTH)
 app.include_router(index_testing_router, dependencies=_AUTH)
+app.include_router(applied_actions_router, dependencies=_AUTH)
 app.include_router(schema_lint_router, dependencies=_AUTH)
 app.include_router(advisor_archive_router, dependencies=_AUTH)
 app.include_router(config_advisor_router, dependencies=_AUTH)

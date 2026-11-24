@@ -8,7 +8,17 @@
   "applyConfirm": {
     "title": "Run this against your database?",
     "message": "This changes the target directly.",
-    "confirmLabel": "Confirm & run"
+    "confirmLabel": "Confirm & run",
+    "dropTitle": "Drop this index?",
+    "indexSize": "Disk space freed",
+    "statsWindow": "Unused for",
+    "statsWindowValue": "{{days}} days (since usage stats were last reset)",
+    "tableWrites": "Writes that also updated this index",
+    "tableWritesValue": "{{count}} inserts, updates and deletes in that time",
+    "unknown": "unknown",
+    "rollback": "To undo, DbButler will run:",
+    "rollbackSaved": "The index definition is saved before the drop. Index Testing → Dropped indexes can recreate it (CREATE INDEX CONCURRENTLY — reads and writes carry on while it builds).",
+    "replicaNote": "Scans on read replicas aren't counted here — check them too if replicas serve queries."
   },
   "vacuumConfirm": {
     "title": "Run VACUUM ANALYZE?",

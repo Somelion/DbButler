@@ -10,6 +10,7 @@ from psycopg import sql
 from app.logging_setup import audit, first_line
 from app.pg_stat_statements import is_enabled as pg_stat_statements_enabled
 from app.pg_stat_statements import unavailable_message
+from app.read_only import ensure_writable
 from app.schema_filter import get_allowed_schemas
 from app.schemas import (
     MaintenanceResult,
@@ -41,6 +42,7 @@ router = APIRouter(prefix="/api/targets", tags=["maintenance"])
 
 @router.post("/{target_id}/maintenance/analyze", response_model=MaintenanceResult)
 def analyze_table(target_id: uuid.UUID, payload: TableMaintenanceRequest):
+    ensure_writable(target_id, "ANALYZE")
     stmt = sql.SQL("ANALYZE {}").format(sql.Identifier(payload.schema_name, payload.table_name))
     try:
         with connect_to_target(
@@ -56,6 +58,7 @@ def analyze_table(target_id: uuid.UUID, payload: TableMaintenanceRequest):
 
 @router.post("/{target_id}/maintenance/vacuum", response_model=MaintenanceResult)
 def vacuum_table(target_id: uuid.UUID, payload: VacuumRequest):
+    ensure_writable(target_id, "VACUUM")
     keyword = "VACUUM ANALYZE {}" if payload.analyze else "VACUUM {}"
     stmt = sql.SQL(keyword).format(sql.Identifier(payload.schema_name, payload.table_name))
     try:
@@ -73,6 +76,7 @@ def vacuum_table(target_id: uuid.UUID, payload: VacuumRequest):
 
 @router.post("/{target_id}/maintenance/reset-table-stats", response_model=MaintenanceResult)
 def reset_table_stats(target_id: uuid.UUID, payload: TableMaintenanceRequest):
+    ensure_writable(target_id, "reset table statistics")
     try:
         with connect_to_target(target_id, autocommit=True) as conn, conn.cursor() as cur:
             cur.execute(
@@ -95,6 +99,7 @@ def reset_table_stats(target_id: uuid.UUID, payload: TableMaintenanceRequest):
 
 @router.post("/{target_id}/maintenance/reset-query-stats", response_model=MaintenanceResult)
 def reset_query_stats(target_id: uuid.UUID):
+    ensure_writable(target_id, "reset query statistics")
     try:
         with connect_to_target(target_id, autocommit=True) as conn, conn.cursor() as cur:
             # Also puts the extension's schema on the search_path when it
@@ -224,6 +229,7 @@ def _run_schema_maintenance(job_id: str, target_id, operation: str, schema_name:
 def _start_schema_job(target_id: uuid.UUID, operation: str, schema_name: str, background_tasks: BackgroundTasks) -> dict:
     """The same operation already running on this schema returns that job;
     a different one is refused (409), so a schema never has two at once."""
+    ensure_writable(target_id, f"{operation} schema")
     allowed = get_allowed_schemas(target_id)
     if allowed and schema_name not in allowed:
         raise HTTPException(status_code=404, detail="That schema is outside this connection's schema filter.")

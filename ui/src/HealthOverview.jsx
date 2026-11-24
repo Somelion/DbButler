@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ArrowRight } from "lucide-react";
 import { api } from "./api";
+import { useReadOnly } from "./queries";
 import { targetKey } from "./queryClient";
 import { screenPath } from "./routes";
 import { Alert, SEVERITY, SeverityIcon, Skeleton } from "./components";
@@ -34,6 +35,8 @@ const EMPTY_HIDDEN = new Set();
 const CATEGORY_DESTINATIONS = {
   connections: { view: "activity" },
   locks: { view: "activity" },
+  dead_rows: { view: "table-health" },
+  "dead rows": { view: "table-health" },
   bloat: { view: "table-health" },
   cache: { view: "trends" },
   checkpoints: { view: "config-tuning" },
@@ -47,6 +50,11 @@ const CATEGORY_DESTINATIONS = {
   pooler: { view: "connections" },
   "query intelligence": { view: "query-intelligence" },
 };
+
+// "Run Vacuum" on a table finding — except physical bloat, where VACUUM is
+// exactly the wrong fix (it can't shrink the file; the finding says what can).
+const vacuumHelps = (finding) =>
+  Boolean(finding.schema_name && finding.table_name) && !finding.id.startsWith("table-bloat-");
 
 const destinationPath = (destination, targetId) =>
   destination ? screenPath(destination.view, targetId, destination.advisorTab) : undefined;
@@ -63,6 +71,7 @@ export default function HealthOverview({ targetId, hiddenCategories = EMPTY_HIDD
   const findingsHeadingId = useId();
   const [firstSeenByFindingId] = useFirstSeenMap(targetId);
   const dashboardKey = targetKey(targetId, "dashboard");
+  const readOnly = useReadOnly(targetId);
 
   // Polled through the query cache; the interval pauses in hidden tabs.
   const { data, error, isPending } = useQuery({
@@ -120,7 +129,7 @@ export default function HealthOverview({ targetId, hiddenCategories = EMPTY_HIDD
                 firstSeenAt={firstSeenByFindingId[finding.id]}
                 navigateTo={destinationPath(destination, targetId)}
                 navigateLabel={destinationLabel(destination, t)}
-                onVacuum={finding.schema_name && finding.table_name ? () => handleVacuum(finding) : undefined}
+                onVacuum={vacuumHelps(finding) && !readOnly ? () => handleVacuum(finding) : undefined}
               />
             );
           })}

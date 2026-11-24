@@ -75,14 +75,17 @@ export default function FindingCard({
       : null;
 
   // DDL runs straight against the target, so it is confirmed first with the
-  // exact statement shown.
+  // exact statement shown. A DROP INDEX also shows what it saves, how long
+  // the "unused" verdict is based on, and how to undo it (Sprint 9).
+  const isDrop = /^\s*DROP\s+INDEX/i.test(finding.recommended_ddl ?? "");
   const handleApply = async () => {
     const ok = await confirm({
-      title: t("applyConfirm.title"),
+      title: isDrop ? t("applyConfirm.dropTitle") : t("applyConfirm.title"),
       message: (
         <div className={styles.confirmBody}>
           <p>{t("applyConfirm.message")}</p>
           <pre className={styles.code}>{finding.recommended_ddl}</pre>
+          {isDrop && <DropDetails context={finding.drop_context} />}
         </div>
       ),
       confirmLabel: t("applyConfirm.confirmLabel"),
@@ -312,6 +315,43 @@ export default function FindingCard({
         <p className={styles.archived}>{t("archivedAt", { time: new Date(archivedAt).toLocaleString() })}</p>
       )}
     </article>
+  );
+}
+
+// The DROP INDEX confirm dialog's facts. `context` (drop_context) is only on
+// unused-index findings; duplicate/redundant drops get the undo note alone.
+function DropDetails({ context }) {
+  const { t } = useTranslation("findings");
+  const unknown = t("applyConfirm.unknown");
+  return (
+    <>
+      {context && (
+        <dl className={styles.dropFacts}>
+          <dt>{t("applyConfirm.indexSize")}</dt>
+          <dd>{context.index_bytes != null ? formatBytes(context.index_bytes) : unknown}</dd>
+          <dt>{t("applyConfirm.statsWindow")}</dt>
+          <dd>
+            {context.stats_age_days != null
+              ? t("applyConfirm.statsWindowValue", { days: Math.floor(context.stats_age_days) })
+              : unknown}
+          </dd>
+          <dt>{t("applyConfirm.tableWrites")}</dt>
+          <dd>
+            {context.table_writes != null
+              ? t("applyConfirm.tableWritesValue", { count: context.table_writes.toLocaleString() })
+              : unknown}
+          </dd>
+        </dl>
+      )}
+      {context?.rollback_ddl && (
+        <>
+          <p>{t("applyConfirm.rollback")}</p>
+          <pre className={styles.code}>{context.rollback_ddl}</pre>
+        </>
+      )}
+      <p>{t("applyConfirm.rollbackSaved")}</p>
+      <p>{t("applyConfirm.replicaNote")}</p>
+    </>
   );
 }
 

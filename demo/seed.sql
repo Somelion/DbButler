@@ -164,6 +164,33 @@ WHERE created_at > now() - '7 days'::interval AND action = 'export'
 ORDER BY created_at DESC LIMIT 50;
 DELETE FROM audit_log WHERE created_at < now() - '175 days'::interval;
 
+-- Physical bloat with no dead rows (Sprint 9): a job-lock table in the
+-- style of ShedLock — a handful of rows updated constantly. Here the
+-- history is compressed into one burst: 40,000 rows (~22 MB) come and go,
+-- with the five real lock rows written last, at the end of the file.
+-- VACUUM turns the deleted rows into free space but can't shrink the file,
+-- because the live rows sit in its last pages. The result: 0 dead rows,
+-- ~99% of the file empty. Table Health's Bloat column and the Dashboard's
+-- Bloat tile show it, with pg_repack / VACUUM FULL as the fix — not VACUUM.
+CREATE TABLE job_locks (
+    name       TEXT PRIMARY KEY,
+    lock_until TIMESTAMPTZ NOT NULL,
+    locked_at  TIMESTAMPTZ NOT NULL,
+    locked_by  TEXT NOT NULL
+);
+INSERT INTO job_locks (name, lock_until, locked_at, locked_by)
+SELECT 'history-' || g, now(), now(), repeat('x', 500)
+FROM generate_series(1, 40000) AS g;
+INSERT INTO job_locks (name, lock_until, locked_at, locked_by) VALUES
+    ('invoiceExport', now() + interval '5 minutes', now(), 'app-1'),
+    ('reminderMailer', now() + interval '1 minute', now(), 'app-2'),
+    ('nightlyCleanup', now() - interval '1 hour', now() - interval '2 hours', 'app-1'),
+    ('currencyRates', now() + interval '10 minutes', now(), 'app-3'),
+    ('reportWarmup', now() - interval '5 minutes', now() - interval '6 minutes', 'app-2');
+DELETE FROM job_locks WHERE name LIKE 'history-%';
+VACUUM job_locks;
+ANALYZE job_locks;
+
 -- A forgotten two-phase transaction: prepared, then never committed or rolled
 -- back — what a crashed transaction manager leaves behind. It holds back the
 -- vacuum horizon for this database from here on, so the Dashboard's Vacuum

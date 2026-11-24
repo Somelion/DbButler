@@ -6,7 +6,7 @@ readable and the SQL execution lives in one place.
 
 import re
 
-from app.sql_ident import quote_ident, quote_qualified
+from app.sql_ident import concurrent_rollback_ddl, quote_ident, quote_qualified
 
 # Thresholds for find_seq_scan_heavy_findings. Deliberately much smaller than
 # schema_lint.py's partitioning thresholds (5GB / 10M rows) — this check is
@@ -44,8 +44,11 @@ LOW_CARDINALITY_RATIO_THRESHOLD = -0.05
 LOW_CARDINALITY_ROW_THRESHOLD = 10_000
 
 # find_unused_indexes only suggests dropping an idle index once usage stats
-# cover at least a week — enough for weekly batch jobs to have shown up.
-UNUSED_INDEX_MIN_STATS_AGE_DAYS = 7
+# cover at least a month — enough for weekly and month-end jobs to have
+# shown up. The live value is a setting (config.py::
+# unused_index_min_stats_age_days, UNUSED_INDEX_MIN_STATS_AGE_DAYS); this is
+# its default and what a caller gets without passing one.
+UNUSED_INDEX_MIN_STATS_AGE_DAYS = 30
 
 
 def _slug(identifier: str) -> str:
@@ -139,28 +142,36 @@ def find_unused_indexes(
     unused_rows: list[tuple],
     stats_age_days: float | None = None,
     fk_covering: dict[tuple[str, str], str] | None = None,
+    min_stats_age_days: int = UNUSED_INDEX_MIN_STATS_AGE_DAYS,
 ) -> list[dict]:
-    """unused_rows: (schema, table_name, index_name, idx_scan, index_bytes).
-    Already filtered by the caller's query to idx_scan = 0, excluding every
-    index that can't be dropped on its own (PK/unique/exclusion/replica-
-    identity/constraint-backed, or a partition's attached copy).
+    """unused_rows: (schema, table_name, index_name, idx_scan, index_bytes
+    [, index_definition, table_writes]). Already filtered by the caller's
+    query to idx_scan = 0, excluding every index that can't be dropped on
+    its own (PK/unique/exclusion/replica-identity/constraint-backed, or a
+    partition's attached copy). The two optional trailing columns feed the
+    Apply confirm dialog (drop_context): pg_get_indexdef() for the rollback
+    statement, and the table's inserts+updates+deletes since the stats reset
+    — each of which also had to update this index.
 
     idx_scan = 0 only means "no scans since the counters were last reset",
     so the finding says how long that is (stats_age_days), and below
-    UNUSED_INDEX_MIN_STATS_AGE_DAYS it's informational only, with no DROP
-    suggestion — a reset an hour ago proves nothing. fk_covering maps
-    (schema, index_name) to the foreign key an index serves (see
+    min_stats_age_days it's informational only, with no DROP suggestion — a
+    reset an hour ago proves nothing. fk_covering maps (schema, index_name)
+    to the foreign key an index serves (see
     routers/index_advisor.py::fk_covering_indexes); those are informational
     too, never a DROP suggestion, since they're only scanned when a
     referenced row is deleted or its key changes. The counters are also
     per-server: scans on a read replica never show up here."""
     fk_covering = fk_covering or {}
     stats_known = stats_age_days is not None
-    stats_mature = stats_known and stats_age_days >= UNUSED_INDEX_MIN_STATS_AGE_DAYS
+    stats_mature = stats_known and stats_age_days >= min_stats_age_days
     stats_window = f"in the {stats_age_days:.0f} days since usage stats were last reset" if stats_known else "since usage stats were last reset"
 
     findings = []
-    for schema, table_name, index_name, _idx_scan, index_bytes in unused_rows:
+    for row in unused_rows:
+        schema, table_name, index_name, _idx_scan, index_bytes = row[:5]
+        index_definition = row[5] if len(row) > 5 else None
+        table_writes = row[6] if len(row) > 6 else None
         backing_fk = fk_covering.get((schema, index_name))
         summary = (
             f"This index has had 0 scans {stats_window}. It still costs write overhead on every "
@@ -179,14 +190,25 @@ def find_unused_indexes(
             severity = "unknown"
             recommended_ddl = None
             summary += (
-                f" That's less than {UNUSED_INDEX_MIN_STATS_AGE_DAYS} days of history — too early to call "
+                f" That's less than {min_stats_age_days} days of history — too early to call "
                 "it unused, since weekly or monthly jobs may not have run yet."
             )
             suggested_action = "Check back once usage stats cover at least a full business cycle."
         else:
             severity = "attention"
             recommended_ddl = _drop_index_ddl(schema, index_name)
-            suggested_action = "Confirm this index isn't needed for an infrequent query, then drop it."
+            suggested_action = (
+                "Confirm this index isn't needed for an infrequent query, then drop it. DbButler saves its "
+                "definition first, so you can recreate it from Index Testing if something slows down."
+            )
+        drop_context = None
+        if recommended_ddl:
+            drop_context = {
+                "index_bytes": index_bytes,
+                "stats_age_days": stats_age_days,
+                "table_writes": table_writes,
+                "rollback_ddl": concurrent_rollback_ddl(index_definition),
+            }
         findings.append(
             {
                 "id": f"unused-index-{schema}-{index_name}",
@@ -201,6 +223,7 @@ def find_unused_indexes(
                 "recommended_ddl": recommended_ddl,
                 "schema_name": schema,
                 "table_name": table_name,
+                "drop_context": drop_context,
             }
         )
     return findings

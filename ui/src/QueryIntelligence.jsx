@@ -5,6 +5,7 @@ import { SearchCode } from "lucide-react";
 import { api } from "./api";
 import { formatMs } from "./format";
 import HeaderHint from "./HeaderHint";
+import { useReadOnly } from "./queries";
 import { targetKey } from "./queryClient";
 import { Alert, Card, EmptyState, Skeleton, SortHeader, useConfirm } from "./components";
 import tableStyles from "./components/Table.module.css";
@@ -24,6 +25,7 @@ export default function QueryIntelligence({ targetId, onExplain, onAnalyzeWithAi
   const { t } = useTranslation("queries");
   const queryClient = useQueryClient();
   const confirm = useConfirm();
+  const readOnly = useReadOnly(targetId);
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState(null);
   const [sortKey, setSortKey] = useState("total_exec_ms");
@@ -83,7 +85,7 @@ export default function QueryIntelligence({ targetId, onExplain, onAnalyzeWithAi
     <Card
       title={t("intelligence.title")}
       actions={
-        data?.enabled && (
+        data?.enabled && !readOnly && (
           <button type="button" className="button-secondary button-sm" onClick={handleReset} disabled={resetting}>
             {resetting ? t("intelligence.resetting") : t("intelligence.reset")}
           </button>

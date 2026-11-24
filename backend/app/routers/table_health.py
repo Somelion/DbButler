@@ -4,9 +4,17 @@ import uuid
 import psycopg
 from fastapi import APIRouter, HTTPException
 
+from app.bloat_estimate import (
+    fetch_single_table_bloat,
+    fetch_table_bloat,
+    find_table_bloat,
+    get_table_bloat,
+    table_bloat_severity,
+)
 from app.db.store import store_conn
 from app.live_tuples import LIVE_TUPLES_ESTIMATED_SQL, LIVE_TUPLES_SQL
 from app.logging_setup import audit
+from app.read_only import ensure_writable
 from app.routers.advisor_archive import get_archived_finding_ids
 from app.schema_filter import get_allowed_schemas
 from app.schemas import (
@@ -21,7 +29,7 @@ from app.schemas import (
     TableHealthRow,
     TableStorageDetail,
 )
-from app.severity import cache_hit_severity, dead_pct_severity, wraparound_severity
+from app.severity import cache_hit_severity, dead_rows_severity, wraparound_severity
 from app.sql_ident import split_sql_statements
 from app.table_health_advisor import (
     ColumnDetail,
@@ -83,7 +91,7 @@ _TABLE_HEALTH_COLUMNS = f"""
 # but, run for every user table on every request, its cost scales with table/
 # index count and storage latency. The bulk query below leaves total_bytes
 # NULL here instead and get_table_health merges in the background-collected
-# size snapshot (_fetch_table_size_cache) — everything else in
+# size snapshot (fetch_table_size_cache) — everything else in
 # this query stays pure in-memory catalog/stats reads with no disk I/O.
 TABLE_HEALTH_QUERY = f"""
     SELECT
@@ -292,7 +300,7 @@ def _rollup_size_cache_for_hypertables(
     return rolled
 
 
-def _fetch_table_size_cache(
+def fetch_table_size_cache(
     target_id: uuid.UUID, chunk_map: dict[tuple[str, str], tuple[str, str]] | None = None
 ) -> dict[tuple[str, str], tuple[int, object]]:
     """Latest background-collected size per (schema, table) — see
@@ -315,7 +323,9 @@ def _fetch_table_size_cache(
     return size_cache
 
 
-def _build_table_health_row(row, size_cache: dict | None = None) -> TableHealthRow:
+def _build_table_health_row(row, size_cache: dict | None = None, bloat_map: dict | None = None) -> TableHealthRow:
+    """bloat_map: (schema, table) -> Bloat from app/bloat_estimate.py; a
+    table missing from it (no usable statistics) shows bloat as unknown."""
     (
         schema_name,
         table_name,
@@ -339,9 +349,12 @@ def _build_table_health_row(row, size_cache: dict | None = None) -> TableHealthR
     total = live_tuples + dead_tuples
     dead_pct = (100.0 * dead_tuples / total) if total > 0 else 0.0
     total_bytes_as_of = None
+    known_bytes = total_bytes
     if size_cache is not None:
         cached = size_cache.get((schema_name, table_name))
         total_bytes, total_bytes_as_of = cached if cached else (0, None)
+        known_bytes = cached[0] if cached else None
+    bloat = (bloat_map or {}).get((schema_name, table_name))
     return TableHealthRow(
         schema_name=schema_name,
         table_name=table_name,
@@ -349,7 +362,10 @@ def _build_table_health_row(row, size_cache: dict | None = None) -> TableHealthR
         live_tuples_estimated=bool(live_estimated),
         dead_tuples=dead_tuples,
         dead_pct=dead_pct,
-        dead_pct_severity=dead_pct_severity(dead_pct),
+        dead_pct_severity=dead_rows_severity(dead_pct, dead_tuples, known_bytes),
+        bloat_bytes=bloat.bloat_bytes if bloat else None,
+        bloat_pct=bloat.bloat_pct if bloat else None,
+        bloat_severity=table_bloat_severity(bloat),
         last_vacuum=last_vacuum,
         last_autovacuum=last_autovacuum,
         last_analyze=last_analyze,
@@ -363,7 +379,7 @@ def _build_table_health_row(row, size_cache: dict | None = None) -> TableHealthR
     )
 
 
-def _analyze_table(cur, row, target_id: uuid.UUID) -> tuple[list[dict], dict]:
+def _analyze_table(cur, row, target_id: uuid.UUID, bloat_map: dict | None = None) -> tuple[list[dict], dict]:
     """Runs every Table Health advisor query for one table once, and returns
     (findings, detail) — detail carries the raw supporting data (every
     column's stats, storage breakdown, effective autovacuum settings) the
@@ -407,9 +423,15 @@ def _analyze_table(cur, row, target_id: uuid.UUID) -> tuple[list[dict], dict]:
     n_tup_hot_upd = n_tup_hot_upd or 0
     total = n_live_tup + n_dead_tup
     dead_pct = (100.0 * n_dead_tup / total) if total > 0 else 0.0
-    severity = dead_pct_severity(dead_pct)
 
     heap_bytes, toast_bytes = _fetch_toast_bytes(cur, table_oid, reltoastrelid)
+    severity = dead_rows_severity(dead_pct, n_dead_tup, heap_bytes + toast_bytes)
+    # The deep scan passes one bulk estimate for all tables; the live detail
+    # endpoint measures this one table as exactly as it can (pgstattuple).
+    if bloat_map is not None:
+        bloat = bloat_map.get((schema_name, table_name))
+    else:
+        bloat = fetch_single_table_bloat(cur, schema_name, table_name)
 
     cur.execute(COLUMN_DETAIL_QUERY, (schema_name, table_name, table_oid))
     column_rows = [ColumnDetail(*col_row) for col_row in cur.fetchall()]
@@ -446,6 +468,7 @@ def _analyze_table(cur, row, target_id: uuid.UUID) -> tuple[list[dict], dict]:
         + find_never_analyzed(schema_name, table_name, n_live_tup, last_analyze, last_autoanalyze)
         + find_dead_tuple_finding(schema_name, table_name, dead_pct, severity, vacuum_phase, vacuum_progress_pct)
         + find_dead_tuple_growth_forecast(schema_name, table_name, dead_pct, severity, dead_pct_history)
+        + find_table_bloat(schema_name, table_name, bloat, "table health")
         + find_toast_heavy(schema_name, table_name, heap_bytes, toast_bytes, column_rows)
         + find_wide_columns(schema_name, table_name, column_rows)
         + find_low_statistics_target_candidates(schema_name, table_name, n_live_tup, column_rows)
@@ -472,15 +495,16 @@ def _analyze_table(cur, row, target_id: uuid.UUID) -> tuple[list[dict], dict]:
         "hot_update_ratio": hot_update_ratio,
         "vacuum_phase": vacuum_phase,
         "vacuum_progress_pct": vacuum_progress_pct,
+        "bloat": bloat,
     }
     return findings, detail
 
 
-def compute_table_findings(cur, row, target_id: uuid.UUID) -> list[dict]:
+def compute_table_findings(cur, row, target_id: uuid.UUID, bloat_map: dict | None = None) -> list[dict]:
     """Findings only — used by compute_all_table_health_findings (the
     nightly deep scan's per-table loop), which has no use for the detail
     half _analyze_table also computes."""
-    return _analyze_table(cur, row, target_id)[0]
+    return _analyze_table(cur, row, target_id, bloat_map)[0]
 
 
 def compute_all_table_health_findings(cur, target_id: uuid.UUID) -> list[dict]:
@@ -493,10 +517,12 @@ def compute_all_table_health_findings(cur, target_id: uuid.UUID) -> list[dict]:
     own dead-tuple-growth-forecast use below), so its schema allowlist
     (app/schema_filter.py) is applied here too, unlike the other seven deep
     scan categories."""
-    rows = fetch_table_health_rows(cur, get_allowed_schemas(target_id))
+    allowed_schemas = get_allowed_schemas(target_id)
+    rows = fetch_table_health_rows(cur, allowed_schemas)
+    bloat_map = fetch_table_bloat(cur, allowed_schemas)
     findings = []
     for row in rows:
-        findings += compute_table_findings(cur, row, target_id)
+        findings += compute_table_findings(cur, row, target_id, bloat_map)
     return findings
 
 
@@ -509,14 +535,15 @@ def get_table_health(target_id: uuid.UUID):
             # Needed to roll the (TimescaleDB-unaware) background size cache
             # up from per-chunk samples onto their hypertable, same as `rows`
             # itself was just rolled up above — read here, while the target
-            # connection is still open, rather than from _fetch_table_size_cache
+            # connection is still open, rather than from fetch_table_size_cache
             # (which only talks to pgdba-store, not the target).
             chunk_map = fetch_chunk_map(cur) if is_timescaledb_installed(cur) else {}
+            bloat_map = get_table_bloat(cur, target_id, allowed_schemas)
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
 
-    size_cache = _fetch_table_size_cache(target_id, chunk_map)
-    return TableHealthResponse(tables=[_build_table_health_row(row, size_cache) for row in rows])
+    size_cache = fetch_table_size_cache(target_id, chunk_map)
+    return TableHealthResponse(tables=[_build_table_health_row(row, size_cache, bloat_map) for row in rows])
 
 
 @router.get(
@@ -559,6 +586,9 @@ def get_table_health_findings(target_id: uuid.UUID, schema_name: str, table_name
             toast_bytes=detail["toast_bytes"],
             index_bytes=index_bytes,
             total_bytes=detail["total_bytes"],
+            bloat_bytes=detail["bloat"].bloat_bytes if detail["bloat"] else None,
+            bloat_pct=detail["bloat"].bloat_pct if detail["bloat"] else None,
+            bloat_method=detail["bloat"].method if detail["bloat"] else None,
         ),
         autovacuum=TableAutovacuumDetail(
             autovacuum_enabled=detail["autovacuum_enabled"],
@@ -587,13 +617,16 @@ def apply_table_health_finding(target_id: uuid.UUID, payload: ApplyTableHealthFi
     itself. All three are fast, non-destructive ALTER TABLE metadata changes
     (no CONCURRENTLY, no lock beyond a brief catalog update), so this runs
     in a normal transaction rather than needing autocommit."""
+    ensure_writable(target_id, "apply table health finding")
     try:
         with connect_to_target(target_id) as conn, conn.cursor() as cur:
             cur.execute(TABLE_HEALTH_SINGLE_QUERY, (payload.schema_name, payload.table_name))
             row = cur.fetchone()
             if row is None:
                 raise HTTPException(status_code=404, detail="Table not found on target.")
-            findings, _detail = _analyze_table(cur, row, target_id)
+            # bloat_map={}: the bloat finding has no DDL to apply, so don't
+            # spend a pgstattuple scan on it here.
+            findings, _detail = _analyze_table(cur, row, target_id, bloat_map={})
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
 

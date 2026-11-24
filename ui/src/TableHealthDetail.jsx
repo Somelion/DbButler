@@ -15,6 +15,7 @@ const FINDING_GROUPS = [
   { prefix: "table-health-never-analyzed-", label: "detail.groups.vacuumAnalyze" },
   { prefix: "table-health-dead-tuples-", label: "detail.groups.vacuumAnalyze" },
   { prefix: "table-health-dead-tuple-forecast-", label: "detail.groups.vacuumAnalyze" },
+  { prefix: "table-bloat-", label: "detail.groups.storageToast" },
   { prefix: "table-health-toast-heavy-", label: "detail.groups.storageToast" },
   { prefix: "table-health-wide-column-", label: "detail.groups.storageToast" },
   { prefix: "table-health-low-stats-target-", label: "detail.groups.statistics" },
@@ -63,6 +64,19 @@ export default function TableHealthDetail({ detail, onArchive, onApply, firstSee
             hint={t("detail.storage.indexesHint")}
           />
           <Stat label={t("detail.storage.total")} value={formatBytes(storage.total_bytes)} hint={t("detail.storage.totalHint")} />
+          <Stat
+            label={t("detail.storage.bloat")}
+            value={
+              storage.bloat_bytes == null
+                ? "—"
+                : `${formatBytes(storage.bloat_bytes)} (${storage.bloat_pct.toFixed(0)}%)`
+            }
+            hint={
+              storage.bloat_bytes == null
+                ? t("row.bloatUnknown")
+                : t(`detail.storage.bloatHint.${storage.bloat_method === "pgstattuple" ? "pgstattuple" : "estimate"}`)
+            }
+          />
         </StatGroup>
 
         <StatGroup title={t("detail.autovacuum.title")}>

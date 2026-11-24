@@ -3,11 +3,13 @@ from datetime import datetime, timezone
 
 import psycopg
 from fastapi import APIRouter, HTTPException
-from psycopg import sql
 
+from app.applied_actions import drop_index_with_rollback
 from app.db.store import store_conn
 from app.logging_setup import audit
+from app.read_only import ensure_writable
 from app.schemas import IndexTestingResponse, MaintenanceResult, TrackedIndexOut
+from app.sql_ident import quote_qualified
 from app.target_conn import MAINTENANCE_STATEMENT_TIMEOUT_MS, connect_to_target
 
 router = APIRouter(prefix="/api/targets", tags=["index-testing"])
@@ -94,6 +96,9 @@ def get_index_testing(target_id: uuid.UUID):
 
 @router.post("/{target_id}/index-testing/{tracked_id}/drop", response_model=MaintenanceResult)
 def drop_tracked_index(target_id: uuid.UUID, tracked_id: uuid.UUID):
+    """Saves the index definition first (app/applied_actions.py), so the
+    drop can be undone from the "Dropped indexes" list."""
+    ensure_writable(target_id, "drop tested index")
     with store_conn() as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT schema_name, index_name FROM tracked_indexes "
@@ -105,14 +110,14 @@ def drop_tracked_index(target_id: uuid.UUID, tracked_id: uuid.UUID):
         raise HTTPException(status_code=404, detail="Tracked index not found (or already dropped).")
     schema_name, index_name = row
 
-    stmt = sql.SQL("DROP INDEX CONCURRENTLY {}").format(sql.Identifier(schema_name, index_name))
+    stmt = f"DROP INDEX CONCURRENTLY {quote_qualified(schema_name, index_name)}"
     try:
         # No lock timeout: DROP INDEX CONCURRENTLY waits out older
         # transactions by design (see index_advisor.py's apply endpoint).
         with connect_to_target(
             target_id, autocommit=True, statement_timeout_ms=MAINTENANCE_STATEMENT_TIMEOUT_MS, lock_timeout_ms=0
         ) as conn, conn.cursor() as cur:
-            cur.execute(stmt)
+            drop_index_with_rollback(cur, target_id, schema_name, index_name, stmt, f"tracked-index-{tracked_id}")
     except psycopg.Error as exc:
         audit("drop tested index", target_id, f"{schema_name}.{index_name}", exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc

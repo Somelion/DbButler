@@ -28,7 +28,7 @@ router = APIRouter(prefix="/api/targets", tags=["metrics"])
 TREND_METRICS = [
     ("cache_hit_ratio", "Cache Hit Rate", "%"),
     ("connection_count", "Connections", ""),
-    ("worst_table_dead_pct", "Worst Table Bloat", "%"),
+    ("worst_table_dead_pct", "Worst Table Dead Rows", "%"),
     ("database_size_bytes", "Database Size", "bytes"),
     ("worst_table_xid_age", "Wraparound Age (transaction IDs)", ""),
     ("database_mxid_age", "Wraparound Age (multixact IDs)", ""),

@@ -13,12 +13,30 @@
   },
   "drop": {
     "confirmTitle": "Drop {{name}}?",
-    "confirmMessage": "Drop {{name}} from {{table}}? This runs against the target immediately and can't be undone from here.",
+    "confirmMessage": "Drop {{name}} from {{table}}? This runs against the target immediately. Its definition is saved first, so Dropped indexes below can recreate it.",
     "confirmLabel": "Drop index",
     "dropping": "Dropping…",
     "label": "Drop this index"
   },
   "meta": "on {{table}} · added {{time}}",
+  "dropped": {
+    "title": "Dropped indexes",
+    "description": "Every index dropped from DbButler (Index Advisor's Apply or Drop above). Its definition was saved before the drop, so Undo can recreate it with CREATE INDEX CONCURRENTLY — reads and writes carry on while it builds.",
+    "loading": "Loading dropped indexes…",
+    "empty": "No index has been dropped from DbButler on this database.",
+    "meta": "on {{table}} · dropped {{time}} · {{size}}",
+    "status": {
+      "applied": "Dropped",
+      "pending": "Unconfirmed",
+      "failed": "Drop failed",
+      "undone": "Recreated"
+    },
+    "undo": "Undo — recreate index",
+    "undoing": "Recreating…",
+    "undoTitle": "Recreate {{name}}?",
+    "undoMessage": "This builds the index again on the target. On a big table it can take minutes; reads and writes carry on meanwhile.",
+    "undoConfirm": "Recreate index"
+  },
   "metrics": {
     "scans": "Scans since added",
     "size": "Index size",

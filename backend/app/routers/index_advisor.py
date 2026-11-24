@@ -4,6 +4,9 @@ import uuid
 import psycopg
 from fastapi import APIRouter, HTTPException
 
+from app.applied_actions import drop_index_with_rollback
+from app.bloat_estimate import fetch_index_bloat, find_bloated_indexes
+from app.config import settings
 from app.db.store import store_conn
 from app.index_analysis import (
     find_covering_index_candidates,
@@ -19,6 +22,7 @@ from app.index_analysis import (
 )
 from app.logging_setup import audit
 from app.pg_stat_statements import is_enabled as pg_stat_statements_enabled
+from app.read_only import ensure_writable
 from app.routers.advisor_archive import get_archived_finding_ids
 from app.schema_filter import get_allowed_schemas, schema_filter_params, schema_filter_sql
 from app.schemas import ApplyIndexFindingRequest, IndexAdvisorResponse, IndexFinding, MaintenanceResult
@@ -164,9 +168,12 @@ UNUSED_INDEXES_QUERY = f"""
         s.relname AS table_name,
         s.indexrelname AS index_name,
         s.idx_scan,
-        pg_relation_size(s.indexrelid) AS index_bytes
+        pg_relation_size(s.indexrelid) AS index_bytes,
+        pg_get_indexdef(s.indexrelid) AS index_definition,
+        t.n_tup_ins + t.n_tup_upd + t.n_tup_del AS table_writes
     FROM pg_stat_user_indexes s
     JOIN pg_index i ON i.indexrelid = s.indexrelid
+    LEFT JOIN pg_stat_user_tables t ON t.relid = s.relid
     WHERE s.idx_scan = 0
       AND NOT i.indisprimary
       AND NOT i.indisunique
@@ -381,9 +388,16 @@ def compute_index_advisor_findings(cur, allowed_schemas: list[str] | None = None
         cur.execute(RECENT_QUERIES_QUERY)
         recent_queries = cur.fetchall()
 
+    index_bloat_rows = fetch_index_bloat(cur, allowed_schemas)
+
     return (
         find_missing_fk_indexes(fk_rows, index_rows)
-        + find_unused_indexes(unused_rows, stats_age_days, fk_covering_indexes(fk_rows, index_rows))
+        + find_unused_indexes(
+            unused_rows,
+            stats_age_days,
+            fk_covering_indexes(fk_rows, index_rows),
+            min_stats_age_days=settings.unused_index_min_stats_age_days,
+        )
         + find_duplicate_indexes(index_rows)
         + find_seq_scan_heavy_findings(seq_scan_rows)
         + find_invalid_indexes(invalid_index_rows)
@@ -392,6 +406,7 @@ def compute_index_advisor_findings(cur, allowed_schemas: list[str] | None = None
         + find_over_indexed_findings(over_indexed_rows, index_rows, index_bytes)
         + find_low_cardinality_index_findings(low_cardinality_rows)
         + find_covering_index_candidates(index_rows, index_bytes, recent_queries)
+        + find_bloated_indexes(index_bloat_rows)
     )
 
 
@@ -505,7 +520,11 @@ def apply_index_finding(target_id: uuid.UUID, payload: ApplyIndexFindingRequest)
     autocommit, with the longer maintenance statement timeout (a CONCURRENTLY
     build on a big table legitimately takes minutes) and no lock timeout
     (CONCURRENTLY waits out older transactions by design; aborting that wait
-    would leave an INVALID index behind)."""
+    would leave an INVALID index behind).
+
+    Every DROP saves the index's definition first (app/applied_actions.py),
+    so Index Testing can recreate it ("Undo")."""
+    ensure_writable(target_id, "apply index finding")
     ddl, source_finding_id = _resolve_index_apply_ddl(target_id, payload)
     statements = split_sql_statements(ddl)
     if not statements or not all(ALLOWED_APPLY_STATEMENT.match(statement) for statement in statements):
@@ -520,21 +539,24 @@ def apply_index_finding(target_id: uuid.UUID, payload: ApplyIndexFindingRequest)
             target_id, autocommit=True, statement_timeout_ms=MAINTENANCE_STATEMENT_TIMEOUT_MS, lock_timeout_ms=0
         ) as conn, conn.cursor() as cur:
             for statement in statements:
-                cur.execute(statement)
-
                 dropped = DROP_INDEX_DDL_PATTERN.match(statement)
                 if dropped:
-                    # DROP DDL is schema-qualified (schema.index_name); the
-                    # tracked row stores the bare index name, matching what
-                    # pg_stat_user_indexes.indexrelname returns.
-                    bare_name = parse_qualified_name(dropped.group(1))[-1]
-                    _reconcile_dropped_index(target_id, bare_name)
+                    # Generated DROP DDL is always schema-qualified
+                    # (index_analysis.py::_drop_index_ddl); an unqualified
+                    # name would resolve through search_path, i.e. public.
+                    parts = parse_qualified_name(dropped.group(1))
+                    schema_name = parts[-2] if len(parts) > 1 else "public"
+                    drop_index_with_rollback(cur, target_id, schema_name, parts[-1], statement, source_finding_id)
+                    _reconcile_dropped_index(target_id, schema_name, parts[-1])
                     continue
 
+                cur.execute(statement)
                 created = CREATE_INDEX_DDL_PATTERN.match(statement)
                 if created:
-                    index_name = parse_qualified_name(created.group(1))[-1]
-                    _track_created_index(target_id, cur, index_name, source_finding_id, ddl)
+                    parts = parse_qualified_name(created.group(1))
+                    _track_created_index(
+                        target_id, cur, parts[-2] if len(parts) > 1 else None, parts[-1], source_finding_id, ddl
+                    )
     except psycopg.Error as exc:
         audit("apply index finding", target_id, source_finding_id, exc)
         raise HTTPException(status_code=502, detail=f"Could not apply this change: {exc}") from exc
@@ -544,20 +566,21 @@ def apply_index_finding(target_id: uuid.UUID, payload: ApplyIndexFindingRequest)
 
 
 def _track_created_index(
-    target_id: uuid.UUID, target_cur, index_name: str, source_finding_id: str, ddl: str
+    target_id: uuid.UUID, target_cur, schema_name: str | None, index_name: str, source_finding_id: str, ddl: str
 ) -> None:
     """Looks up the newly created index's real schema/table/baseline scan
     count straight from the target's own catalogs — more reliable than
     trusting the table name as it appears in the DDL text, which may or may
-    not be schema-qualified."""
+    not be schema-qualified. Index names are only unique per schema, so the
+    schema from the DDL narrows the lookup when the DDL has one."""
     target_cur.execute(
         """
         SELECT idx.schemaname, idx.relname, s.seq_scan
         FROM pg_stat_user_indexes idx
         JOIN pg_stat_user_tables s ON s.relid = idx.relid
-        WHERE idx.indexrelname = %s
+        WHERE idx.indexrelname = %s AND (%s::text IS NULL OR idx.schemaname = %s)
         """,
-        (index_name,),
+        (index_name, schema_name, schema_name),
     )
     row = target_cur.fetchone()
     if row is None:
@@ -578,14 +601,16 @@ def _track_created_index(
         conn.commit()
 
 
-def _reconcile_dropped_index(target_id: uuid.UUID, index_name: str) -> None:
+def _reconcile_dropped_index(target_id: uuid.UUID, schema_name: str, index_name: str) -> None:
     """If the index this app just dropped happens to be one it was tracking
     (e.g. a tool-created index that later showed up as unused), mark it
-    dropped there too rather than leaving Index Testing showing a stale row."""
+    dropped there too rather than leaving Index Testing showing a stale row.
+    Matched by schema and name: two schemas can each have an index with the
+    same name, and dropping one must not mark the other as gone."""
     with store_conn() as conn, conn.cursor() as cur:
         cur.execute(
             "UPDATE tracked_indexes SET dropped_at = now() "
-            "WHERE target_id = %s AND index_name = %s AND dropped_at IS NULL",
-            (target_id, index_name),
+            "WHERE target_id = %s AND schema_name = %s AND index_name = %s AND dropped_at IS NULL",
+            (target_id, schema_name, index_name),
         )
         conn.commit()

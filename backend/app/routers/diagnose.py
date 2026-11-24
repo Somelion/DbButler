@@ -41,7 +41,11 @@ def diagnose(target_id: uuid.UUID):
         raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
 
     by_key = {category.key: category for category in health.categories}
-    replication, locks, cache, bloat = by_key["replication"], by_key["locks"], by_key["cache"], by_key["bloat"]
+    replication, locks, cache = by_key["replication"], by_key["locks"], by_key["cache"]
+    # Step 4 covers both table-space problems; whichever is worse speaks.
+    bloat = max(
+        (by_key["bloat"], by_key["dead_rows"]), key=lambda category: SEVERITY_RANK[category.severity]
+    )
 
     steps = [
         DiagnosisStep(
@@ -49,7 +53,13 @@ def diagnose(target_id: uuid.UUID):
         ),
         DiagnosisStep(step_number=2, label="Locks", severity=locks.severity, value=locks.value, detail=locks.detail),
         DiagnosisStep(step_number=3, label="Cache hit rate", severity=cache.severity, value=cache.value, detail=cache.detail),
-        DiagnosisStep(step_number=4, label="Table bloat", severity=bloat.severity, value=bloat.value, detail=bloat.detail),
+        DiagnosisStep(
+            step_number=4,
+            label="Table bloat & dead rows",
+            severity=bloat.severity,
+            value=bloat.value,
+            detail=f"{bloat.label}: {bloat.detail}",
+        ),
         DiagnosisStep(
             step_number=5,
             label="EXPLAIN a specific query",

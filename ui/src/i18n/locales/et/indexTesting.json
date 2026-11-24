@@ -13,12 +13,30 @@
   },
   "drop": {
     "confirmTitle": "Kustutada indeks {{name}}?",
-    "confirmMessage": "Kustutada indeks {{name}} tabelilt {{table}}? See käivitatakse andmebaasis kohe ja seda ei saa siit tagasi võtta.",
+    "confirmMessage": "Kustutada indeks {{name}} tabelilt {{table}}? See käivitatakse andmebaasis kohe. Indeksi definitsioon salvestatakse enne, nii et allpool „Kustutatud indeksid“ saab selle uuesti luua.",
     "confirmLabel": "Kustuta indeks",
     "dropping": "Kustutan…",
     "label": "Kustuta see indeks"
   },
   "meta": "tabelil {{table}} · lisatud {{time}}",
+  "dropped": {
+    "title": "Kustutatud indeksid",
+    "description": "Kõik DbButlerist kustutatud indeksid (indeksite nõustaja „Rakenda“ või ülal „Kustuta“). Definitsioon salvestati enne kustutamist, nii et „Võta tagasi“ saab indeksi uuesti luua käsuga CREATE INDEX CONCURRENTLY – lugemine ja kirjutamine jätkuvad ehitamise ajal.",
+    "loading": "Kustutatud indeksite laadimine…",
+    "empty": "Selles andmebaasis pole DbButlerist ühtegi indeksit kustutatud.",
+    "meta": "tabelil {{table}} · kustutatud {{time}} · {{size}}",
+    "status": {
+      "applied": "Kustutatud",
+      "pending": "Kinnitamata",
+      "failed": "Kustutamine ebaõnnestus",
+      "undone": "Uuesti loodud"
+    },
+    "undo": "Võta tagasi – loo indeks uuesti",
+    "undoing": "Loon uuesti…",
+    "undoTitle": "Luua indeks {{name}} uuesti?",
+    "undoMessage": "See ehitab indeksi andmebaasis uuesti. Suurel tabelil võib see võtta minuteid; lugemine ja kirjutamine jätkuvad samal ajal.",
+    "undoConfirm": "Loo indeks uuesti"
+  },
   "metrics": {
     "scans": "Skannimisi lisamisest saadik",
     "size": "Indeksi suurus",

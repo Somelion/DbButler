@@ -241,6 +241,18 @@ function Shell({ targets, loadError }) {
         <div className={styles.content} key={screenKey ?? "none"}>
           {loadError && <Alert tone="critical">{loadError}</Alert>}
           {extensionWarning && screen.scope === "target" && <Alert tone="attention">{extensionWarning}</Alert>}
+          {/* Persistent until the login changes: a superuser login is a risk
+              on every screen, not just Connections. */}
+          {screen.scope === "target" && target?.role_is_superuser && (
+            <Alert tone="attention" title={i18n.t("common:shell.superuserTitle")}>
+              {i18n.t("common:shell.superuserBody", { name: target.name, user: target.username })}
+            </Alert>
+          )}
+          {screen.scope === "target" && target?.read_only && (
+            <Alert tone="info" compact>
+              {i18n.t("common:shell.readOnly", { name: target.name })}
+            </Alert>
+          )}
           <ModeContext.Provider value={mode}>
             <Outlet context={outletContext} />
           </ModeContext.Provider>

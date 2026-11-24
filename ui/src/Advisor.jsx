@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { CircleCheck } from "lucide-react";
 import styles from "./Advisor.module.css";
 import { api } from "./api";
+import { useReadOnly } from "./queries";
 import { targetKey } from "./queryClient";
 import { screenPath } from "./routes";
 import { Alert, Card, EmptyState, Skeleton, TabPanel, Tabs } from "./components";
@@ -25,6 +26,16 @@ function loadStoredSet(key) {
   } catch {
     return new Set();
   }
+}
+
+// Mirrors the backend's Apply allow-list (app/sql_ident.py::
+// ALLOWED_APPLY_STATEMENT): every statement a CREATE or DROP INDEX
+// CONCURRENTLY. Anything else would only come back as a 400.
+const APPLYABLE_STATEMENT = /^\s*(CREATE|DROP)\s+INDEX\s+CONCURRENTLY\s/i;
+function isApplyableIndexDdl(ddl) {
+  if (!ddl) return false;
+  const statements = ddl.split(";").map((s) => s.trim()).filter(Boolean);
+  return statements.length > 0 && statements.every((s) => APPLYABLE_STATEMENT.test(s));
 }
 
 function saveStoredSet(key, set) {
@@ -239,6 +250,7 @@ export default function Advisor({ targetId }) {
   const { tab: urlTab } = useParams();
 
   const [firstSeenByFindingId] = useFirstSeenMap(targetId);
+  const readOnly = useReadOnly(targetId);
   const [hiddenTabs, setHiddenTabs] = useState(() => loadStoredSet(HIDDEN_TABS_KEY));
   // Loaded once per mount: App remounts this screen (key={targetId}) when
   // the target changes, so a fresh target always reads its own key.
@@ -354,7 +366,9 @@ export default function Advisor({ targetId }) {
 
   // Only Index Advisor findings are apply-able — Schema Lint/Configuration
   // Advisor's recommended_ddl (where present) is a data-type/setting change,
-  // riskier to run unattended than a CREATE/DROP INDEX CONCURRENTLY.
+  // riskier to run unattended than a CREATE/DROP INDEX CONCURRENTLY. Even
+  // there, only CREATE/DROP INDEX CONCURRENTLY get the button (an index
+  // bloat finding's REINDEX is copy-and-run), and none on a read-only target.
   const handleApply = (finding) =>
     api.applyIndexFinding(targetId, finding.id).then(() => {
       removeFinding("index", finding.id);
@@ -455,9 +469,15 @@ export default function Advisor({ targetId }) {
                       finding={finding}
                       targetId={tab === "index" ? targetId : undefined}
                       onArchive={() => handleArchive(finding)}
-                      onApply={tab === "index" ? () => handleApply(finding) : undefined}
+                      onApply={
+                        tab === "index" && !readOnly && isApplyableIndexDdl(finding.recommended_ddl)
+                          ? () => handleApply(finding)
+                          : undefined
+                      }
                       onApplyAnalysis={
-                        tab === "index" ? (analysisId) => handleApplyAnalysis(finding, analysisId) : undefined
+                        tab === "index" && !readOnly
+                          ? (analysisId) => handleApplyAnalysis(finding, analysisId)
+                          : undefined
                       }
                       firstSeenAt={firstSeenByFindingId[finding.id]}
                     />

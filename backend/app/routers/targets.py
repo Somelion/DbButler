@@ -35,7 +35,8 @@ ORDER BY n.nspname
 
 _COLUMNS = (
     "id, name, host, port, dbname, username, sslmode, detected_pg_version, "
-    "last_test_ok, last_test_at, last_test_message, is_active, created_at, allowed_schemas"
+    "last_test_ok, last_test_at, last_test_message, is_active, created_at, allowed_schemas, "
+    "read_only, role_is_superuser, role_has_pg_monitor"
 )
 
 
@@ -55,6 +56,9 @@ def _row_to_target(row) -> TargetOut:
         is_active=row[11],
         created_at=row[12],
         allowed_schemas=row[13],
+        read_only=row[14],
+        role_is_superuser=row[15],
+        role_has_pg_monitor=row[16],
     )
 
 
@@ -75,8 +79,9 @@ def create_target(payload: TargetCreate):
             f"""
             INSERT INTO targets
                 (name, host, port, dbname, username, encrypted_password, sslmode,
-                 detected_pg_version, last_test_ok, last_test_at, last_test_message, allowed_schemas)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, now(), %s, %s)
+                 detected_pg_version, last_test_ok, last_test_at, last_test_message, allowed_schemas,
+                 role_is_superuser, role_has_pg_monitor)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, now(), %s, %s, %s, %s)
             RETURNING {_COLUMNS}
             """,
             (
@@ -91,6 +96,8 @@ def create_target(payload: TargetCreate):
                 result["ok"],
                 result.get("message"),
                 payload.allowed_schemas or None,
+                result.get("is_superuser"),
+                result.get("has_pg_monitor"),
             ),
         )
         row = cur.fetchone()
@@ -121,7 +128,7 @@ def update_target(target_id: uuid.UUID, payload: TargetUpdate):
 
     allowed_schemas follows the same COALESCE convention: omitted/null
     leaves the existing allowlist untouched, an empty list clears it back
-    to "no filter" (app/schema_filter.py)."""
+    to "no filter" (app/schema_filter.py). So does read_only (app/read_only.py)."""
     username = payload.username.strip() if payload.username is not None else None
     if payload.username is not None and not username:
         raise HTTPException(status_code=400, detail="The database user can't be empty.")
@@ -131,10 +138,12 @@ def update_target(target_id: uuid.UUID, payload: TargetUpdate):
         and not payload.password
         and username is None
         and payload.allowed_schemas is None
+        and payload.read_only is None
     ):
         raise HTTPException(
             status_code=400,
-            detail="Nothing to update — send name, is_active, username, password, and/or allowed_schemas.",
+            detail="Nothing to update — send name, is_active, username, password, allowed_schemas "
+            "and/or read_only.",
         )
 
     with store_conn() as conn, conn.cursor() as cur:
@@ -180,7 +189,10 @@ def update_target(target_id: uuid.UUID, payload: TargetUpdate):
                     detected_pg_version = %s,
                     last_test_ok = %s,
                     last_test_at = now(),
-                    last_test_message = %s
+                    last_test_message = %s,
+                    role_is_superuser = %s,
+                    role_has_pg_monitor = %s,
+                    read_only = COALESCE(%s, read_only)
                 WHERE id = %s
                 RETURNING {_COLUMNS}
                 """,
@@ -193,6 +205,9 @@ def update_target(target_id: uuid.UUID, payload: TargetUpdate):
                     result.get("pg_version"),
                     result["ok"],
                     result.get("message"),
+                    result.get("is_superuser"),
+                    result.get("has_pg_monitor"),
+                    payload.read_only,
                     target_id,
                 ),
             )
@@ -202,11 +217,12 @@ def update_target(target_id: uuid.UUID, payload: TargetUpdate):
                 UPDATE targets
                 SET name = COALESCE(%s, name),
                     is_active = COALESCE(%s, is_active),
-                    allowed_schemas = COALESCE(%s, allowed_schemas)
+                    allowed_schemas = COALESCE(%s, allowed_schemas),
+                    read_only = COALESCE(%s, read_only)
                 WHERE id = %s
                 RETURNING {_COLUMNS}
                 """,
-                (payload.name, payload.is_active, payload.allowed_schemas, target_id),
+                (payload.name, payload.is_active, payload.allowed_schemas, payload.read_only, target_id),
             )
         row = cur.fetchone()
         if row is None:
@@ -220,6 +236,8 @@ def update_target(target_id: uuid.UUID, payload: TargetUpdate):
         audit("resume monitoring" if payload.is_active else "pause monitoring", target_id)
     if payload.allowed_schemas is not None:
         audit("set schema filter", target_id, ", ".join(payload.allowed_schemas) or "(all schemas)")
+    if payload.read_only is not None:
+        audit("turn on read-only mode" if payload.read_only else "turn off read-only mode", target_id)
     return _row_to_target(row)
 
 
@@ -300,13 +318,24 @@ def retest_target(target_id: uuid.UUID):
             }
         else:
             result = test_connection(host, port, dbname, username, password, sslmode)
+        # A failed test can't see the role, so it keeps the last known flags
+        # rather than blanking the superuser warning.
         cur.execute(
             """
             UPDATE targets
-            SET detected_pg_version = %s, last_test_ok = %s, last_test_at = now(), last_test_message = %s
+            SET detected_pg_version = %s, last_test_ok = %s, last_test_at = now(), last_test_message = %s,
+                role_is_superuser = COALESCE(%s, role_is_superuser),
+                role_has_pg_monitor = COALESCE(%s, role_has_pg_monitor)
             WHERE id = %s
             """,
-            (result.get("pg_version"), result["ok"], result.get("message"), target_id),
+            (
+                result.get("pg_version"),
+                result["ok"],
+                result.get("message"),
+                result.get("is_superuser"),
+                result.get("has_pg_monitor"),
+                target_id,
+            ),
         )
         conn.commit()
     return ConnectionTestResult(**result)

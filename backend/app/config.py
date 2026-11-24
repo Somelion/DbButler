@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     # saves. Lower it to try the rule on the small demo tables.
     refactor_partition_min_table_mb: int = 1024
 
+    # Index Advisor only suggests dropping an index with zero scans once the
+    # usage counters cover at least this many days (app/index_analysis.py).
+    # 30 by default so month-end and other monthly jobs have had a chance to
+    # use it; a week was too short (Sprint 9). Lower it only on a demo.
+    unused_index_min_stats_age_days: int = 30
+
     # Encrypts stored target credentials (and AI provider keys, webhook
     # URLs) at rest. The insecure default below is only ever accepted if
     # allow_insecure_secret_key is also set — see the check below.

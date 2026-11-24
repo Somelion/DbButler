@@ -4,6 +4,7 @@ import psycopg
 from fastapi import APIRouter, HTTPException
 
 from app.logging_setup import audit
+from app.read_only import ensure_writable
 from app.schemas import ActivityResponse, ActivitySession
 from app.target_conn import connect_to_target
 
@@ -90,6 +91,7 @@ def get_activity(target_id: uuid.UUID):
 
 @router.post("/{target_id}/activity/{pid}/cancel")
 def cancel_query(target_id: uuid.UUID, pid: int):
+    ensure_writable(target_id, "cancel query")
     try:
         with connect_to_target(target_id) as conn, conn.cursor() as cur:
             cur.execute("SELECT pg_cancel_backend(%s)", (pid,))
@@ -103,6 +105,7 @@ def cancel_query(target_id: uuid.UUID, pid: int):
 
 @router.post("/{target_id}/activity/{pid}/terminate")
 def terminate_session(target_id: uuid.UUID, pid: int):
+    ensure_writable(target_id, "terminate session")
     try:
         with connect_to_target(target_id) as conn, conn.cursor() as cur:
             cur.execute("SELECT pg_terminate_backend(%s)", (pid,))

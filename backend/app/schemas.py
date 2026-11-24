@@ -34,6 +34,12 @@ class TargetOut(BaseModel):
     is_active: bool
     created_at: datetime
     allowed_schemas: list[str] | None = None
+    # Sprint 9: read-only mode refuses every write action (app/read_only.py);
+    # the role flags are what the last successful connection test saw (None =
+    # not tested since 0.4.0, or unreadable).
+    read_only: bool = False
+    role_is_superuser: bool | None = None
+    role_has_pg_monitor: bool | None = None
 
 
 class TargetUpdate(BaseModel):
@@ -51,6 +57,8 @@ class TargetUpdate(BaseModel):
     username: str | None = None
     password: str | None = None
     allowed_schemas: list[str] | None = None
+    # Read-only mode on/off (app/read_only.py).
+    read_only: bool | None = None
 
 
 class ConnectionTestRequest(BaseModel):
@@ -79,6 +87,9 @@ class ConnectionTestResult(BaseModel):
     uptime_seconds: int | None = None
     uptime_human: str | None = None
     message: str | None = None
+    # What the login role may do (app/pg_probe.py::fetch_role_privileges).
+    is_superuser: bool | None = None
+    has_pg_monitor: bool | None = None
 
 
 class PgBouncerConnectionCreate(BaseModel):
@@ -137,7 +148,15 @@ class TableHealthRow(BaseModel):
     live_tuples_estimated: bool = False
     dead_tuples: int
     dead_pct: float
+    # Includes the size floor (severity.py::dead_rows_severity): a small
+    # table stays healthy whatever its percentage.
     dead_pct_severity: str
+    # Physical bloat — empty space in the file, estimated from statistics
+    # (app/bloat_estimate.py). None / "unknown" when the estimate isn't
+    # possible for this table (no ANALYZE yet, or no SELECT access).
+    bloat_bytes: int | None = None
+    bloat_pct: float | None = None
+    bloat_severity: str = "unknown"
     last_vacuum: datetime | None
     last_autovacuum: datetime | None
     last_analyze: datetime | None
@@ -297,6 +316,18 @@ class IndexCandidate(BaseModel):
     columns: list[str]
 
 
+class DropContext(BaseModel):
+    # What the Apply confirm dialog shows before a DROP INDEX (Sprint 9):
+    # what dropping it saves, how long the "unused" verdict is based on, and
+    # the statement that recreates it (saved to applied_actions on Apply).
+    index_bytes: int | None = None
+    stats_age_days: float | None = None
+    # The table's inserts + updates + deletes since the stats reset — each
+    # one also had to maintain this index.
+    table_writes: int | None = None
+    rollback_ddl: str | None = None
+
+
 class IndexFinding(BaseModel):
     id: str
     category: str
@@ -318,6 +349,7 @@ class IndexFinding(BaseModel):
     schema_name: str | None = None
     table_name: str | None = None
     index_candidate: IndexCandidate | None = None
+    drop_context: DropContext | None = None
 
 
 class IndexAdvisorResponse(BaseModel):
@@ -479,6 +511,30 @@ class VacuumRequest(BaseModel):
 class MaintenanceResult(BaseModel):
     ok: bool
     message: str
+
+
+class AppliedActionOut(BaseModel):
+    """One reversible change DbButler ran on a target (applied_actions,
+    migration 009) — today an index DROP with the DDL that recreates it."""
+
+    id: uuid.UUID
+    action: str  # "drop_index"
+    schema_name: str
+    table_name: str | None = None
+    object_name: str
+    executed_ddl: str
+    rollback_ddl: str | None = None
+    object_bytes: int | None = None
+    source_finding_id: str | None = None
+    status: str  # "pending" | "applied" | "failed" | "undone"
+    error: str | None = None
+    applied_at: datetime
+    undone_at: datetime | None = None
+    can_undo: bool = False
+
+
+class AppliedActionsResponse(BaseModel):
+    actions: list[AppliedActionOut]
 
 
 class SchemaMaintenanceRequest(BaseModel):
@@ -762,6 +818,11 @@ class TableStorageDetail(BaseModel):
     toast_bytes: int
     index_bytes: int
     total_bytes: int
+    # Empty space in the table file (app/bloat_estimate.py). None = no
+    # usable statistics. bloat_method: "pgstattuple" | "estimate".
+    bloat_bytes: int | None = None
+    bloat_pct: float | None = None
+    bloat_method: str | None = None
 
 
 class TableAutovacuumDetail(BaseModel):

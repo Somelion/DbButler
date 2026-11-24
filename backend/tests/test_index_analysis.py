@@ -112,15 +112,38 @@ def test_partial_wide_index_does_not_make_a_full_one_redundant():
     assert find_redundant_indexes(rows) == []
 
 
-def test_unused_index_needs_a_week_of_stats_before_suggesting_a_drop():
+def test_unused_index_needs_a_month_of_stats_before_suggesting_a_drop():
     rows = [("public", "orders", "old_idx", 0, 8192)]
     [young] = find_unused_indexes(rows, stats_age_days=0.5)
     assert young["recommended_ddl"] is None
     assert young["severity"] == "unknown"
 
+    # 10 days used to be enough (7-day window); since 0.4.0 it isn't.
+    [ten_days] = find_unused_indexes(rows, stats_age_days=10)
+    assert ten_days["recommended_ddl"] is None
+    assert ten_days["drop_context"] is None
+    assert "less than 30 days" in ten_days["summary"]
+
     [mature] = find_unused_indexes(rows, stats_age_days=30)
     assert mature["recommended_ddl"] == "DROP INDEX CONCURRENTLY public.old_idx;"
     assert mature["severity"] == "attention"
+
+
+def test_unused_index_window_is_configurable():
+    rows = [("public", "orders", "old_idx", 0, 8192)]
+    [finding] = find_unused_indexes(rows, stats_age_days=10, min_stats_age_days=7)
+    assert finding["recommended_ddl"] is not None
+
+
+def test_unused_index_drop_carries_the_confirm_dialog_context():
+    rows = [("public", "orders", "old_idx", 0, 8192, "CREATE INDEX old_idx ON public.orders USING btree (note)", 4200)]
+    [finding] = find_unused_indexes(rows, stats_age_days=45)
+    assert finding["drop_context"] == {
+        "index_bytes": 8192,
+        "stats_age_days": 45,
+        "table_writes": 4200,
+        "rollback_ddl": "CREATE INDEX CONCURRENTLY old_idx ON public.orders USING btree (note);",
+    }
 
 
 def test_unused_index_covering_a_foreign_key_is_never_dropped():

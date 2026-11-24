@@ -251,6 +251,23 @@
   gap: var(--space-8);
 }
 
+/* DROP INDEX facts in the confirmation dialog: label / value rows. */
+.dropFacts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-4) var(--space-10);
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.dropFacts dt {
+  color: var(--text-secondary);
+}
+
+.dropFacts dd {
+  margin: 0;
+}
+
 .archived {
   font-size: var(--font-size-xs);
   color: var(--text-muted);

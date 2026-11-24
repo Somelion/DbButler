@@ -5,7 +5,7 @@ import { api } from "./api";
 import PgBouncerSettings, { SSL_MODE_OPTIONS } from "./PgBouncerSettings";
 import CollapsibleGroup from "./CollapsibleGroup";
 import SchemaPicker from "./SchemaPicker";
-import { Alert, Badge, Card, Field, severityMeta, useConfirm } from "./components";
+import { Alert, Badge, Card, CopyButton, Field, severityMeta, useConfirm } from "./components";
 import tone from "./components/tone.module.css";
 import styles from "./ConnectionsScreen.module.css";
 
@@ -22,6 +22,31 @@ const EMPTY_FORM = {
 // The picker's value for a saved allowlist: null (no filter) or the names.
 function pickerValue(allowedSchemas) {
   return allowedSchemas && allowedSchemas.length > 0 ? allowedSchemas : null;
+}
+
+// PostgreSQL's quote_ident(): bare when it's a plain lowercase name,
+// double-quoted (with "" escapes) otherwise.
+function quoteIdent(name) {
+  return /^[a-z_][a-z0-9_$]*$/.test(name) ? name : `"${name.replaceAll('"', '""')}"`;
+}
+
+// A dedicated monitoring role. The password stays a placeholder: DbButler
+// never suggests or handles one.
+function monitorRoleSql(dbname) {
+  return [
+    "CREATE ROLE dbbutler_monitor LOGIN PASSWORD '<choose a password>';",
+    "GRANT pg_monitor TO dbbutler_monitor;",
+    `GRANT CONNECT ON DATABASE ${quoteIdent(dbname)} TO dbbutler_monitor;`,
+  ].join("\n");
+}
+
+function RoleSql({ sql }) {
+  return (
+    <div className={styles.roleSql}>
+      <pre className={styles.roleSqlCode}>{sql}</pre>
+      <CopyButton text={sql} />
+    </div>
+  );
 }
 
 // Focuses an inline editor's input when it opens (instead of autoFocus).
@@ -265,6 +290,9 @@ function ConnectionCard({ target, isActive, onSelect, onRemoved, onUpdated }) {
         detected_pg_version: result.pg_version,
         last_test_ok: result.ok,
         last_test_message: result.message,
+        // A failed test can't see the role: keep what was known.
+        role_is_superuser: result.is_superuser ?? target.role_is_superuser,
+        role_has_pg_monitor: result.has_pg_monitor ?? target.role_has_pg_monitor,
       });
     } catch (err) {
       setError(err.message);
@@ -300,6 +328,30 @@ function ConnectionCard({ target, isActive, onSelect, onRemoved, onUpdated }) {
     setError(null);
     try {
       const updated = await api.updateTarget(target.id, { is_active: !target.is_active });
+      onUpdated(updated);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Turning read-only on is always safe; turning it off re-enables every
+  // write action, so it's confirmed first.
+  const handleToggleReadOnly = async () => {
+    if (target.read_only) {
+      const confirmed = await confirm({
+        title: t("card.readOnlyOffTitle"),
+        message: t("card.readOnlyOffMessage", { name: target.name }),
+        confirmLabel: t("card.readOnlyOffConfirm"),
+        tone: "danger",
+      });
+      if (!confirmed) return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.updateTarget(target.id, { read_only: !target.read_only });
       onUpdated(updated);
     } catch (err) {
       setError(err.message);
@@ -409,6 +461,8 @@ function ConnectionCard({ target, isActive, onSelect, onRemoved, onUpdated }) {
                   {t("card.rename")}
                 </button>
                 {!target.is_active && <Badge tone="neutral">{t("card.paused")}</Badge>}
+                {target.read_only && <Badge tone="info">{t("card.readOnlyBadge")}</Badge>}
+                {target.role_is_superuser && <Badge tone="attention">{t("card.superuserBadge")}</Badge>}
               </div>
             )}
             <span className={styles.address}>
@@ -443,6 +497,19 @@ function ConnectionCard({ target, isActive, onSelect, onRemoved, onUpdated }) {
             )}
           </div>
         </div>
+
+        {ok && target.role_is_superuser && (
+          <Alert tone="attention" title={t("card.superuserTitle")}>
+            <p>{t("card.superuserBody", { user: target.username })}</p>
+            <RoleSql sql={monitorRoleSql(target.dbname)} />
+          </Alert>
+        )}
+        {ok && target.role_is_superuser === false && target.role_has_pg_monitor === false && (
+          <Alert tone="info" compact>
+            <p>{t("card.noMonitorBody", { user: target.username })}</p>
+            <RoleSql sql={`GRANT pg_monitor TO ${quoteIdent(target.username)};`} />
+          </Alert>
+        )}
 
         {updatingPassword ? (
           <form onSubmit={handleSaveLogin} className={styles.inlineForm}>
@@ -491,6 +558,16 @@ function ConnectionCard({ target, isActive, onSelect, onRemoved, onUpdated }) {
             </button>
             <button type="button" className="button-secondary" onClick={handleTogglePaused} disabled={busy}>
               {target.is_active ? t("card.pause") : t("card.resume")}
+            </button>
+            <button
+              type="button"
+              className="button-secondary"
+              onClick={handleToggleReadOnly}
+              disabled={busy}
+              aria-pressed={Boolean(target.read_only)}
+              title={t("card.readOnlyHint")}
+            >
+              {target.read_only ? t("card.readOnlyTurnOff") : t("card.readOnlyTurnOn")}
             </button>
             <button type="button" className="button-danger" onClick={handleRemove} disabled={busy}>
               {t("card.remove")}

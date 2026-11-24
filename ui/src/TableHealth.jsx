@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, Eraser, RefreshCw } from "lucide-react";
 import { api } from "./api";
+import { useReadOnly } from "./queries";
 import { targetKey } from "./queryClient";
 import { formatBytes, formatRelativeTime } from "./format";
 import HeaderHint from "./HeaderHint";
@@ -83,6 +84,7 @@ const COLUMNS = [
   { key: "table_name", label: "columns.table.label", help: "columns.table.help" },
   { key: "live_tuples", label: "columns.rows.label", help: "columns.rows.help" },
   { key: "dead_pct", label: "columns.deadPct.label", help: "columns.deadPct.help" },
+  { key: "bloat_bytes", label: "columns.bloat.label", help: "columns.bloat.help" },
   { key: "last_vacuum_at", label: "columns.lastVacuum.label", help: "columns.lastVacuum.help" },
   { key: "last_analyze_at", label: "columns.lastAnalyze.label", help: "columns.lastAnalyze.help" },
   { key: "xid_age", label: "columns.wraparound.label", help: "columns.wraparound.help" },
@@ -99,6 +101,7 @@ export default function TableHealth({ targetId }) {
   const { t } = useTranslation("tableHealth");
   const queryClient = useQueryClient();
   const idPrefix = useId();
+  const readOnly = useReadOnly(targetId);
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const sortParam = searchParams.get("sort");
@@ -398,12 +401,14 @@ export default function TableHealth({ targetId }) {
                   groupId={groupId}
                   onToggle={() => toggleSchema(schemaName, isCollapsed)}
                   action={
-                    <SchemaMaintenanceActions
-                      targetId={targetId}
-                      schemaName={schemaName}
-                      tableCount={schemaTables.length}
-                      onFinished={refreshTables}
-                    />
+                    readOnly ? null : (
+                      <SchemaMaintenanceActions
+                        targetId={targetId}
+                        schemaName={schemaName}
+                        tableCount={schemaTables.length}
+                        onFinished={refreshTables}
+                      />
+                    )
                   }
                 >
                   {!isCollapsed &&
@@ -425,6 +430,7 @@ export default function TableHealth({ targetId }) {
                           scrollIntoView={scrollTarget === fullName}
                           onChanged={refreshTables}
                           firstSeenByFindingId={firstSeenByFindingId}
+                          readOnly={readOnly}
                         />
                       );
                     })}
@@ -591,7 +597,12 @@ function isRowToggleClick(event) {
 }
 
 function worstSeverity(table) {
-  const candidates = [table.dead_pct_severity, table.wraparound_severity, table.cache_hit_pct_severity];
+  const candidates = [
+    table.dead_pct_severity,
+    table.bloat_severity,
+    table.wraparound_severity,
+    table.cache_hit_pct_severity,
+  ];
   return candidates.reduce((worst, s) => ((SEVERITY_RANK[s] ?? 0) >= (SEVERITY_RANK[worst] ?? 0) ? s : worst));
 }
 
@@ -657,6 +668,7 @@ function TableRow({
   scrollIntoView,
   onChanged,
   firstSeenByFindingId,
+  readOnly,
 }) {
   const { t } = useTranslation("tableHealth");
   const queryClient = useQueryClient();
@@ -813,6 +825,16 @@ function TableRow({
         <td className={tableStyles.td}>
           <SeverityValue severity={table.dead_pct_severity}>{table.dead_pct.toFixed(1)}%</SeverityValue>
         </td>
+        <td className={tableStyles.td} title={table.bloat_bytes == null ? t("row.bloatUnknown") : t("row.bloatTitle")}>
+          {table.bloat_bytes == null ? (
+            <span className={styles.secondary}>—</span>
+          ) : (
+            <>
+              <SeverityValue severity={table.bloat_severity}>{formatBytes(table.bloat_bytes)}</SeverityValue>
+              <div className={styles.asOf}>{t("row.bloatPct", { pct: table.bloat_pct.toFixed(0) })}</div>
+            </>
+          )}
+        </td>
         <td className={`${tableStyles.td} ${styles.secondary}`}>{formatRelativeTime(table.last_vacuum_at)}</td>
         <td className={`${tableStyles.td} ${styles.secondary}`}>{formatRelativeTime(table.last_analyze_at)}</td>
         <td className={tableStyles.td}>
@@ -836,51 +858,53 @@ function TableRow({
           )}
         </td>
         <td className={tableStyles.td}>
-          <Popover
-            align="end"
-            floating
-            ariaLabel={busy ? t(`row.${busyVerb}.busy`) : t("row.actionsAria", { name: fullName })}
-            panelLabel={t("row.actionsAria", { name: fullName })}
-            buttonClassName={`button-secondary button-sm ${styles.actionsTrigger}`}
-            buttonProps={{ disabled: busy }}
-            panelClassName={styles.actionsPanel}
-            label={
-              busy ? (
-                t(`row.${busyVerb}.busy`)
-              ) : (
-                <>
-                  {t("row.actions")}
-                  <ChevronDown size={12} aria-hidden="true" />
-                </>
-              )
-            }
-          >
-            {({ close }) =>
-              ROW_ACTIONS.map(({ verb, tone: actionTone, run }) => (
-                <button
-                  key={verb}
-                  type="button"
-                  className={`${popoverStyles.option} ${styles.actionOption}`}
-                  onClick={() => {
-                    close();
-                    runAction(
-                      verb,
-                      {
-                        title: t(`row.${verb}.confirmTitle`, { name: fullName }),
-                        message: t(`row.${verb}.confirmMessage`),
-                        confirmLabel: t(`row.${verb}.label`),
-                        tone: actionTone,
-                      },
-                      () => run(targetId, table)
-                    );
-                  }}
-                >
-                  <span className={styles.actionLabel}>{t(`row.${verb}.label`)}</span>
-                  <span className={styles.actionDescription}>{t(`row.${verb}.title`)}</span>
-                </button>
-              ))
-            }
-          </Popover>
+          {!readOnly && (
+            <Popover
+              align="end"
+              floating
+              ariaLabel={busy ? t(`row.${busyVerb}.busy`) : t("row.actionsAria", { name: fullName })}
+              panelLabel={t("row.actionsAria", { name: fullName })}
+              buttonClassName={`button-secondary button-sm ${styles.actionsTrigger}`}
+              buttonProps={{ disabled: busy }}
+              panelClassName={styles.actionsPanel}
+              label={
+                busy ? (
+                  t(`row.${busyVerb}.busy`)
+                ) : (
+                  <>
+                    {t("row.actions")}
+                    <ChevronDown size={12} aria-hidden="true" />
+                  </>
+                )
+              }
+            >
+              {({ close }) =>
+                ROW_ACTIONS.map(({ verb, tone: actionTone, run }) => (
+                  <button
+                    key={verb}
+                    type="button"
+                    className={`${popoverStyles.option} ${styles.actionOption}`}
+                    onClick={() => {
+                      close();
+                      runAction(
+                        verb,
+                        {
+                          title: t(`row.${verb}.confirmTitle`, { name: fullName }),
+                          message: t(`row.${verb}.confirmMessage`),
+                          confirmLabel: t(`row.${verb}.label`),
+                          tone: actionTone,
+                        },
+                        () => run(targetId, table)
+                      );
+                    }}
+                  >
+                    <span className={styles.actionLabel}>{t(`row.${verb}.label`)}</span>
+                    <span className={styles.actionDescription}>{t(`row.${verb}.title`)}</span>
+                  </button>
+                ))
+              }
+            </Popover>
+          )}
         </td>
       </tr>
       {actionError && (
@@ -914,7 +938,7 @@ function TableRow({
               <TableHealthDetail
                 detail={detail}
                 onArchive={handleArchive}
-                onApply={handleApply}
+                onApply={readOnly ? undefined : handleApply}
                 firstSeenByFindingId={firstSeenByFindingId}
               />
             )}

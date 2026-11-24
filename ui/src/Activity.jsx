@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Circle, CornerDownRight } from "lucide-react";
 import { api } from "./api";
+import { useReadOnly } from "./queries";
 import { targetKey } from "./queryClient";
 import { Alert, Badge, Card, EmptyState, Skeleton, useConfirm } from "./components";
 import tone from "./components/tone.module.css";
@@ -15,6 +16,7 @@ export default function Activity({ targetId }) {
   const { t } = useTranslation("activity");
   const queryClient = useQueryClient();
   const confirm = useConfirm();
+  const readOnly = useReadOnly(targetId);
   const activityKey = targetKey(targetId, "activity");
 
   const { data, error, isPending } = useQuery({
@@ -77,7 +79,12 @@ export default function Activity({ targetId }) {
       {sessions.length > 0 && (
         <ul className={styles.sessionList}>
           {sessions.map((session) => (
-            <SessionRow key={session.pid} session={session} busy={busyPid === session.pid} onAction={handleAction} />
+            <SessionRow
+              key={session.pid}
+              session={session}
+              busy={busyPid === session.pid}
+              onAction={readOnly ? undefined : handleAction}
+            />
           ))}
         </ul>
       )}
@@ -209,24 +216,28 @@ function SessionRow({ session, busy, onAction }) {
         </div>
         <div className={styles.sessionActions}>
           <span className={styles.duration}>{formatDuration(session.query_duration_seconds)}</span>
-          <button
-            type="button"
-            className="button-secondary"
-            disabled={busy}
-            aria-label={t("cancelAria", { pid: session.pid })}
-            onClick={() => onAction(session.pid, "cancel")}
-          >
-            {t("cancel")}
-          </button>
-          <button
-            type="button"
-            className="button-danger"
-            disabled={busy}
-            aria-label={t("terminateAria", { pid: session.pid })}
-            onClick={() => onAction(session.pid, "terminate")}
-          >
-            {t("terminate")}
-          </button>
+          {onAction && (
+            <>
+              <button
+                type="button"
+                className="button-secondary"
+                disabled={busy}
+                aria-label={t("cancelAria", { pid: session.pid })}
+                onClick={() => onAction(session.pid, "cancel")}
+              >
+                {t("cancel")}
+              </button>
+              <button
+                type="button"
+                className="button-danger"
+                disabled={busy}
+                aria-label={t("terminateAria", { pid: session.pid })}
+                onClick={() => onAction(session.pid, "terminate")}
+              >
+                {t("terminate")}
+              </button>
+            </>
+          )}
         </div>
       </div>
       {session.query && <span className={styles.query}>{session.query}</span>}

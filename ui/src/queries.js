@@ -20,6 +20,17 @@ export const targetsQuery = () => ({
 
 export const useTargets = () => useQuery(targetsQuery());
 
+// The saved connection with this id, or undefined while targets load.
+export const useTarget = (targetId) => {
+  const { data } = useTargets();
+  return data?.find((target) => target.id === targetId);
+};
+
+// True when the connection is in read-only mode (Connections screen): every
+// screen hides its write buttons (Apply, Vacuum, Analyze, Cancel, Terminate,
+// Drop, Undo, stats resets). The backend refuses them too (403).
+export const useReadOnly = (targetId) => Boolean(useTarget(targetId)?.read_only);
+
 export const queryAnalysesQuery = (targetId) => ({
   queryKey: targetKey(targetId, "query-analyses"),
   queryFn: ({ signal }) => api.getQueryAnalyses(targetId, { signal }),

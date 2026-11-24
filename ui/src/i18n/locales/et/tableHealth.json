@@ -12,7 +12,11 @@
     },
     "deadPct": {
       "label": "Surnud %",
-      "help": "Mitu protsenti selle tabeli ridadest on surnud (kustutatud või uuendatud, kuid VACUUM pole neid veel vabastanud). Suur väärtus tähendab, et autovacuum jääb maha."
+      "help": "Mitu protsenti selle tabeli ridadest on surnud (kustutatud või uuendatud, kuid VACUUM pole neid veel vabastanud). Suur väärtus tähendab, et autovacuum jääb maha. Hoiatus tuleb ainult tabelil, kus on vähemalt 1000 surnud rida ja 10 MB andmeid."
+    },
+    "bloat": {
+      "label": "Paisumine",
+      "help": "Tühi ruum tabelifailis, hinnatud statistika põhjal. VACUUM teeb selle taaskasutatavaks, kuid faili ei vähenda – selleks on vaja pg_repacki või VACUUM FULLi. „—“ tähendab, et hinnangut pole: tabelil on vaja ANALYZE't või DbButleri roll ei näe selle statistikat."
     },
     "lastVacuum": {
       "label": "Viimane vacuum",
@@ -92,6 +96,9 @@
     "actionsAria": "Toimingud: {{name}}",
     "asOf": "mõõdetud {{time}}",
     "pending": "ootel",
+    "bloatPct": "{{pct}}% tühi",
+    "bloatTitle": "Hinnanguline tühi ruum tabelifailis",
+    "bloatUnknown": "Hinnangut pole: tabelil on vaja ANALYZE't või DbButleri roll ei näe selle statistikat (pg_stats näitab ainult tabeleid, millest roll võib lugeda).",
     "loadingDetails": "Tabeli {{name}} andmete laadimine…",
     "deadTuplesUnchanged": "Surnud ridade arv ei muutunud ({{dead}}) – VACUUM lõppes vigadeta, kuid miski võib ridade vabastamist takistada: otsi ekraanilt „Tegevused“ kaua kestvat või jõude tehingus seanssi või vaata „Nõustaja“ → „Replikatsiooni nõustaja“, kas seal on mitteaktiivne replikatsioonipesa.",
     "deadTuplesChanged": "Surnud read: {{before}} → {{after}}.",
@@ -175,7 +182,12 @@
       "indexes": "Indeksid",
       "indexesHint": "Kõigi selle tabeli indeksite kogusuurus. Tuletatud (kokku miinus heap miinus TOAST), mitte eraldi mõõdetud.",
       "total": "Kokku",
-      "totalHint": "Kõik selle tabeli andmed kokku – heap + TOAST + indeksid."
+      "totalHint": "Kõik selle tabeli andmed kokku – heap + TOAST + indeksid.",
+      "bloat": "Paisumine",
+      "bloatHint": {
+        "estimate": "Tühi ruum tabelifailis, mida VACUUM tagasi anda ei saa, hinnatud tabeli statistika põhjal.",
+        "pgstattuple": "Tühi ruum tabelifailis üle fillfactor-varu, mõõdetud funktsiooniga pgstattuple_approx."
+      }
     },
     "autovacuum": {
       "title": "Autovacuum ja uuendused",
