@@ -6,6 +6,7 @@ import styles from "./AssistantPanel.module.css";
 import { api } from "./api";
 import { targetKey } from "./queryClient";
 import { Alert, Badge, Card, Skeleton } from "./components";
+import { formatDateTime } from "./format";
 
 const POLL_MS = 2000;
 
@@ -76,8 +77,8 @@ export default function AssistantPanel({ targetId, onShowWindow }) {
           <div className={styles.meta}>
             <span>
               {t("assistant.window", {
-                start: new Date(result.window_start).toLocaleString(),
-                end: new Date(result.window_end).toLocaleString(),
+                start: formatDateTime(result.window_start),
+                end: formatDateTime(result.window_end),
               })}
             </span>
             {result.masked && <Badge tone="info">{t("assistant.masked")}</Badge>}

@@ -157,7 +157,7 @@
   --overlay: oklch(20% 0.01 250 / 55%);
   --shadow-card: 0 1px 2px oklch(25% 0.02 250 / 5%), 0 2px 8px oklch(25% 0.02 250 / 4%);
   --shadow-card-hover: 0 2px 4px oklch(25% 0.02 250 / 6%), 0 8px 24px oklch(25% 0.02 250 / 7%);
-  --topbar-bg: oklch(98.3% 0.003 250 / 82%);
+  --topbar-bg: oklch(98.3% 0.003 250 / 96%);
   --rail-active-bar: var(--accent);
   --shadow-sm: 0 4px 12px oklch(0% 0 0 / 12%);
   --shadow-md: 0 8px 24px oklch(0% 0 0 / 15%);
@@ -242,7 +242,7 @@
     --overlay: oklch(5% 0 0 / 65%);
     --shadow-card: 0 1px 0 oklch(100% 0 0 / 3%) inset, 0 2px 10px oklch(0% 0 0 / 22%);
     --shadow-card-hover: 0 1px 0 oklch(100% 0 0 / 4%) inset, 0 8px 28px oklch(0% 0 0 / 35%);
-    --topbar-bg: oklch(17% 0.01 250 / 80%);
+    --topbar-bg: oklch(17% 0.01 250 / 96%);
     --shadow-sm: 0 4px 12px oklch(0% 0 0 / 40%);
     --shadow-md: 0 8px 24px oklch(0% 0 0 / 50%);
     --shadow-lg: 0 4px 16px oklch(0% 0 0 / 55%);
@@ -323,7 +323,7 @@
   --overlay: oklch(5% 0 0 / 65%);
   --shadow-card: 0 1px 0 oklch(100% 0 0 / 3%) inset, 0 2px 10px oklch(0% 0 0 / 22%);
   --shadow-card-hover: 0 1px 0 oklch(100% 0 0 / 4%) inset, 0 8px 28px oklch(0% 0 0 / 35%);
-  --topbar-bg: oklch(17% 0.01 250 / 80%);
+  --topbar-bg: oklch(17% 0.01 250 / 96%);
   --shadow-sm: 0 4px 12px oklch(0% 0 0 / 40%);
   --shadow-md: 0 8px 24px oklch(0% 0 0 / 50%);
   --shadow-lg: 0 4px 16px oklch(0% 0 0 / 55%);

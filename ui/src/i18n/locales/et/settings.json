@@ -39,6 +39,18 @@
       "label": "Mõõdikute säilitamine",
       "description": "Kustutab üle 30 päeva vanused mõõdikuväärtused."
     },
+    "query_history_cycle": {
+      "label": "Päringute ajalugu",
+      "description": "Salvestab iga jälgitava päringu kutsed, aja ja read intervalli kohta (pg_stat_statements'i tipp-päringud) — sellest tulevad päringute ajalugu ja plaanide regressioonid."
+    },
+    "lock_snapshot_cycle": {
+      "label": "Lukkude hetktõmmised",
+      "description": "Kui mõni seanss ootab lukku, salvestab, kes keda blokeerib — sellest tulevad Ajamasina lukuintsidendid."
+    },
+    "events_cycle": {
+      "label": "Serveri sündmused",
+      "description": "Märkab taaskäivitusi, statistika lähtestamisi ja seadistuse muudatusi ning näitab neid Ajamasinas märgistena."
+    },
     "deep_scan": {
       "label": "Süvaskannimine",
       "description": "Käivitab iga aktiivse andmebaasi peal indeksinõustaja, skeemi linteri ja seadistusnõustaja ning salvestab, mis on veel lahendamata ja mis ajast."

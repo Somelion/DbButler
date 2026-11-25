@@ -77,3 +77,8 @@
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
+
+/* A finding no scan has re-confirmed for over a day (TopPriorities.jsx). */
+.stale {
+  color: var(--attention-text);
+}

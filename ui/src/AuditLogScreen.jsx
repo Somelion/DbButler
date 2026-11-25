@@ -7,6 +7,7 @@ import { api } from "./api";
 import { useCan } from "./CurrentUser";
 import { useTargets } from "./queries";
 import { Alert, Badge, Card, EmptyState, Field, Skeleton, TableScroll, useConfirm, useToast } from "./components";
+import { formatDateTime } from "./format";
 
 const PAGE = 100;
 const RESULT_TONE = { ok: "healthy", failed: "critical", refused: "attention" };
@@ -100,7 +101,7 @@ export default function AuditLogScreen() {
             <tbody>
               {entries.map((entry) => (
                 <tr key={entry.id} className={tableStyles.row}>
-                  <td className={tableStyles.td}>{new Date(entry.at).toLocaleString()}</td>
+                  <td className={tableStyles.td}>{formatDateTime(entry.at)}</td>
                   <td className={tableStyles.td}>
                     {entry.username}
                     {entry.actor_kind !== "user" && (

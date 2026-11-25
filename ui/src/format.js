@@ -26,6 +26,21 @@ export function formatRelativeTime(isoString) {
   return t("common:time.daysAgo", { count: Math.floor(diffHours / 24) });
 }
 
+// A full date and time in the UI language — the same "Nov 25, 2026,
+// 05:10:06 PM" shape everywhere, instead of the browser's own locale
+// default ("11/25/2026, 5:10:06 PM"), which ignored the EN/ET switch.
+export function formatDateTime(value) {
+  if (!value) return "—";
+  return new Date(value).toLocaleString(i18n.language, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
 export function formatMs(ms) {
   if (ms == null) return "—";
   if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;

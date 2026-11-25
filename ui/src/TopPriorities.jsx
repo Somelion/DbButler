@@ -10,6 +10,13 @@ import { Alert, Card, EmptyState, SeverityBadge, Skeleton } from "./components";
 import styles from "./TopPriorities.module.css";
 
 const TOP = 5;
+// The nightly deep scan re-confirms what's still open once a day; past
+// this, the finding is from a scan that hasn't run since (backend down at
+// 02:00) and may no longer hold, so its age is shown.
+const STALE_AFTER_MS = 26 * 3600 * 1000;
+
+const isStale = (item) =>
+  item.last_seen_at != null && Date.now() - new Date(item.last_seen_at).getTime() > STALE_AFTER_MS;
 
 // "What should I do this week?" (Sprint 11): the five highest-priority open
 // findings across every advisor, from the stored findings history the
@@ -67,6 +74,12 @@ export default function TopPriorities({ targetId }) {
                   {priorityReason(item.priority, t)}
                   {" · "}
                   {t("top.openFor", { time: formatRelativeTime(item.first_seen_at) })}
+                  {isStale(item) && (
+                    <span className={styles.stale} title={t("top.staleHelp")}>
+                      {" · "}
+                      {t("top.lastChecked", { time: formatRelativeTime(item.last_seen_at) })}
+                    </span>
+                  )}
                   {item.owner && ` · ${t("state.ownerIs", { owner: item.owner })}`}
                 </p>
               </div>

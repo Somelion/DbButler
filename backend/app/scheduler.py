@@ -452,6 +452,16 @@ IMMEDIATE_ON_FIRST_SCHEDULE = {
     "backup_status_cycle",
 }
 
+# Cron jobs that run at startup when an occurrence was missed while the
+# backend was down. The nightly deep scan is at 02:00; on a backend that
+# isn't running then (a laptop install) it never ran, and its findings sat
+# open for weeks after the problem — or the check — had changed. Each SQL
+# returns the last run's start. "index advisor" stands for a full scan: the
+# Table Health "Run Deep Scan Now" button records only "table health".
+CATCH_UP_LAST_RUN_SQL = {
+    "deep_scan": "SELECT max(started_at) FROM deep_scan_runs WHERE category = 'index advisor'",
+}
+
 # Every category routers/dashboard.py::compute_health can emit a Finding
 # under — reconciled explicitly by name (not inferred from whichever
 # categories happen to appear in a given cycle's findings) so a category
@@ -1964,10 +1974,36 @@ def reconcile() -> None:
 
         trigger = _build_trigger(job_kind, interval_seconds, cron_expr)
         add_job_kwargs = {}
-        if not is_live and job_name in IMMEDIATE_ON_FIRST_SCHEDULE:
+        if not is_live and (
+            job_name in IMMEDIATE_ON_FIRST_SCHEDULE
+            or (job_name in CATCH_UP_LAST_RUN_SQL and _missed_cron_run(job_name, trigger))
+        ):
             add_job_kwargs["next_run_time"] = datetime.now(timezone.utc)
         _scheduler.add_job(func, trigger, id=job_name, replace_existing=True, **add_job_kwargs)
         _last_applied_signatures[job_name] = signature
+
+
+def cron_run_missed(trigger, last_run: datetime | None, now: datetime) -> bool:
+    """Whether a scheduled occurrence fell between the last run and now —
+    i.e. the backend was down when it was due. Never run counts as missed."""
+    if last_run is None:
+        return True
+    next_due = trigger.get_next_fire_time(None, last_run)
+    return next_due is not None and next_due <= now
+
+
+def _missed_cron_run(job_name: str, trigger) -> bool:
+    try:
+        with store_conn() as conn, conn.cursor() as cur:
+            cur.execute(CATCH_UP_LAST_RUN_SQL[job_name])
+            row = cur.fetchone()
+    except psycopg.Error:
+        logger.exception("couldn't read the last %s run; not catching up", job_name)
+        return False
+    missed = cron_run_missed(trigger, row[0] if row else None, datetime.now(timezone.utc))
+    if missed:
+        logger.info("%s missed its last scheduled run while the backend was down; running it now", job_name)
+    return missed
 
 
 def _describe_schedule(job_kind: str, interval_seconds, cron_expr, enabled: bool) -> str:

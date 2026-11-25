@@ -78,6 +78,34 @@
   color: var(--attention-text);
 }
 
+/* Time range under the chart, and the min/max value labels on its left
+   edge: HTML at the page's own font size, whatever the SVG's scale. */
+.svgWrap {
+  position: relative;
+}
+
+.xAxis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+  margin-top: var(--space-4);
+  font-size: var(--font-size-2xs);
+  color: var(--text-muted);
+}
+
+.yLabel {
+  position: absolute;
+  left: var(--space-4);
+  transform: translateY(-50%);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
 .svg {
   display: block;
   width: 100%;

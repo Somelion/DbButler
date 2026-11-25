@@ -1,4 +1,5 @@
 import uuid
+from datetime import timezone
 
 from fastapi import APIRouter, HTTPException
 
@@ -102,7 +103,10 @@ def get_plan_regressions(target_id: uuid.UUID):
                     "severity": severity,
                     "title": f"Query plan changed and got {ratio:.1f}x slower",
                     "summary": (
-                        f"This query's EXPLAIN plan changed at {changed_at.isoformat()}. Mean latency "
+                        # Minutes in UTC, not isoformat(): this sentence is
+                        # read by a person, not parsed.
+                        f"This query's EXPLAIN plan changed at {changed_at.astimezone(timezone.utc).strftime('%Y-%m-%d %H:%M')} UTC. "
+                        "Mean latency "
                         f"went from ~{baseline_ms:.1f}ms to ~{current_ms:.1f}ms since."
                     ),
                     "detail": (

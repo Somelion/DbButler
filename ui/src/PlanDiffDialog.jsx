@@ -5,6 +5,7 @@ import styles from "./PlanDiffDialog.module.css";
 import { api } from "./api";
 import { targetKey } from "./queryClient";
 import { Alert, Badge, Dialog, Field, Skeleton } from "./components";
+import { formatDateTime } from "./format";
 
 // One line of a plan shape, as the fingerprint stores it: node type, join
 // type, relation, index (app/plan_fingerprint.py — no costs).
@@ -42,7 +43,7 @@ const STATUS = {
   added: { label: "diff.status.added", tone: "healthy" },
 };
 
-const snapshotLabel = (snapshot) => new Date(snapshot.collected_at).toLocaleString();
+const snapshotLabel = (snapshot) => formatDateTime(snapshot.collected_at);
 
 // Side-by-side plan shapes for a plan-regression finding: by default the
 // latest captured shape against the one before it; either side can be any

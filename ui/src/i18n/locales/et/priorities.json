@@ -71,7 +71,9 @@
     "loading": "Leidude järjestamine…",
     "emptyTitle": "Praegu pole midagi teha",
     "emptyBody": "Ühtegi avatud tähelepanu või kriitilise tasemega leidu pole. Nimekiri täitub öisest süvaskannimisest ja iga minut jooksvatest kontrollidest.",
-    "openFor": "avatud alates {{time}}"
+    "openFor": "avatud alates {{time}}",
+    "lastChecked": "viimati kontrollitud {{time}}",
+    "staleHelp": "Ükski skannimine pole seda pärast seda uuesti kontrollinud — see ei pruugi enam kehtida. Järgmine süvaskannimine kinnitab või lahendab selle."
   },
   "maintenance": {
     "button": "Hooldus",

@@ -6,7 +6,8 @@ import { segmentedPath, splitAtGaps } from "./chartGaps";
 const WIDTH = 1000;
 const PAD_LEFT = 8;
 const PAD_RIGHT = 8;
-const LANE_HEIGHT = 54;
+const LANE_HEIGHT = 66;
+const LANE_LABEL = 20;
 const LANE_GAP = 10;
 const MARKER_LANE = 30;
 const AXIS = 22;
@@ -179,7 +180,9 @@ export default function TimelineChart({
           const min = values.length ? Math.min(...values) : 0;
           const max = values.length ? Math.max(...values) : 1;
           const range = max - min || 1;
-          const yAt = (v) => top + LANE_HEIGHT - 4 - ((v - min) / range) * (LANE_HEIGHT - 12);
+          // The line keeps below the lane's label strip (LANE_LABEL), so the
+          // label is never drawn over — or struck through by — the data.
+          const yAt = (v) => top + LANE_HEIGHT - 4 - ((v - min) / range) * (LANE_HEIGHT - LANE_LABEL - 4);
           // Broken wherever buckets are missing (chartGaps.js), never
           // bridged with a straight line.
           const { segments } = splitAtGaps(line.points);
@@ -231,8 +234,15 @@ export default function TimelineChart({
           </g>
         )}
 
-        {ticks.map((ms) => (
-          <text key={ms} x={xAt(ms)} y={height - 6} className={styles.tick} textAnchor="middle">
+        {/* The end ticks are anchored inward, or half their text falls off the chart. */}
+        {ticks.map((ms, i) => (
+          <text
+            key={ms}
+            x={xAt(ms)}
+            y={height - 6}
+            className={styles.tick}
+            textAnchor={i === 0 ? "start" : i === ticks.length - 1 ? "end" : "middle"}
+          >
             {formatTime(ms)}
           </text>
         ))}

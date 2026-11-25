@@ -62,7 +62,7 @@ SNOOZE_UPSERT_SQL = """
 """
 
 OPEN_FINDINGS_SQL = """
-    SELECT finding_id, category, finding, first_seen_at
+    SELECT finding_id, category, finding, first_seen_at, last_seen_at
     FROM deep_scan_findings
     WHERE target_id = %s AND status = 'open'
 """
@@ -93,7 +93,7 @@ def is_snoozed(state: dict | None, now: datetime) -> bool:
 def build_priority_items(
     rows: list[tuple], hidden_ids: set[str], states: dict[str, dict], limit: int
 ) -> tuple[list[PriorityItem], int, int]:
-    """rows: (finding_id, category, finding_json, first_seen_at) for open
+    """rows: (finding_id, category, finding_json, first_seen_at[, last_seen_at]) for open
     deep-scan findings. Returns (top items, open actionable total, how many
     of those are hidden). Scores are recomputed from the JSON, so rows
     written before priority_score existed rank correctly too."""
@@ -101,7 +101,10 @@ def build_priority_items(
     visible = [row for row in actionable if row[0] not in hidden_ids]
     top = top_findings(visible, limit, key=lambda row: row[2])
     items = []
-    for finding_id, category, finding, first_seen_at in top:
+    for finding_id, category, finding, first_seen_at, *rest in top:
+        # When a check last confirmed it: an open finding from a scan that
+        # hasn't run for days may no longer hold (the Dashboard says so).
+        last_seen_at = rest[0] if rest else None
         model = IndexFinding(**finding)
         state = states.get(finding_id) or {}
         items.append(
@@ -116,6 +119,7 @@ def build_priority_items(
                 table_name=model.table_name,
                 priority=model.priority,
                 first_seen_at=first_seen_at,
+                last_seen_at=last_seen_at,
                 owner=state.get("owner"),
                 acknowledged_at=state.get("acknowledged_at"),
             )

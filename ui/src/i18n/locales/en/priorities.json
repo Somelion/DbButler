@@ -71,7 +71,9 @@
     "loading": "Ranking findings…",
     "emptyTitle": "Nothing to do right now",
     "emptyBody": "No open finding at attention or critical. The list fills from the nightly deep scan and the live checks that run every minute.",
-    "openFor": "open since {{time}}"
+    "openFor": "open since {{time}}",
+    "lastChecked": "last checked {{time}}",
+    "staleHelp": "No scan has re-checked this since then — it may no longer apply. The next deep scan will confirm or resolve it."
   },
   "maintenance": {
     "button": "Maintenance",

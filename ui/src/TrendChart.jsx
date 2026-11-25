@@ -11,7 +11,10 @@ const H = 150;
 const PAD_L = 6;
 const PAD_R = 6;
 const PAD_TOP = 10;
-const PAD_BOTTOM = 24;
+// Axis labels are HTML below/over the SVG (not <text> inside it): the SVG
+// scales with its card's width, and text inside it scaled with it — on a
+// full-width card the time labels came out at over twice the page's font.
+const PAD_BOTTOM = 4;
 const BOTTOM_Y = H - PAD_BOTTOM;
 
 function formatTick(ts) {
@@ -136,6 +139,8 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, ba
   }
 
   const values = visible.map((p) => p.value);
+  const dataMinValue = Math.min(...values);
+  const dataMaxValue = Math.max(...values);
   const hasBand = thresholdMin != null && thresholdMax != null;
   // Baseline hours overlapping the visible range (an hour starting just
   // before `min` still covers part of it).
@@ -211,6 +216,7 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, ba
           {t("chart.resetZoom")}
         </button>
       )}
+      <div className={styles.svgWrap}>
       <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className={styles.svg} role="img" aria-label={summary} {...handlers}>
         {hasBand && (
           <rect
@@ -236,6 +242,19 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, ba
           </rect>
         ))}
         <line x1={PAD_L} y1={BOTTOM_Y} x2={W - PAD_R} y2={BOTTOM_Y} stroke="var(--chart-grid)" strokeWidth="1" />
+        {[dataMaxValue, dataMinValue].map((v, i) => (
+          <line
+            key={i}
+            x1={PAD_L}
+            y1={yAt(v)}
+            x2={W - PAD_R}
+            y2={yAt(v)}
+            stroke="var(--chart-grid)"
+            strokeWidth="1"
+            strokeDasharray="3,3"
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
         {areaD && <path d={areaD} fill="var(--chart-1)" opacity="0.08" />}
         <path d={lineD} fill="none" stroke="var(--chart-1)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
         {lonePoints.map((p) => (
@@ -283,13 +302,25 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, ba
           />
         )}
 
-        <text x={PAD_L} y={H - 6} fontSize="10" fill="var(--text-muted)">
-          {formatTick(min)}
-        </text>
-        <text x={W - PAD_R} y={H - 6} textAnchor="end" fontSize="10" fill="var(--text-muted)">
-          {formatTick(max)}
-        </text>
       </svg>
+
+      {/* The y scale is fitted to the data, so without these a dip from
+          100% to 98.9% looks like a collapse: the lowest and highest
+          visible values, marked by the dashed lines above. */}
+      <span className={styles.yLabel} style={{ top: `${(yAt(dataMaxValue) / H) * 100}%` }}>
+        {formatMetricValue(dataMaxValue, unit)}
+      </span>
+      {dataMinValue !== dataMaxValue && (
+        <span className={styles.yLabel} style={{ top: `${(yAt(dataMinValue) / H) * 100}%` }}>
+          {formatMetricValue(dataMinValue, unit)}
+        </span>
+      )}
+      </div>
+
+      <div className={styles.xAxis}>
+        <span>{formatTick(min)}</span>
+        <span>{formatTick(max)}</span>
+      </div>
 
       {hoverPoint && (
         <ChartTooltip xPercent={(xAt(tAt(hoverPoint)) / W) * 100}>

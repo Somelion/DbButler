@@ -39,6 +39,18 @@
       "label": "Metric retention",
       "description": "Prunes metric samples older than 30 days."
     },
+    "query_history_cycle": {
+      "label": "Query history",
+      "description": "Records each tracked query's calls, time and rows for the interval (top queries in pg_stat_statements), behind Query History and Plan Regressions."
+    },
+    "lock_snapshot_cycle": {
+      "label": "Lock snapshots",
+      "description": "While a session waits on a lock, saves who blocks whom, behind the Time Machine's lock incidents."
+    },
+    "events_cycle": {
+      "label": "Server events",
+      "description": "Notices restarts, statistics resets and configuration changes, shown as markers on the Time Machine."
+    },
     "deep_scan": {
       "label": "Deep scan",
       "description": "Runs Index Advisor, Schema Lint, and Configuration Advisor against every active target and records what's still open, since when."

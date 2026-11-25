@@ -1719,6 +1719,8 @@ class PriorityItem(BaseModel):
     table_name: str | None = None
     priority: FindingPriority
     first_seen_at: datetime
+    # The last time a scan still found it (deep_scan_findings.last_seen_at).
+    last_seen_at: datetime | None = None
     owner: str | None = None
     acknowledged_at: datetime | None = None
 

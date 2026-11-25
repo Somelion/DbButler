@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useMode } from "./ModeContext";
 import { screenPath } from "./routes";
 import { colorForColumn } from "./columnColor";
-import { formatBytes, formatRelativeTime } from "./format";
+import { formatBytes, formatDateTime, formatRelativeTime } from "./format";
 import { Alert, Badge, CopyButton, SeverityBadge, useConfirm } from "./components";
 import tableStyles from "./components/Table.module.css";
 import IndexCoverageAnalysisPanel from "./IndexCoverageAnalysisPanel";
@@ -366,7 +366,7 @@ export default function FindingCard({
       {finding.recommended_ddl && <DdlBlock ddl={finding.recommended_ddl} applyAvailable={canApply} />}
 
       {archivedAt && (
-        <p className={styles.archived}>{t("archivedAt", { time: new Date(archivedAt).toLocaleString() })}</p>
+        <p className={styles.archived}>{t("archivedAt", { time: formatDateTime(archivedAt) })}</p>
       )}
 
       {tracking && (
