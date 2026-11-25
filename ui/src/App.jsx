@@ -28,6 +28,10 @@ import WhatIfScreen from "./WhatIfScreen";
 import MigrationLintScreen from "./MigrationLintScreen";
 import ReportsScreen from "./ReportsScreen";
 import Settings from "./Settings";
+import FleetScreen from "./FleetScreen";
+import AuditLogScreen from "./AuditLogScreen";
+import UsersScreen from "./UsersScreen";
+import { useCan } from "./CurrentUser";
 
 // The graph library (cytoscape + fcose) is the biggest dependency in the
 // app; it loads only when someone opens the Workload Map.
@@ -92,6 +96,9 @@ export default function App() {
         <Route index element={<HomeRedirect />} />
         <Route path="connections" element={<ConnectionsRoute targets={targets} />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="fleet" element={<FleetScreen />} />
+        <Route path="audit-log" element={<AuditLogScreen />} />
+        <Route path="users" element={<AdminOnly><UsersScreen /></AdminOnly>} />
         <Route path="t/:targetId" element={<TargetRoute />}>
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<TargetScreen component={DashboardScreen} />} />
@@ -260,6 +267,11 @@ function Shell({ targets, loadError }) {
       </main>
     </div>
   );
+}
+
+// The Users screen is admin only (the backend refuses the calls anyway).
+function AdminOnly({ children }) {
+  return useCan("admin") ? children : <Navigate to="/" replace />;
 }
 
 // Guards read the targets straight from the query cache rather than a prop

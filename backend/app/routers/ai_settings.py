@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException
 
+from app.auth import requires_role
 from app.crypto import encrypt
 from app.db.store import store_conn
 from app.logging_setup import audit
@@ -31,6 +32,7 @@ def get_ai_settings():
 
 
 @router.put("/settings", response_model=AiSettingsOut)
+@requires_role("admin")
 def update_ai_settings(payload: AiSettingsUpdate):
     if payload.provider not in ("gemini", "local"):
         raise HTTPException(status_code=400, detail="provider must be 'gemini' or 'local'.")

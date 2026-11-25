@@ -11,7 +11,7 @@ set -u
 
 # Known .env override keys (see docker-compose.yml). Presence is reported,
 # values are never printed — some of these are credentials.
-ENV_KEYS="STORE_POSTGRES_USER STORE_POSTGRES_PASSWORD STORE_POSTGRES_DB APP_SECRET_KEY APP_ALLOW_INSECURE_SECRET_KEY APP_AUTH_TOKEN DEMO_POSTGRES_USER DEMO_POSTGRES_PASSWORD DEMO_POSTGRES_DB UI_PORT UI_HTTPS_PORT TLS_CERT_DIR BACKEND_PORT DEMO_PORT"
+ENV_KEYS="STORE_POSTGRES_USER STORE_POSTGRES_PASSWORD STORE_POSTGRES_DB APP_SECRET_KEY APP_ALLOW_INSECURE_SECRET_KEY APP_AUTH_TOKEN APP_ADMIN_USERNAME APP_ADMIN_PASSWORD APP_SESSION_IDLE_MINUTES APP_SESSION_MAX_HOURS DEMO_POSTGRES_USER DEMO_POSTGRES_PASSWORD DEMO_POSTGRES_DB UI_PORT UI_HTTPS_PORT TLS_CERT_DIR BACKEND_PORT DEMO_PORT"
 
 INSECURE_DEFAULT_SECRET_KEY="dev-only-insecure-key-change-me"
 
@@ -57,29 +57,36 @@ if [ -f .env ]; then
     echo "  (no recognized override keys found in it — see example.env for the list)"
   fi
 else
-  echo "No .env file. You need one: APP_SECRET_KEY and APP_AUTH_TOKEN have no usable defaults."
-  echo "  cp example.env .env   (then fill in both, see below)"
+  echo "No .env file. You need one: APP_SECRET_KEY has no usable default, and the first admin"
+  echo "  comes from APP_ADMIN_USERNAME/APP_ADMIN_PASSWORD or the setup screen (APP_AUTH_TOKEN)."
+  echo "  cp example.env .env   (then fill them in, see below)"
 fi
 
 echo ""
-echo "== Auth token =="
+echo "== Logins (Sprint 16) =="
 auth_token_value=""
+admin_user_set=false
+admin_password_set=false
 if [ -f .env ]; then
   auth_token_value=$(grep -E '^APP_AUTH_TOKEN=' .env 2>/dev/null | tail -n1 | cut -d= -f2-)
+  grep -qE '^APP_ADMIN_USERNAME=.+' .env 2>/dev/null && admin_user_set=true
+  grep -qE '^APP_ADMIN_PASSWORD=.+' .env 2>/dev/null && admin_password_set=true
 fi
 if [ "$auth_token_value" = "$INSECURE_DEFAULT_SECRET_KEY" ] || { [ -n "$auth_token_value" ] && [ "${#auth_token_value}" -lt 32 ]; }; then
-  echo "REQUIRED, not valid: APP_AUTH_TOKEN is a well-known default or shorter than 32 characters."
-  echo "  The backend refuses to start with it. Generate a real one and put it in .env:"
-  echo "    openssl rand -hex 32"
-  echo "  then set: APP_AUTH_TOKEN=<the generated value>"
+  echo "NOT VALID: APP_AUTH_TOKEN is a well-known default or shorter than 32 characters."
+  echo "  The backend refuses to start with it. Generate a real one (openssl rand -hex 32)"
+  echo "  or leave it empty."
 elif [ -n "$auth_token_value" ]; then
-  echo "APP_AUTH_TOKEN is set — the API will require it on every request."
-else
-  echo "REQUIRED, not set: APP_AUTH_TOKEN."
-  echo "  Without it the backend refuses every /api/* request (503) and the UI"
-  echo "  will never get past its token prompt. Generate one and add it to .env:"
-  echo "    openssl rand -hex 32"
-  echo "  then add: APP_AUTH_TOKEN=<the generated value>"
+  echo "APP_AUTH_TOKEN is set: the setup screen can create the first admin, and scripts"
+  echo "  can use it as an admin-level API token."
+fi
+if [ "$admin_user_set" = true ] && [ "$admin_password_set" = true ]; then
+  echo "APP_ADMIN_USERNAME/APP_ADMIN_PASSWORD are set: the first admin is created at start"
+  echo "  (only while there are no users). Remove the password once you've logged in."
+elif [ -z "$auth_token_value" ]; then
+  echo "REQUIRED for a first start: either APP_ADMIN_USERNAME + APP_ADMIN_PASSWORD (at least"
+  echo "  12 characters), or APP_AUTH_TOKEN for the setup screen. Without either, nobody can"
+  echo "  create the first admin. (An install that already has users needs neither.)"
 fi
 
 echo ""

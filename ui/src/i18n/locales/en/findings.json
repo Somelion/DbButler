@@ -1,4 +1,9 @@
 {
+  "preview": {
+    "rollback": "Saved first, to undo it:",
+    "noRollback": "nothing to undo (statistics only).",
+    "verify": "Checked afterwards:"
+  },
   "coveringVerdict": {
     "key": "used to filter/sort",
     "include_candidate": "INCLUDE candidate",

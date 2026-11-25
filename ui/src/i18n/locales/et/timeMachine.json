@@ -1,4 +1,26 @@
 {
+  "assistant": {
+    "title": "Küsi assistendilt",
+    "intro": "Küsi mingi hetke või ajavahemiku kohta, nt „miks oli kell 03:12 aeglane?“ või „kas viimase 3 tunni jooksul oli midagi imelikku?“. Assistent vastab Ajamasina faktide ja DbButleri päringuajaloo põhjal seadetes valitud tehisaru kaudu; Gemini saab alati ainult maskeeritud fakte. Iga soovitatud indeksit testitakse enne HypoPG-ga.",
+    "question": "Sinu küsimus",
+    "placeholder": "Miks oli kell 03:12 aeglane?",
+    "ask": "Küsi",
+    "thinking": "Mõtleb…",
+    "window": "Vaadatud vahemik {{start}} – {{end}}",
+    "masked": "Saadetud maskeeritult",
+    "showWindow": "Näita ajateljel",
+    "indexChecks": "Soovitatud indeksid, testitud HypoPG-ga",
+    "costChange": "kaalutud kulu {{pct}}%",
+    "factsSent": "Tehisarule saadetud faktid",
+    "verdict": {
+      "recommended": "Aitab",
+      "mixed": "Segane",
+      "no_gain": "Märgatavat kasu pole",
+      "unused": "Plaanija ei kasutaks",
+      "not_checked": "Kontrollimata",
+      "error": "Kontroll ebaõnnestus"
+    }
+  },
   "ranges": {
     "1h": "1 t",
     "6h": "6 t",

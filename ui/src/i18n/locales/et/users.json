@@ -1,0 +1,38 @@
+{
+  "title": "Kasutajad",
+  "intro": "Kes saavad DbButlerisse sisse logida ja mida nad teha võivad. Uus kasutaja saab sinult ühekordse parooli ja valib esimesel sisselogimisel oma parooli.",
+  "loading": "Kasutajate laadimine…",
+  "add": "Lisa kasutaja",
+  "col": {
+    "user": "Kasutaja",
+    "role": "Roll",
+    "lastLogin": "Viimati sisse logitud",
+    "actions": "Tegevused"
+  },
+  "you": "sina",
+  "disabled": "keelatud",
+  "mustChange": "peab parooli muutma",
+  "never": "Mitte kunagi",
+  "roleFor": "Kasutaja {{name}} roll",
+  "resetPassword": "Lähtesta parool",
+  "disable": "Keela",
+  "enable": "Luba",
+  "disableTitle": "Keelata kasutaja {{name}}?",
+  "disableMessage": "Ta logitakse kohe välja ega saa sisse logida, kuni ta uuesti lubatakse. Tema nimi jääb auditilogisse alles.",
+  "rolesTitle": "Mida iga roll teha võib",
+  "roleHelp": {
+    "viewer": "näeb kõiki ekraane ja leide, aga ei tee ühtki muudatust ega kasuta tehisaru.",
+    "dba": "kõik, mida vaataja, ning lisaks Rakenda, DROP INDEX ja Võta tagasi, Vacuum ja Analyze, sessioonide katkestamine ja lõpetamine, leidude edasilükkamine ning tehisaru funktsioonid.",
+    "admin": "kõik, mida DBA, ning lisaks kasutajad, ühendused, seaded ja tehisaru teenusepakkuja (ka Gemini võti)."
+  },
+  "username": "Kasutajanimi",
+  "usernameHint": "Tähed, numbrid ja . _ @ -",
+  "displayName": "Kuvatav nimi (valikuline)",
+  "oneTimePassword": "Ühekordne parool",
+  "oneTimePasswordHint": "Vähemalt 12 märki. Anna see turvaliselt üle; kasutaja peab selle esimesel sisselogimisel muutma.",
+  "create": "Loo kasutaja",
+  "created": "Kasutaja loodud.",
+  "resetTitle": "Kasutaja {{name}} parooli lähtestamine",
+  "resetIntro": "Tema sessioonid lõpevad kohe ja järgmisel sisselogimisel peab ta valima uue parooli.",
+  "resetDone": "Parool lähtestatud."
+}

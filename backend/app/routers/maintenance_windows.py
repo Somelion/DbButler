@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, HTTPException
 
 from app.db.store import store_conn
+from app.logging_setup import audit
 from app.schemas import MaintenanceWindowCreate, MaintenanceWindowOut, MaintenanceWindowsResponse
 
 router = APIRouter(prefix="/api/targets", tags=["maintenance-windows"])
@@ -84,6 +85,7 @@ def create_maintenance_window(target_id: uuid.UUID, payload: MaintenanceWindowCr
         )
         row = cur.fetchone()
         conn.commit()
+    audit("plan maintenance window", target_id, f"{payload.starts_at:%Y-%m-%d %H:%M} – {payload.ends_at:%Y-%m-%d %H:%M}")
     return _row_to_window(row, now)
 
 
@@ -93,3 +95,4 @@ def delete_maintenance_window(target_id: uuid.UUID, window_id: uuid.UUID):
     with store_conn() as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM maintenance_windows WHERE target_id = %s AND id = %s", (target_id, window_id))
         conn.commit()
+    audit("remove maintenance window", target_id)

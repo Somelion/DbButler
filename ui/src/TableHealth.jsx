@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, Eraser, RefreshCw } from "lucide-react";
 import { api } from "./api";
 import { useReadOnly } from "./queries";
+import { useCan } from "./CurrentUser";
 import { targetKey } from "./queryClient";
 import { formatBytes, formatRelativeTime } from "./format";
 import HeaderHint from "./HeaderHint";
@@ -103,6 +104,9 @@ export default function TableHealth({ targetId }) {
   const queryClient = useQueryClient();
   const idPrefix = useId();
   const readOnly = useReadOnly(targetId);
+  // A deep scan only reads, so a read-only connection may run one; it still
+  // needs the dba role (Sprint 16), like every POST.
+  const canRunScan = useCan("dba");
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const sortParam = searchParams.get("sort");
@@ -332,15 +336,17 @@ export default function TableHealth({ targetId }) {
               : t("deepScan.neverRun")
             : t("deepScan.unknown")}
         </span>
-        <button
-          type="button"
-          className="button-secondary button-sm"
-          disabled={deepScanMutation.isPending}
-          title={t("deepScan.runTitle")}
-          onClick={() => deepScanMutation.mutate()}
-        >
-          {deepScanMutation.isPending ? t("deepScan.running") : t("deepScan.run")}
-        </button>
+        {canRunScan && (
+          <button
+            type="button"
+            className="button-secondary button-sm"
+            disabled={deepScanMutation.isPending}
+            title={t("deepScan.runTitle")}
+            onClick={() => deepScanMutation.mutate()}
+          >
+            {deepScanMutation.isPending ? t("deepScan.running") : t("deepScan.run")}
+          </button>
+        )}
       </div>
       {deepScanError && (
         <Alert tone="critical" compact>
@@ -763,11 +769,14 @@ function TableRow({
   // promise. On success the finding drops out straight away; the list and
   // this table's findings are then refetched for the server's view.
   const handleApply = (finding) =>
-    api.applyTableHealthFinding(targetId, table.schema_name, table.table_name, finding.id).then(() => {
+    api.applyTableHealthFinding(targetId, table.schema_name, table.table_name, finding.id).then((result) => {
       removeFinding(finding.id);
       queryClient.invalidateQueries({ queryKey: tablesKey(targetId) });
       queryClient.invalidateQueries({ queryKey: detailKey });
+      return result;
     });
+  const handlePreview = (finding) =>
+    api.previewTableHealthFinding(targetId, table.schema_name, table.table_name, finding.id);
 
   const findingsError = findingsQuery.error?.message ?? archiveError;
   const rowClass = severity === "critical" ? styles.rowCritical : severity === "attention" ? styles.rowAttention : "";
@@ -931,6 +940,7 @@ function TableRow({
                 detail={detail}
                 onArchive={handleArchive}
                 onApply={readOnly ? undefined : handleApply}
+                onPreview={handlePreview}
                 firstSeenByFindingId={firstSeenByFindingId}
               />
             )}

@@ -15,16 +15,21 @@ import {
   Lightbulb,
   Network,
   Rewind,
+  ScrollText,
   SearchCode,
+  Server,
   Settings,
   SlidersHorizontal,
   Sparkles,
+  Users,
 } from "lucide-react";
 
 // Every screen, in nav order. `scope: "target"` screens live under
 // /t/:targetId/<key> and need a connected database; "global" ones are
 // /<key>. `showMode` shows the Simple/Advanced toggle in the header.
+// `role` (Sprint 16) hides a screen from users below that role.
 export const SCREENS = [
+  { key: "fleet", label: "Fleet", group: "monitor", icon: Server, scope: "global", showMode: false },
   { key: "dashboard", label: "Dashboard", group: "monitor", icon: LayoutDashboard, scope: "target", showMode: true },
   { key: "activity", label: "Activity", group: "monitor", icon: Activity, scope: "target", showMode: true },
   { key: "trends", label: "Trends", group: "monitor", icon: ChartLine, scope: "target", showMode: false },
@@ -72,6 +77,8 @@ export const SCREENS = [
   { key: "archive", label: "Archive", group: "advise", icon: Archive, scope: "target", showMode: true },
   { key: "connections", label: "Connections", group: "configure", icon: Database, scope: "global", showMode: false },
   { key: "settings", label: "Settings", group: "configure", icon: Settings, scope: "global", showMode: false },
+  { key: "users", label: "Users", group: "configure", icon: Users, scope: "global", showMode: false, role: "admin" },
+  { key: "audit-log", label: "Audit log", group: "configure", icon: ScrollText, scope: "global", showMode: false },
 ];
 
 export const NAV_GROUPS = [

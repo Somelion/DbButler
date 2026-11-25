@@ -13,6 +13,8 @@ import { useIsDemoTarget } from "./queries";
 import { screenPath } from "./routes";
 import { Alert, Badge, Card, Dialog, EmptyState, Field, SegmentedControl, SeverityBadge, Skeleton } from "./components";
 import LockTreeView from "./LockTreeView";
+import AssistantPanel from "./AssistantPanel";
+import { useCan } from "./CurrentUser";
 import TimelineChart, { LOG_KINDS, MARKER_KINDS, OUTAGE_KINDS } from "./TimelineChart";
 
 // labelKey is a key in the timeMachine namespace, translated at render.
@@ -465,6 +467,8 @@ export default function TimeMachineScreen({ targetId }) {
   const [showAllMarkers, setShowAllMarkers] = useState(false);
   const [showAllLog, setShowAllLog] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  // AI runs and log uploads need the dba role (Sprint 16).
+  const canRun = useCan("dba");
   const isDemo = useIsDemoTarget(targetId);
   const untilIso = until ? until.toISOString() : null;
 
@@ -591,7 +595,7 @@ export default function TimeMachineScreen({ targetId }) {
               {formatDateTime(data.start)} – {until ? formatDateTime(data.end) : t("toolbar.nowRefreshing")}
             </span>
           )}
-          {data && hours <= 24 && (
+          {canRun && data && hours <= 24 && (
             <button
               type="button"
               className="button-secondary button-sm"
@@ -601,10 +605,12 @@ export default function TimeMachineScreen({ targetId }) {
               {t("toolbar.explainWindow")}
             </button>
           )}
-          <button type="button" className="button-secondary button-sm" onClick={() => setUploadOpen(true)}>
-            <Upload size={13} aria-hidden="true" />
-            {t("upload.open")}
-          </button>
+          {canRun && (
+            <button type="button" className="button-secondary button-sm" onClick={() => setUploadOpen(true)}>
+              <Upload size={13} aria-hidden="true" />
+              {t("upload.open")}
+            </button>
+          )}
         </div>
 
         {timeline.error && <Alert tone="critical">{timeline.error.message}</Alert>}
@@ -771,6 +777,8 @@ export default function TimeMachineScreen({ targetId }) {
 
         <MomentPanel targetId={targetId} at={at} moment={moment} replay={replay} />
       </div>
+
+      {canRun && <AssistantPanel targetId={targetId} onShowWindow={showSpan} />}
 
       <UploadLogDialog
         targetId={targetId}

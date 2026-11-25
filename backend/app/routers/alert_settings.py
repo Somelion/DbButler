@@ -2,6 +2,7 @@ from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, HTTPException
 
 from app.alerting import detect_webhook_kind, send_test_webhook
+from app.auth import requires_role
 from app.crypto import decrypt, encrypt
 from app.db.store import store_conn
 from app.logging_setup import audit
@@ -42,6 +43,7 @@ def get_alert_settings():
 
 
 @router.put("/settings", response_model=AlertSettingsOut)
+@requires_role("admin")
 def update_alert_settings(payload: AlertSettingsUpdate):
     if payload.webhook_url:
         try:
@@ -90,5 +92,6 @@ def update_alert_settings(payload: AlertSettingsUpdate):
 
 
 @router.post("/test", response_model=AlertTestResult)
+@requires_role("admin")
 def test_alert_webhook():
     return AlertTestResult(**send_test_webhook())

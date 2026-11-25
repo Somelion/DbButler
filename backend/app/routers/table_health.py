@@ -17,11 +17,21 @@ from app.live_tuples import LIVE_TUPLES_ESTIMATED_SQL, LIVE_TUPLES_SQL
 from app.logging_setup import audit
 from app.read_only import ensure_writable
 from app.routers.advisor_archive import get_hidden_finding_ids
+from app.safe_actions import (
+    ActionPlanError,
+    StepFailed,
+    StepResult,
+    action_preview,
+    action_run_result,
+    plan_statements,
+    run_steps,
+)
 from app.schema_filter import get_allowed_schemas
 from app.schemas import (
+    ActionPreview,
+    ActionRunResult,
     ApplyTableHealthFindingRequest,
     IndexFinding,
-    MaintenanceResult,
     TableAutovacuumDetail,
     TableColumnDetail,
     TableHealthDeepScanStatus,
@@ -727,7 +737,7 @@ def get_table_health_findings(target_id: uuid.UUID, schema_name: str, table_name
     )
 
 
-@router.post("/{target_id}/table-health/apply", response_model=MaintenanceResult)
+@router.post("/{target_id}/table-health/apply", response_model=ActionRunResult)
 def apply_table_health_finding(target_id: uuid.UUID, payload: ApplyTableHealthFindingRequest):
     """Re-derives the finding's DDL server-side from the target's current
     catalog state — statistics target, autovacuum scale factor, and
@@ -737,6 +747,39 @@ def apply_table_health_finding(target_id: uuid.UUID, payload: ApplyTableHealthFi
     (no CONCURRENTLY, no lock beyond a brief catalog update), so this runs
     in a normal transaction rather than needing autocommit."""
     ensure_writable(target_id, "apply table health finding")
+    statements = _table_health_statements(target_id, payload)
+    done: list[StepResult] = []
+    try:
+        with connect_to_target(
+            target_id, autocommit=True, statement_timeout_ms=MAINTENANCE_STATEMENT_TIMEOUT_MS
+        ) as conn, conn.cursor() as cur:
+            # Sprint 16: through the safe-action pipeline — the current
+            # setting is saved as the rollback before the change runs, and
+            # the catalog is checked afterwards.
+            steps = plan_statements(cur, statements)
+            try:
+                done = run_steps(cur, target_id, steps, payload.finding_id)
+            except StepFailed as failed:
+                done = failed.done
+                raise failed.error from failed
+            finally:
+                for result in done:
+                    audit(
+                        "apply table health finding",
+                        target_id,
+                        f"{payload.finding_id}: {result.statement[:120]}",
+                        applied_action_id=result.applied_action_id,
+                    )
+    except ActionPlanError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except psycopg.Error as exc:
+        audit("apply table health finding", target_id, payload.finding_id, exc)
+        raise HTTPException(status_code=502, detail=f"Could not apply this change: {exc}") from exc
+
+    return action_run_result(done)
+
+
+def _table_health_statements(target_id: uuid.UUID, payload: ApplyTableHealthFindingRequest) -> list[str]:
     try:
         with connect_to_target(target_id) as conn, conn.cursor() as cur:
             cur.execute(TABLE_HEALTH_SINGLE_QUERY, (payload.schema_name, payload.table_name))
@@ -762,18 +805,23 @@ def apply_table_health_finding(target_id: uuid.UUID, payload: ApplyTableHealthFi
     statements = split_sql_statements(finding["recommended_ddl"])
     if not statements or not all(ALLOWED_APPLY_STATEMENT.match(statement) for statement in statements):
         raise HTTPException(status_code=400, detail="This finding's DDL can't be applied from here.")
-    try:
-        with connect_to_target(
-            target_id, autocommit=True, statement_timeout_ms=MAINTENANCE_STATEMENT_TIMEOUT_MS
-        ) as conn, conn.cursor() as cur:
-            for statement in statements:
-                cur.execute(statement)
-    except psycopg.Error as exc:
-        audit("apply table health finding", target_id, payload.finding_id, exc)
-        raise HTTPException(status_code=502, detail=f"Could not apply this change: {exc}") from exc
+    return statements
 
-    audit("apply table health finding", target_id, payload.finding_id)
-    return MaintenanceResult(ok=True, message="Applied.")
+
+@router.post("/{target_id}/table-health/preview", response_model=ActionPreview)
+def preview_table_health_finding(target_id: uuid.UUID, payload: ApplyTableHealthFindingRequest):
+    """What Apply would run, with each statement's rollback (the current
+    setting, read now) and the check that follows it. Nothing changes."""
+    ensure_writable(target_id, "apply table health finding")
+    statements = _table_health_statements(target_id, payload)
+    try:
+        with connect_to_target(target_id) as conn, conn.cursor() as cur:
+            steps = plan_statements(cur, statements)
+    except ActionPlanError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except psycopg.Error as exc:
+        raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
+    return action_preview(steps)
 
 
 def _table_health_deep_scan_status(target_id: uuid.UUID) -> TableHealthDeepScanStatus:
@@ -822,5 +870,6 @@ def run_table_health_deep_scan(target_id: uuid.UUID):
         scheduler.run_table_health_deep_scan_now(target_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    audit("run table health deep scan", target_id)
 
     return _table_health_deep_scan_status(target_id)

@@ -1,0 +1,36 @@
+{
+  "title": "Auditilogi",
+  "intro": "Kes mida tegi, millises andmebaasis ja kas see õnnestus: iga muudatus, mille DbButler andmebaasis tegi, sisselogimised, kasutajad, ühendused ja seaded (ka tehisaru teenusepakkuja ja Gemini võti). Tagasivõetava muudatuse saab siit tagasi võtta. Hoitakse aasta.",
+  "loading": "Auditilogi laadimine…",
+  "empty": "Midagi pole veel salvestatud.",
+  "filter": {
+    "database": "Andmebaas",
+    "user": "Kasutaja",
+    "result": "Tulemus",
+    "all": "Kõik",
+    "anyone": "Kõik kasutajad"
+  },
+  "col": {
+    "when": "Millal",
+    "who": "Kes",
+    "database": "Andmebaas",
+    "action": "Tegevus",
+    "result": "Tulemus",
+    "undo": "Tagasivõtmine"
+  },
+  "kind": {
+    "api-token": "API-võti",
+    "system": "DbButler ise"
+  },
+  "result": {
+    "ok": "Tehtud",
+    "failed": "Ebaõnnestus",
+    "refused": "Keelduti"
+  },
+  "removed": "(eemaldatud ühendus)",
+  "undo": "Võta tagasi",
+  "undone": "Tagasi võetud",
+  "undoTitle": "Võtta see muudatus tagasi?",
+  "undoMessage": "DbButler käivitab andmebaasis {{target}} lause, mille ta enne muudatust ({{what}}) salvestas.",
+  "more": "Näita vanemaid kirjeid"
+}

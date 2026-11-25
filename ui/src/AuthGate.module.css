@@ -33,3 +33,9 @@
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
 }
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}

@@ -734,10 +734,10 @@ class MaintenanceResult(BaseModel):
 
 class AppliedActionOut(BaseModel):
     """One reversible change DbButler ran on a target (applied_actions,
-    migration 009) — today an index DROP with the DDL that recreates it."""
+    migration 009) with the statement that reverses it."""
 
     id: uuid.UUID
-    action: str  # "drop_index"
+    action: str  # drop_index | create_index | alter_table
     schema_name: str
     table_name: str | None = None
     object_name: str
@@ -749,6 +749,11 @@ class AppliedActionOut(BaseModel):
     error: str | None = None
     applied_at: datetime
     undone_at: datetime | None = None
+    # Sprint 16: who ran it and undid it, and what the check afterwards found.
+    applied_by: str | None = None
+    verified: bool | None = None
+    verify_message: str | None = None
+    undone_by: str | None = None
     can_undo: bool = False
 
 
@@ -1745,3 +1750,224 @@ class MaintenanceWindowOut(BaseModel):
 class MaintenanceWindowsResponse(BaseModel):
     windows: list[MaintenanceWindowOut]
     active: bool
+
+
+# --- Sprint 16: users, sessions and the audit log -------------------------------
+
+USERNAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._@-]{1,62}$"
+ROLE_PATTERN = r"^(viewer|dba|admin)$"
+
+
+class CurrentUserOut(BaseModel):
+    username: str
+    role: str  # viewer | dba | admin
+    kind: str = "user"  # user | api-token
+    must_change_password: bool = False
+
+
+class AuthStatus(BaseModel):
+    setup_required: bool
+    # The setup screen needs APP_AUTH_TOKEN as proof of access.
+    setup_possible: bool
+    user: CurrentUserOut | None = None
+    session_idle_minutes: int
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class SetupRequest(BaseModel):
+    setup_token: str = Field(min_length=1, max_length=512)
+    username: str = Field(pattern=USERNAME_PATTERN)
+    display_name: str | None = Field(default=None, max_length=120)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=1, max_length=256)
+
+
+class UserOut(BaseModel):
+    id: uuid.UUID
+    username: str
+    display_name: str | None = None
+    role: str
+    disabled: bool
+    must_change_password: bool
+    created_at: datetime
+    updated_at: datetime
+    last_login_at: datetime | None = None
+
+
+class UsersResponse(BaseModel):
+    users: list[UserOut]
+
+
+class UserCreate(BaseModel):
+    username: str = Field(pattern=USERNAME_PATTERN)
+    display_name: str | None = Field(default=None, max_length=120)
+    role: str = Field(pattern=ROLE_PATTERN)
+    # A one-time password the admin hands over; the user must change it at
+    # the first login.
+    password: str = Field(min_length=1, max_length=256)
+
+
+class UserUpdate(BaseModel):
+    display_name: str | None = Field(default=None, max_length=120)
+    role: str | None = Field(default=None, pattern=ROLE_PATTERN)
+    disabled: bool | None = None
+
+
+class PasswordReset(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+
+
+class AuditEntryOut(BaseModel):
+    id: int
+    at: datetime
+    username: str
+    actor_kind: str  # user | api-token | system
+    target_id: uuid.UUID | None = None
+    target_name: str | None = None
+    action: str
+    detail: str | None = None
+    result: str  # ok | failed | refused
+    error: str | None = None
+    applied_action_id: uuid.UUID | None = None
+    # The linked reversible change, if any: its state now, and whether it
+    # can still be undone from the Audit log screen.
+    applied_action_status: str | None = None
+    can_undo: bool = False
+
+
+class AuditLogResponse(BaseModel):
+    entries: list[AuditEntryOut]
+    # A full page came back: there may be older entries (pass before_id).
+    has_more: bool
+
+
+# --- Sprint 16: fleet ------------------------------------------------------------
+
+
+class FleetFinding(BaseModel):
+    id: str
+    title: str
+    severity: str
+    category: str
+
+
+class FleetTarget(BaseModel):
+    id: uuid.UUID
+    name: str
+    host: str
+    dbname: str
+    read_only: bool
+    # False = collection paused on the Connections screen.
+    active: bool
+    # healthy | attention | critical | unknown — from the stored findings and
+    # the last collection (a target that can't be reached is critical).
+    health: str
+    reachable: bool | None = None
+    critical_count: int
+    attention_count: int
+    top_finding: FleetFinding | None = None
+    pg_version: str | None = None
+    pg_major: int | None = None
+    eol_date: str | None = None
+    # supported | ending (within 180 days) | eol | unknown
+    eol_status: str
+    size_bytes: int | None = None
+    last_collected_at: datetime | None = None
+    last_collection_status: str | None = None
+
+
+class FleetResponse(BaseModel):
+    targets: list[FleetTarget]
+
+
+class FleetConfigDiffRow(BaseModel):
+    name: str
+    category: str | None = None
+    left: str | None = None  # None = not set / not present on that side
+    right: str | None = None
+    left_source: str | None = None
+    right_source: str | None = None
+    # A value that can hold a password or a command line is compared but
+    # not shown.
+    hidden: bool = False
+
+
+class FleetConfigDiffResponse(BaseModel):
+    left_name: str
+    right_name: str
+    left_version: str | None = None
+    right_version: str | None = None
+    settings: list[FleetConfigDiffRow]
+    extensions: list[FleetConfigDiffRow]
+    same_settings_count: int
+    errors: list[str] = []
+
+
+# --- Sprint 16: safe-action pipeline ------------------------------------------------
+
+
+class ActionPreviewStep(BaseModel):
+    statement: str
+    rollback: str | None = None
+    # What is checked after this statement runs.
+    verify: str
+    # create_index | drop_index | alter_table
+    kind: str
+
+
+class ActionPreview(BaseModel):
+    steps: list[ActionPreviewStep]
+    reversible: bool
+    notes: list[str] = []
+
+
+class ActionStepResult(BaseModel):
+    statement: str
+    applied_action_id: uuid.UUID | None = None
+    verified: bool | None = None
+    verify_message: str | None = None
+
+
+class ActionRunResult(BaseModel):
+    ok: bool
+    message: str
+    steps: list[ActionStepResult] = []
+
+
+# --- Sprint 16: assistant -----------------------------------------------------------
+
+
+class AssistantRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=500)
+    # The browser's offset from UTC in minutes (JS getTimezoneOffset() * -1),
+    # so "03:12" means 03:12 where the user is.
+    tz_offset_minutes: int = Field(default=0, ge=-14 * 60, le=14 * 60)
+
+
+class AssistantIndexCheck(BaseModel):
+    ddl: str
+    # recommended | mixed | no_gain | unused | not_checked | error
+    verdict: str
+    weighted_improvement_pct: float | None = None
+    message: str | None = None
+
+
+class AssistantResponse(BaseModel):
+    job_id: str
+    status: str  # pending | done | error
+    answer: str | None = None
+    window_start: datetime | None = None
+    window_end: datetime | None = None
+    facts: str | None = None
+    provider: str | None = None
+    masked: bool = False
+    index_checks: list[AssistantIndexCheck] = []
+    error: str | None = None

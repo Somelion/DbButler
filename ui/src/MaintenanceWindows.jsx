@@ -5,6 +5,7 @@ import { Wrench } from "lucide-react";
 import { api } from "./api";
 import { targetKey } from "./queryClient";
 import { Alert, Dialog, Field } from "./components";
+import { useCan } from "./CurrentUser";
 import styles from "./MaintenanceWindows.module.css";
 
 const windowsKey = (targetId) => targetKey(targetId, "maintenance-windows");
@@ -54,6 +55,10 @@ export default function MaintenanceWindowsButton({ targetId }) {
   const [open, setOpen] = useState(false);
   const { data } = useMaintenanceWindows(targetId);
   const active = Boolean(data?.active);
+  // Planning a window needs the dba role (Sprint 16); the banner above
+  // still tells everyone a window is open.
+  const canWrite = useCan("dba");
+  if (!canWrite) return null;
   return (
     <>
       <button

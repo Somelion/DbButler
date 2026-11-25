@@ -14,6 +14,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException
 
+from app.auth import requires_role
 from app.crypto import decrypt, encrypt
 from app.db.store import store_conn
 from app.forecasting import fit_linear_trend
@@ -129,6 +130,7 @@ def _stored_token(target_id: uuid.UUID, url: str) -> str | None:
 
 
 @router.post("/{target_id}/host-source/test", response_model=HostSourceTestResult)
+@requires_role("admin")
 def test_host_source(target_id: uuid.UUID, payload: HostSourceUpdate):
     """Tests a candidate source without saving it. A blank token means the
     saved one (if the URL is unchanged)."""
@@ -138,6 +140,7 @@ def test_host_source(target_id: uuid.UUID, payload: HostSourceUpdate):
 
 
 @router.put("/{target_id}/host-source", response_model=HostSourceOut)
+@requires_role("admin")
 def save_host_source(target_id: uuid.UUID, payload: HostSourceUpdate):
     url, instance, mountpoint = _clean(payload)
     with store_conn() as conn, conn.cursor() as cur:
@@ -180,6 +183,7 @@ def save_host_source(target_id: uuid.UUID, payload: HostSourceUpdate):
 
 
 @router.delete("/{target_id}/host-source", status_code=204)
+@requires_role("admin")
 def delete_host_source(target_id: uuid.UUID):
     with store_conn() as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM host_metric_sources WHERE target_id = %s", (target_id,))

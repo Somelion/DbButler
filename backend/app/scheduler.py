@@ -205,6 +205,12 @@ HARDWARE_PROFILES_KEEP = 20
 # Weekly health reports are small and are the long view the 30-day history
 # can't give, so a year of them is kept.
 REPORT_RETENTION_DAYS = 366
+# The audit log (Sprint 16): who did what. A year, like the reports — long
+# enough for a yearly review, short enough not to grow without end.
+AUDIT_LOG_RETENTION_DAYS = 366
+# Login sessions end by themselves (idle timeout, SESSION_MAX_HOURS); the
+# row of an ended session is removed a day later.
+SESSION_RETENTION_DAYS = 1
 
 # Every store table run_retention_cycle prunes, in the order it runs them.
 # %(days)s is the table's retention; a statement with %(target_id)s runs once
@@ -340,6 +346,17 @@ RETENTION_RULES: list[tuple[str, str, int]] = [
         RETENTION_DAYS,
     ),
     (
+        "audit_log",
+        "DELETE FROM audit_log WHERE at < now() - (%(days)s * interval '1 day')",
+        AUDIT_LOG_RETENTION_DAYS,
+    ),
+    (
+        "user_sessions",
+        "DELETE FROM user_sessions WHERE expires_at < now() - (%(days)s * interval '1 day') "
+        "OR last_seen_at < now() - (%(days)s * interval '1 day')",
+        SESSION_RETENTION_DAYS,
+    ),
+    (
         "hardware_profiles",
         "DELETE FROM hardware_profiles WHERE id IN ("
         "SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY target_id ORDER BY created_at DESC) AS rn "
@@ -353,6 +370,9 @@ RETENTION_EXEMPT_TABLES = frozenset(
     {
         "targets",
         "pgbouncer_connections",
+        # Local users (Sprint 16): disabled, never deleted, so the audit log
+        # keeps a name for everything.
+        "users",
         # One row per target: where its host metrics come from (Sprint 14).
         "host_metric_sources",
         # One row per target each: where its server log and its backup

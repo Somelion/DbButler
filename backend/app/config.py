@@ -48,10 +48,25 @@ class Settings(BaseSettings):
     # should set a real secret_key instead of flipping this.
     allow_insecure_secret_key: bool = False
 
-    # Required for the API to serve any /api/* request — see app/auth.py.
-    # Empty by default so a misconfigured deployment fails loudly (503)
-    # instead of silently serving every request unauthenticated.
+    # Sprint 16: people log in as local users (app/users.py). AUTH_TOKEN
+    # stays as an API token for scripts (it acts as an admin and shows as
+    # "api-token" in the audit log) and as the proof of access the one-time
+    # setup screen asks for. Optional: leave it empty to allow user logins
+    # only (then the first admin must come from ADMIN_USERNAME/PASSWORD).
     auth_token: str = ""
+
+    # The first admin, created once at startup while there are no users.
+    # Ignored after that; remove the password from .env once you've logged in.
+    admin_username: str = ""
+    admin_password: str = ""
+
+    # A login session ends after this long without a request, and at the
+    # latest this many hours after logging in.
+    session_idle_minutes: int = 30
+    session_max_hours: int = 12
+    # The session cookie is marked Secure when the request came over HTTPS
+    # (nginx sets X-Forwarded-Proto). Set true to always mark it Secure.
+    session_cookie_always_secure: bool = False
 
     # Separate, narrower tokens for the machine integrations (app/auth.py):
     # MCP_TOKEN opens only the read-only MCP endpoint (/api/mcp) an AI agent
@@ -104,15 +119,15 @@ if settings.secret_key == INSECURE_DEFAULT_SECRET_KEY and not settings.allow_ins
         "in .env to bypass this check."
     )
 
-# An empty token is left to app/auth.py, which fails closed (503 on every
-# request) — but a token that's set to a known or trivially short value
+# An empty token just means "no API token" (Sprint 16: people log in as
+# users) — but a token that's set to a known or trivially short value
 # would silently "work", so it's refused at startup instead.
 if settings.auth_token and (
     settings.auth_token in KNOWN_INSECURE_AUTH_TOKENS or len(settings.auth_token) < MIN_AUTH_TOKEN_LENGTH
 ):
     raise RuntimeError(
-        f"AUTH_TOKEN is a well-known default or shorter than {MIN_AUTH_TOKEN_LENGTH} characters. It's the "
-        "only thing protecting the API, so it must be a long random value. Set APP_AUTH_TOKEN in .env, "
+        f"AUTH_TOKEN is a well-known default or shorter than {MIN_AUTH_TOKEN_LENGTH} characters. It's an "
+        "admin-level API token, so it must be a long random value. Set APP_AUTH_TOKEN in .env, "
         "e.g.:\n"
         "    openssl rand -hex 32"
     )

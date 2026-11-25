@@ -65,7 +65,14 @@ function groupFindings(findings) {
   return order.map((label) => ({ label, findings: byLabel.get(label) }));
 }
 
-export default function TableHealthDetail({ targetId, detail, onArchive, onApply, firstSeenByFindingId = {} }) {
+export default function TableHealthDetail({
+  targetId,
+  detail,
+  onArchive,
+  onApply,
+  onPreview,
+  firstSeenByFindingId = {},
+}) {
   const findingStates = useFindingStates(targetId);
   const { t } = useTranslation("tableHealth");
   const { findings, columns, storage, autovacuum } = detail;
@@ -251,6 +258,7 @@ export default function TableHealthDetail({ targetId, detail, onArchive, onApply
                     finding={finding}
                     onArchive={() => onArchive(finding)}
                     onApply={onApply && isApplyable(finding.recommended_ddl) ? () => onApply(finding) : undefined}
+                    onPreview={onPreview ? () => onPreview(finding) : undefined}
                     firstSeenAt={firstSeenByFindingId[finding.id]}
                     lifecycleTargetId={targetId}
                     state={findingStates[finding.id]}

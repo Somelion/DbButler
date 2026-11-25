@@ -416,9 +416,10 @@ export default function Advisor({ targetId }) {
   // there, only CREATE/DROP INDEX CONCURRENTLY get the button (an index
   // bloat finding's REINDEX is copy-and-run), and none on a read-only target.
   const handleApply = (finding) =>
-    api.applyIndexFinding(targetId, finding.id).then(() => {
+    api.applyIndexFinding(targetId, finding.id).then((result) => {
       removeFinding("index", finding.id);
       queryClient.invalidateQueries({ queryKey: targetKey(targetId, "index-testing") });
+      return result;
     });
 
   // Covering Index Candidates' "Analyze with AI" panel can produce a
@@ -546,6 +547,7 @@ export default function Advisor({ targetId }) {
                           ? () => handleApply(finding)
                           : undefined
                       }
+                      onPreview={() => api.previewIndexFinding(targetId, finding.id)}
                       onApplyAnalysis={
                         tab === "index" && !readOnly
                           ? (analysisId) => handleApplyAnalysis(finding, analysisId)

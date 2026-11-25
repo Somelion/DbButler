@@ -30,11 +30,21 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+    # Named so the offline bundle (scripts/make-offline-bundle.sh) can save
+    # and load it; an offline install runs it without building.
+    image: dbbutler-backend:${DBBUTLER_IMAGE_TAG:-local}
     environment:
       STORE_DATABASE_URL: postgresql://${STORE_POSTGRES_USER:-pgdba}:${STORE_POSTGRES_PASSWORD:-pgdba}@pgdba-store:5432/${STORE_POSTGRES_DB:-pgdba_store}
       SECRET_KEY: ${APP_SECRET_KEY:-dev-only-insecure-key-change-me}
       ALLOW_INSECURE_SECRET_KEY: ${APP_ALLOW_INSECURE_SECRET_KEY:-false}
       AUTH_TOKEN: ${APP_AUTH_TOKEN:-}
+      # Local users (Sprint 16): the first admin, created once while there
+      # are no users; and how long a login lasts.
+      ADMIN_USERNAME: ${APP_ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
+      SESSION_IDLE_MINUTES: ${APP_SESSION_IDLE_MINUTES:-30}
+      SESSION_MAX_HOURS: ${APP_SESSION_MAX_HOURS:-12}
+      SESSION_COOKIE_ALWAYS_SECURE: ${APP_SESSION_COOKIE_ALWAYS_SECURE:-false}
       # Optional machine integrations, each off until its token is set.
       MCP_TOKEN: ${APP_MCP_TOKEN:-}
       METRICS_TOKEN: ${APP_METRICS_TOKEN:-}
@@ -72,6 +82,7 @@ services:
 
   pgdba-ui:
     build: ./ui
+    image: dbbutler-ui:${DBBUTLER_IMAGE_TAG:-local}
     environment:
       LOG_TO_FILE: ${LOG_TO_FILE:-false}
       # HTTPS (ui/30-tls.sh): served on 443 inside the container as soon as

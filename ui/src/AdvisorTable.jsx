@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "./api";
+import { useCan } from "./CurrentUser";
 import { formatBytes, formatRelativeTime } from "./format";
 import { dateInputValue, priorityReason, snoozeUntilIso, useInvalidateFindingViews } from "./findingLifecycle";
 import { Alert, SeverityBadge, SortHeader, TableScroll, useConfirm } from "./components";
@@ -32,6 +33,7 @@ function sortFindings(findings, sortKey, sortDir, firstSeen) {
 export default function AdvisorTable({ targetId, findings, firstSeen, states, onRemoved }) {
   const { t } = useTranslation("priorities");
   const confirm = useConfirm();
+  const canWrite = useCan("dba");
   const invalidate = useInvalidateFindingViews(targetId);
   const [sortKey, setSortKey] = useState("score");
   const [sortDir, setSortDir] = useState("desc");
@@ -91,6 +93,8 @@ export default function AdvisorTable({ targetId, findings, firstSeen, states, on
 
   return (
     <div className={styles.wrap}>
+      {/* Snooze and archive need the dba role (Sprint 16). */}
+      {canWrite && (
       <div className={styles.bulkBar} aria-live="polite">
         <span className={styles.selectedCount}>{t("bulk.selected", { count: chosen.length })}</span>
         <label className={styles.snoozeLabel}>
@@ -114,6 +118,7 @@ export default function AdvisorTable({ targetId, findings, firstSeen, states, on
           {t("bulk.archive")}
         </button>
       </div>
+      )}
       {error && <Alert tone="critical">{error}</Alert>}
       <TableScroll label={t("table.label")}>
         <table className={tableStyles.table}>

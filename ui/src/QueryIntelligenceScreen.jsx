@@ -4,6 +4,7 @@ import QueryIntelligence from "./QueryIntelligence";
 import QueryDetail from "./QueryDetail";
 import ExplainView from "./ExplainView";
 import QueryAnalysisModal from "./QueryAnalysisModal";
+import { useCan } from "./CurrentUser";
 
 // ?query=<queryid> opens one statement's detail (Sprint 13), so the view can
 // be reloaded or shared. The id stays a decimal string throughout: a 64-bit
@@ -14,6 +15,9 @@ const readQueryId = (searchParams) => {
 };
 
 export default function QueryIntelligenceScreen({ targetId }) {
+  // EXPLAIN runs the statement's plan on the database and AI Analysis is an
+  // AI run: both need the dba role (Sprint 16), so a viewer doesn't see them.
+  const canRun = useCan("dba");
   const [seedQuery, setSeedQuery] = useState(null);
   const [analysisQuery, setAnalysisQuery] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -34,27 +38,35 @@ export default function QueryIntelligenceScreen({ targetId }) {
     <>
       <QueryIntelligence
         targetId={targetId}
-        onExplain={(query) => setSeedQuery(query)}
-        onAnalyzeWithAi={(query) => setAnalysisQuery(query)}
+        onExplain={canRun ? (query) => setSeedQuery(query) : undefined}
+        onAnalyzeWithAi={canRun ? (query) => setAnalysisQuery(query) : undefined}
         onOpenDetail={setDetailId}
       />
-      <ExplainView targetId={targetId} seedQuery={seedQuery} onSeedConsumed={() => setSeedQuery(null)} />
+      {canRun && <ExplainView targetId={targetId} seedQuery={seedQuery} onSeedConsumed={() => setSeedQuery(null)} />}
       {detailId && (
         <QueryDetail
           targetId={targetId}
           queryid={detailId}
           onClose={() => setDetailId(null)}
-          onExplain={(query) => {
-            setDetailId(null);
-            setSeedQuery(query);
-          }}
-          onAnalyzeWithAi={(query) => {
-            setDetailId(null);
-            setAnalysisQuery(query);
-          }}
+          onExplain={
+            canRun
+              ? (query) => {
+                  setDetailId(null);
+                  setSeedQuery(query);
+                }
+              : undefined
+          }
+          onAnalyzeWithAi={
+            canRun
+              ? (query) => {
+                  setDetailId(null);
+                  setAnalysisQuery(query);
+                }
+              : undefined
+          }
         />
       )}
-      {analysisQuery && (
+      {canRun && analysisQuery && (
         <QueryAnalysisModal targetId={targetId} query={analysisQuery} onClose={() => setAnalysisQuery(null)} />
       )}
     </>

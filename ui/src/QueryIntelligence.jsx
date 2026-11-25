@@ -217,16 +217,20 @@ export default function QueryIntelligence({ targetId, onExplain, onAnalyzeWithAi
                           {t("intelligence.details")}
                         </button>
                       )}
-                      <button type="button" className="button-secondary button-sm" onClick={() => onExplain?.(q.query)}>
-                        {t("intelligence.loadIntoExplain")}
-                      </button>
-                      <button
-                        type="button"
-                        className="button-secondary button-sm"
-                        onClick={() => onAnalyzeWithAi?.(q.query)}
-                      >
-                        {t("intelligence.analyzeWithAi")}
-                      </button>
+                      {onExplain && (
+                        <button type="button" className="button-secondary button-sm" onClick={() => onExplain(q.query)}>
+                          {t("intelligence.loadIntoExplain")}
+                        </button>
+                      )}
+                      {onAnalyzeWithAi && (
+                        <button
+                          type="button"
+                          className="button-secondary button-sm"
+                          onClick={() => onAnalyzeWithAi(q.query)}
+                        >
+                          {t("intelligence.analyzeWithAi")}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

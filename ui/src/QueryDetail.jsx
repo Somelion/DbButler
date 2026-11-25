@@ -94,14 +94,18 @@ export default function QueryDetail({ targetId, queryid, onClose, onExplain, onA
   const planMean = live?.total_plan_ms != null && live.calls ? live.total_plan_ms / live.calls : null;
   const tail = live?.stddev_exec_ms != null ? live.mean_exec_ms + 2 * live.stddev_exec_ms : null;
 
-  const footer = live && (
+  const footer = live && (onExplain || onAnalyzeWithAi) && (
     <>
-      <button type="button" className="button-secondary" onClick={() => onExplain?.(live.query)}>
-        {t("intelligence.loadIntoExplain")}
-      </button>
-      <button type="button" className="button-secondary" onClick={() => onAnalyzeWithAi?.(live.query)}>
-        {t("intelligence.analyzeWithAi")}
-      </button>
+      {onExplain && (
+        <button type="button" className="button-secondary" onClick={() => onExplain(live.query)}>
+          {t("intelligence.loadIntoExplain")}
+        </button>
+      )}
+      {onAnalyzeWithAi && (
+        <button type="button" className="button-secondary" onClick={() => onAnalyzeWithAi(live.query)}>
+          {t("intelligence.analyzeWithAi")}
+        </button>
+      )}
     </>
   );
 

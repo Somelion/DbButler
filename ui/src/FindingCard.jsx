@@ -9,6 +9,7 @@ import { Alert, Badge, CopyButton, SeverityBadge, useConfirm } from "./component
 import tableStyles from "./components/Table.module.css";
 import IndexCoverageAnalysisPanel from "./IndexCoverageAnalysisPanel";
 import FindingStateDialog from "./FindingStateDialog";
+import { useCan } from "./CurrentUser";
 import { findingMarkdown, isSnoozed, priorityReason } from "./findingLifecycle";
 import styles from "./FindingCard.module.css";
 
@@ -47,6 +48,7 @@ export default function FindingCard({
   onArchive,
   onRestore,
   onApply,
+  onPreview,
   onApplyAnalysis,
   navigateTo,
   navigateLabel,
@@ -68,8 +70,11 @@ export default function FindingCard({
   const [applyError, setApplyError] = useState(null);
   const [vacuuming, setVacuuming] = useState(false);
   const [vacuumError, setVacuumError] = useState(null);
-  const canApply = Boolean(onApply && finding.recommended_ddl);
-  const canVacuum = Boolean(onVacuum && finding.schema_name && finding.table_name);
+  // Every change and every finding decision needs the dba role (Sprint 16);
+  // a viewer sees the finding and its suggested SQL, not the buttons.
+  const canWrite = useCan("dba");
+  const canApply = Boolean(canWrite && onApply && finding.recommended_ddl);
+  const canVacuum = Boolean(canWrite && onVacuum && finding.schema_name && finding.table_name);
   // A finding that suggests an index can hand it to What-if Indexes, which
   // costs it against the tracked workload with HypoPG before anyone builds it.
   const routeTargetId = useParams().targetId;
@@ -87,13 +92,30 @@ export default function FindingCard({
   // exact statement shown. A DROP INDEX also shows what it saves, how long
   // the "unused" verdict is based on, and how to undo it (Sprint 9).
   const isDrop = /^\s*DROP\s+INDEX/i.test(finding.recommended_ddl ?? "");
+  // Sprint 16, the safe-action pipeline: preview SQL -> confirm -> run ->
+  // save rollback -> verify. The preview comes from the backend (the same
+  // plan Apply runs), with the rollback it will save for each statement and
+  // the check it makes afterwards.
   const handleApply = async () => {
+    let preview = null;
+    if (onPreview) {
+      setApplying(true);
+      setApplyError(null);
+      try {
+        preview = await onPreview();
+      } catch (err) {
+        setApplyError(err.message);
+        setApplying(false);
+        return;
+      }
+      setApplying(false);
+    }
     const ok = await confirm({
       title: isDrop ? t("applyConfirm.dropTitle") : t("applyConfirm.title"),
       message: (
         <div className={styles.confirmBody}>
           <p>{t("applyConfirm.message")}</p>
-          <pre className={styles.code}>{finding.recommended_ddl}</pre>
+          {preview ? <PreviewSteps preview={preview} /> : <pre className={styles.code}>{finding.recommended_ddl}</pre>}
           {isDrop && <DropDetails context={finding.drop_context} />}
         </div>
       ),
@@ -104,7 +126,12 @@ export default function FindingCard({
     setApplying(true);
     setApplyError(null);
     try {
-      await onApply();
+      const result = await onApply();
+      // Ran, but the check afterwards didn't find the change in place.
+      if (result && result.ok === false) {
+        const failed = (result.steps ?? []).filter((s) => s.verified === false).map((s) => s.verify_message);
+        setApplyError([result.message, ...failed].join(" "));
+      }
     } catch (err) {
       setApplyError(err.message);
     } finally {
@@ -176,17 +203,17 @@ export default function FindingCard({
               label={tp("copyIssue")}
             />
           )}
-          {lifecycleTargetId && (
+          {canWrite && lifecycleTargetId && (
             <button type="button" className="button-secondary button-sm" onClick={() => setTracking(true)}>
               {tp("track")}
             </button>
           )}
-          {onArchive && (
+          {canWrite && onArchive && (
             <button type="button" className="button-secondary button-sm" onClick={onArchive}>
               {t("common:actions.archive")}
             </button>
           )}
-          {onRestore && (
+          {canWrite && onRestore && (
             <button type="button" className="button-secondary button-sm" onClick={onRestore}>
               {t("common:actions.restore")}
             </button>
@@ -321,7 +348,7 @@ export default function FindingCard({
         </ul>
       )}
 
-      {finding.id.startsWith("covering-index-") && targetId && onApplyAnalysis && (
+      {canWrite && finding.id.startsWith("covering-index-") && targetId && onApplyAnalysis && (
         <IndexCoverageAnalysisPanel targetId={targetId} findingId={finding.id} onApplyAnalysis={onApplyAnalysis} />
       )}
 
@@ -351,6 +378,33 @@ export default function FindingCard({
         />
       )}
     </article>
+  );
+}
+
+// The safe-action preview in the Apply confirmation: each statement, the
+// rollback saved before it runs, and the check after it.
+function PreviewSteps({ preview }) {
+  const { t } = useTranslation("findings");
+  return (
+    <div className={styles.preview}>
+      {preview.steps.map((step) => (
+        <div key={step.statement} className={styles.previewStep}>
+          <pre className={styles.code}>{step.statement}</pre>
+          <p className={styles.previewLine}>
+            <strong>{t("preview.rollback")}</strong>{" "}
+            {step.rollback ? <code>{step.rollback}</code> : t("preview.noRollback")}
+          </p>
+          <p className={styles.previewLine}>
+            <strong>{t("preview.verify")}</strong> {step.verify}
+          </p>
+        </div>
+      ))}
+      {preview.notes.map((note) => (
+        <p key={note} className={styles.previewLine}>
+          {note}
+        </p>
+      ))}
+    </div>
   );
 }
 

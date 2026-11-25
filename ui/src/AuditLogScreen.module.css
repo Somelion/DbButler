@@ -1,0 +1,37 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  padding: var(--space-14) var(--space-16);
+}
+
+.filters > div {
+  flex: 1 1 180px;
+}
+
+.sub {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.detail {
+  max-width: 60ch;
+  overflow-wrap: anywhere;
+}
+
+.action {
+  font-weight: var(--weight-semibold);
+}
+
+.error {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--critical-text, var(--critical));
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-14);
+}

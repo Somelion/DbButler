@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Query
 from psycopg.types.json import Jsonb
 
 from app.db.store import store_conn
+from app.logging_setup import audit
 from app.priority import ACTIONABLE_SEVERITIES, top_findings
 from app.routers.advisor_archive import archive_findings
 from app.schemas import (
@@ -171,6 +172,7 @@ def save_finding_state(target_id: uuid.UUID, finding_id: str, payload: FindingSt
         cur.execute(STATE_UPSERT_SQL, params)
         row = cur.fetchone()
         conn.commit()
+    audit("track finding", target_id, finding_id)
     return _row_to_state(row)
 
 
@@ -180,6 +182,7 @@ def clear_finding_state(target_id: uuid.UUID, finding_id: str):
     with store_conn() as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM finding_states WHERE target_id = %s AND finding_id = %s", (target_id, finding_id))
         conn.commit()
+    audit("clear finding state", target_id, finding_id)
 
 
 @router.post("/{target_id}/finding-states/bulk", response_model=BulkFindingResult)
@@ -207,6 +210,7 @@ def bulk_finding_action(target_id: uuid.UUID, payload: BulkFindingAction):
             conn.commit()
     else:
         raise HTTPException(status_code=400, detail="action must be 'snooze' or 'archive'.")
+    audit(f"{payload.action} findings", target_id, f"{len(payload.findings)} findings")
     return BulkFindingResult(action=payload.action, count=len(payload.findings))
 
 

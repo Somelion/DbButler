@@ -1,4 +1,6 @@
 {
+  "adminOnly": "Only an admin can add or change connections. You can switch between them here.",
+  "adminOnlyEmpty": "No databases yet. Ask an admin to add one.",
   "addAnother": "Add another connection",
   "testing": "Testing…",
   "testConnection": "Test connection",

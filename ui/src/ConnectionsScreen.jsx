@@ -7,6 +7,7 @@ import HostMetricsSettings from "./HostMetricsSettings";
 import LogSourceSettings from "./LogSourceSettings";
 import BackupSourceSettings from "./BackupSourceSettings";
 import CollapsibleGroup from "./CollapsibleGroup";
+import { useCan } from "./CurrentUser";
 import SchemaPicker from "./SchemaPicker";
 import { Alert, Badge, Card, CopyButton, Field, severityMeta, useConfirm } from "./components";
 import tone from "./components/tone.module.css";
@@ -63,10 +64,18 @@ function useFocusWhen(active) {
 
 export default function ConnectionsScreen({ targets, activeTargetId, onCreated, onRemoved, onUpdated, onSelect }) {
   const { t } = useTranslation("connections");
+  // Connections are DbButler's own setup: only an admin adds or changes
+  // them (Sprint 16). Everyone else sees the list and can switch database.
+  const isAdmin = useCan("admin");
   const [showForm, setShowForm] = useState(targets.length === 0);
 
   return (
     <div className={styles.screen}>
+      {!isAdmin && (
+        <Alert tone="info" compact>
+          {targets.length === 0 ? t("adminOnlyEmpty") : t("adminOnly")}
+        </Alert>
+      )}
       {targets.length > 0 && (
         <div className={styles.list}>
           {targets.map((target) => (
@@ -74,6 +83,7 @@ export default function ConnectionsScreen({ targets, activeTargetId, onCreated, 
               key={target.id}
               target={target}
               isActive={target.id === activeTargetId}
+              isAdmin={isAdmin}
               onSelect={() => onSelect(target.id)}
               onRemoved={() => onRemoved(target.id)}
               onUpdated={(updated) => onUpdated(target.id, updated)}
@@ -82,7 +92,7 @@ export default function ConnectionsScreen({ targets, activeTargetId, onCreated, 
         </div>
       )}
 
-      {showForm ? (
+      {!isAdmin ? null : showForm ? (
         <ConnectionForm
           onSaved={(created) => {
             onCreated(created);
@@ -248,7 +258,7 @@ function TestResultBanner({ result }) {
   );
 }
 
-function ConnectionCard({ target, isActive, onSelect, onRemoved, onUpdated }) {
+function ConnectionCard({ target, isActive, isAdmin, onSelect, onRemoved, onUpdated }) {
   const { t } = useTranslation("connections");
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
@@ -455,14 +465,16 @@ function ConnectionCard({ target, isActive, onSelect, onRemoved, onUpdated }) {
             ) : (
               <div className={styles.nameRow}>
                 <h2 className={styles.name}>{target.name}</h2>
-                <button
-                  type="button"
-                  className="button-link"
-                  onClick={() => setRenaming(true)}
-                  aria-label={t("card.renameAria", { name: target.name })}
-                >
-                  {t("card.rename")}
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className="button-link"
+                    onClick={() => setRenaming(true)}
+                    aria-label={t("card.renameAria", { name: target.name })}
+                  >
+                    {t("card.rename")}
+                  </button>
+                )}
                 {!target.is_active && <Badge tone="neutral">{t("card.paused")}</Badge>}
                 {target.read_only && <Badge tone="info">{t("card.readOnlyBadge")}</Badge>}
                 {target.role_is_superuser && <Badge tone="attention">{t("card.superuserBadge")}</Badge>}
@@ -551,7 +563,7 @@ function ConnectionCard({ target, isActive, onSelect, onRemoved, onUpdated }) {
               {t("common:actions.cancel")}
             </button>
           </form>
-        ) : (
+        ) : !isAdmin ? null : (
           <div className={styles.actions}>
             <button type="button" className="button-secondary" onClick={handleRetest} disabled={busy}>
               {busy ? t("card.working") : t("testAgain")}
@@ -621,34 +633,40 @@ function ConnectionCard({ target, isActive, onSelect, onRemoved, onUpdated }) {
                 ? t("card.watching", { schemas: target.allowed_schemas.join(", ") })
                 : t("card.watchingAll")}
             </span>
-            <button
-              type="button"
-              className="button-link"
-              onClick={() => setEditingSchemas(true)}
-              title={t("card.editSchemasTitle")}
-              aria-label={t("card.editSchemasAria", { name: target.name })}
-            >
-              {t("card.edit")}
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                className="button-link"
+                onClick={() => setEditingSchemas(true)}
+                title={t("card.editSchemasTitle")}
+                aria-label={t("card.editSchemasAria", { name: target.name })}
+              >
+                {t("card.edit")}
+              </button>
+            )}
           </div>
         )}
       </Card>
 
-      <CollapsibleGroup label={t("card.pgbouncerGroup")} defaultExpanded={false}>
-        <PgBouncerSettings targetId={target.id} targetName={target.name} />
-      </CollapsibleGroup>
+      {isAdmin && (
+        <>
+          <CollapsibleGroup label={t("card.pgbouncerGroup")} defaultExpanded={false}>
+            <PgBouncerSettings targetId={target.id} targetName={target.name} />
+          </CollapsibleGroup>
 
-      <CollapsibleGroup label={t("host.group")} defaultExpanded={false}>
-        <HostMetricsSettings targetId={target.id} />
-      </CollapsibleGroup>
+          <CollapsibleGroup label={t("host.group")} defaultExpanded={false}>
+            <HostMetricsSettings targetId={target.id} />
+          </CollapsibleGroup>
 
-      <CollapsibleGroup label={t("logs.group")} defaultExpanded={false}>
-        <LogSourceSettings targetId={target.id} />
-      </CollapsibleGroup>
+          <CollapsibleGroup label={t("logs.group")} defaultExpanded={false}>
+            <LogSourceSettings targetId={target.id} />
+          </CollapsibleGroup>
 
-      <CollapsibleGroup label={t("backup.group")} defaultExpanded={false}>
-        <BackupSourceSettings targetId={target.id} />
-      </CollapsibleGroup>
+          <CollapsibleGroup label={t("backup.group")} defaultExpanded={false}>
+            <BackupSourceSettings targetId={target.id} />
+          </CollapsibleGroup>
+        </>
+      )}
     </div>
   );
 }

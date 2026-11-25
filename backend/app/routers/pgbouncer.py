@@ -2,6 +2,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException
 
+from app.auth import requires_role
 from app.crypto import decrypt, encrypt
 from app.db.store import store_conn
 from app.logging_setup import audit
@@ -38,6 +39,7 @@ def get_pgbouncer_connection(target_id: uuid.UUID):
 
 
 @router.post("/{target_id}/pgbouncer/test", response_model=PgBouncerTestResult)
+@requires_role("admin")
 def test_candidate_pgbouncer_connection(target_id: uuid.UUID, payload: PgBouncerConnectionCreate):
     """Tests a not-yet-saved config, mirroring routers/targets.py's global
     POST /test — target_id is unused here (the candidate config hasn't been
@@ -48,6 +50,7 @@ def test_candidate_pgbouncer_connection(target_id: uuid.UUID, payload: PgBouncer
 
 
 @router.post("/{target_id}/pgbouncer", response_model=PgBouncerConnectionOut, status_code=201)
+@requires_role("admin")
 def save_pgbouncer_connection(target_id: uuid.UUID, payload: PgBouncerConnectionCreate):
     result = test_pgbouncer_connection(payload.host, payload.port, payload.username, payload.password, payload.sslmode)
     with store_conn() as conn, conn.cursor() as cur:
@@ -82,6 +85,7 @@ def save_pgbouncer_connection(target_id: uuid.UUID, payload: PgBouncerConnection
 
 
 @router.post("/{target_id}/pgbouncer/retest", response_model=PgBouncerTestResult)
+@requires_role("admin")
 def retest_pgbouncer_connection(target_id: uuid.UUID):
     with store_conn() as conn, conn.cursor() as cur:
         cur.execute(
@@ -106,6 +110,7 @@ def retest_pgbouncer_connection(target_id: uuid.UUID):
 
 
 @router.delete("/{target_id}/pgbouncer", status_code=204)
+@requires_role("admin")
 def delete_pgbouncer_connection(target_id: uuid.UUID):
     with store_conn() as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM pgbouncer_connections WHERE target_id = %s", (target_id,))

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
+import { useCan } from "./CurrentUser";
 import { formatRelativeTime } from "./format";
 import { Alert, Badge, Card, Checkbox, CopyButton, Field, Skeleton } from "./components";
 import styles from "./Settings.module.css";
@@ -26,12 +27,24 @@ const KNOWN_JOBS = new Set([
   "weekly_report",
 ]);
 
+// Everyone can read the settings; only an admin can change them (Sprint
+// 16). For anyone else the forms are a disabled fieldset — every input and
+// button inside is off at once — and the backend refuses the saves (403).
 export default function Settings() {
+  const { t } = useTranslation("settings");
+  const isAdmin = useCan("admin");
   return (
     <div className={styles.screen}>
-      <SchedulerSettings />
-      <AiProviderSettings />
-      <AlertSettings />
+      {!isAdmin && (
+        <Alert tone="info" compact>
+          {t("adminOnly")}
+        </Alert>
+      )}
+      <fieldset disabled={!isAdmin} className={styles.fieldset}>
+        <SchedulerSettings />
+        <AiProviderSettings />
+        <AlertSettings />
+      </fieldset>
       <IntegrationSettings />
     </div>
   );

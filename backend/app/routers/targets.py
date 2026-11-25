@@ -4,6 +4,7 @@ import psycopg
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, HTTPException
 
+from app.auth import requires_role
 from app.crypto import decrypt, encrypt
 from app.db.store import store_conn
 from app.logging_setup import audit
@@ -70,6 +71,7 @@ def list_targets():
 
 
 @router.post("", response_model=TargetOut, status_code=201)
+@requires_role("admin")
 def create_target(payload: TargetCreate):
     result = test_connection(
         payload.host, payload.port, payload.dbname, payload.username, payload.password, payload.sslmode
@@ -107,6 +109,7 @@ def create_target(payload: TargetCreate):
 
 
 @router.patch("/{target_id}", response_model=TargetOut)
+@requires_role("admin")
 def update_target(target_id: uuid.UUID, payload: TargetUpdate):
     """Rename, pause-resume (is_active), change the login (username and/or
     password) and/or the schema allowlist of a saved connection —
@@ -242,6 +245,7 @@ def update_target(target_id: uuid.UUID, payload: TargetUpdate):
 
 
 @router.delete("/{target_id}", status_code=204)
+@requires_role("admin")
 def delete_target(target_id: uuid.UUID):
     with store_conn() as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM targets WHERE id = %s", (target_id,))
@@ -252,6 +256,7 @@ def delete_target(target_id: uuid.UUID):
 
 
 @router.post("/test", response_model=ConnectionTestResult)
+@requires_role("admin")
 def test_new_connection(payload: ConnectionTestRequest):
     result = test_connection(
         payload.host, payload.port, payload.dbname, payload.username, payload.password, payload.sslmode
@@ -266,6 +271,7 @@ def _list_schemas(conn) -> SchemaListOut:
 
 
 @router.post("/schemas", response_model=SchemaListOut)
+@requires_role("admin")
 def list_new_connection_schemas(payload: ConnectionTestRequest):
     """The schemas of a connection that isn't saved yet (the add-connection
     form), with the credentials typed into it."""
@@ -289,6 +295,7 @@ def list_target_schemas(target_id: uuid.UUID):
 
 
 @router.post("/{target_id}/test", response_model=ConnectionTestResult)
+@requires_role("admin")
 def retest_target(target_id: uuid.UUID):
     with store_conn() as conn, conn.cursor() as cur:
         cur.execute(

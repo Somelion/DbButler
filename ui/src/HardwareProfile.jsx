@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "./api";
 import { targetKey } from "./queryClient";
 import { configTuningKey } from "./ConfigTuning";
+import { useCan } from "./CurrentUser";
 import { Alert, Card, Field, SegmentedControl, Skeleton, Stat, fieldStyles } from "./components";
 import styles from "./HardwareProfile.module.css";
 
@@ -32,8 +33,9 @@ export default function HardwareProfile({ targetId, onSaved }) {
   const profile = profileQuery.data;
 
   // No saved profile yet: go straight into the form (null = "not set",
-  // undefined = still loading).
-  const showForm = editing || profile === null;
+  // undefined = still loading). Saving needs the dba role (Sprint 16).
+  const canWrite = useCan("dba");
+  const showForm = canWrite && (editing || profile === null);
 
   const handleSaved = (saved) => {
     queryClient.setQueryData(profileKey, saved);
@@ -46,6 +48,7 @@ export default function HardwareProfile({ targetId, onSaved }) {
     <Card
       title={t("hardware.title")}
       actions={
+        canWrite &&
         !showForm &&
         profile && (
           <button type="button" className="button-link" onClick={() => setEditing(true)}>
@@ -61,6 +64,7 @@ export default function HardwareProfile({ targetId, onSaved }) {
       )}
 
       {profileQuery.isPending && <Skeleton lines={2} label={t("hardware.loading")} />}
+      {!canWrite && profile === null && <p>{t("common:roleHint.noProfile")}</p>}
 
       {!showForm && profile && (
         <div className={styles.stats}>

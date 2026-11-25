@@ -4,10 +4,10 @@ from datetime import datetime, timezone
 import psycopg
 from fastapi import APIRouter, HTTPException
 
-from app.applied_actions import drop_index_with_rollback
 from app.db.store import store_conn
 from app.logging_setup import audit
 from app.read_only import ensure_writable
+from app.safe_actions import ActionPlanError, StepFailed, plan_statements, run_steps
 from app.schemas import IndexTestingResponse, MaintenanceResult, TrackedIndexOut
 from app.sql_ident import quote_qualified
 from app.target_conn import MAINTENANCE_STATEMENT_TIMEOUT_MS, connect_to_target
@@ -117,11 +117,24 @@ def drop_tracked_index(target_id: uuid.UUID, tracked_id: uuid.UUID):
         with connect_to_target(
             target_id, autocommit=True, statement_timeout_ms=MAINTENANCE_STATEMENT_TIMEOUT_MS, lock_timeout_ms=0
         ) as conn, conn.cursor() as cur:
-            drop_index_with_rollback(cur, target_id, schema_name, index_name, stmt, f"tracked-index-{tracked_id}")
+            # The safe-action pipeline (Sprint 16): definition saved, DROP,
+            # then a check that the index is really gone.
+            steps = plan_statements(cur, [stmt])
+            try:
+                results = run_steps(cur, target_id, steps, f"tracked-index-{tracked_id}")
+            except StepFailed as failed:
+                raise failed.error from failed
+    except ActionPlanError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except psycopg.Error as exc:
         audit("drop tested index", target_id, f"{schema_name}.{index_name}", exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    audit("drop tested index", target_id, f"{schema_name}.{index_name}")
+    audit(
+        "drop tested index",
+        target_id,
+        f"{schema_name}.{index_name}",
+        applied_action_id=results[0].applied_action_id if results else None,
+    )
 
     with store_conn() as conn, conn.cursor() as cur:
         cur.execute("UPDATE tracked_indexes SET dropped_at = now() WHERE id = %s", (tracked_id,))

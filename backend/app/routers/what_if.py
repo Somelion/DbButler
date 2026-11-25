@@ -21,6 +21,7 @@ import uuid
 import psycopg
 from fastapi import APIRouter, HTTPException
 
+from app.auth import requires_role
 from app.db.store import store_conn
 from app.schemas import WhatIfRequest, WhatIfResponse
 from app.sql_ident import quote_ident
@@ -116,6 +117,7 @@ def _validate(request: WhatIfRequest) -> None:
 
 
 @router.post("/{target_id}/what-if", response_model=WhatIfResponse)
+@requires_role("viewer")  # hypothetical indexes in a read-only transaction: nothing changes
 def run_what_if(target_id: uuid.UUID, request: WhatIfRequest):
     _validate(request)
     hours = validate_hours(request.hours)

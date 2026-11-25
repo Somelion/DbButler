@@ -4,6 +4,7 @@ from fastapi import APIRouter
 from psycopg.types.json import Jsonb
 
 from app.db.store import store_conn
+from app.logging_setup import audit
 from app.schemas import ArchivedFindingOut, ArchivedFindingsResponse, IndexFinding
 
 router = APIRouter(prefix="/api/targets", tags=["advisor-archive"])
@@ -86,7 +87,8 @@ def archive_finding(target_id: uuid.UUID, payload: IndexFinding):
     with store_conn() as conn, conn.cursor() as cur:
         (archived,) = archive_findings(cur, target_id, [payload])
         conn.commit()
-        return archived
+    audit("archive finding", target_id, payload.id)
+    return archived
 
 
 @router.delete("/{target_id}/advisor/archive/{finding_id}", status_code=204)
@@ -99,3 +101,4 @@ def restore_finding(target_id: uuid.UUID, finding_id: str):
             (target_id, finding_id),
         )
         conn.commit()
+    audit("restore finding", target_id, finding_id)

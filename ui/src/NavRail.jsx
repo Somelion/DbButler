@@ -1,7 +1,9 @@
 import { NavLink } from "react-router";
 import { useTranslation } from "react-i18next";
+import { KeyRound, LogOut } from "lucide-react";
 import styles from "./NavRail.module.css";
 import { StatusDot } from "./components";
+import { roleAtLeast, useCurrentUser } from "./CurrentUser";
 import { NAV_GROUPS, SCREENS, screenPath } from "./routes";
 
 // Per-database screens link to the selected database and are disabled
@@ -10,6 +12,8 @@ import { NAV_GROUPS, SCREENS, screenPath } from "./routes";
 // switcher live in the top bar (ScreenHeader).
 export default function NavRail({ connected, activeTarget, badges = {} }) {
   const { t } = useTranslation();
+  const session = useCurrentUser();
+  const user = session?.user;
   return (
     <nav className={styles.rail} aria-label={t("nav.main")}>
       <div className={styles.brand}>
@@ -50,7 +54,7 @@ export default function NavRail({ connected, activeTarget, badges = {} }) {
             {t(`navGroups.${group.key}`)}
           </h2>
           <ul className={styles.list} aria-labelledby={`nav-group-${group.key}`}>
-            {SCREENS.filter((s) => s.group === group.key).map((screen) => {
+            {SCREENS.filter((s) => s.group === group.key && (!s.role || roleAtLeast(user?.role, s.role))).map((screen) => {
               const disabled = screen.scope === "target" && !connected;
               const badge = badges[screen.key] > 0 ? badges[screen.key] : null;
               const content = (
@@ -86,6 +90,27 @@ export default function NavRail({ connected, activeTarget, badges = {} }) {
           </ul>
         </div>
       ))}
+
+      {user && (
+        <div className={styles.user}>
+          <span className={styles.userName} title={user.username}>
+            {user.username}
+          </span>
+          <span className={styles.userRole}>{t(`roles.${user.role}`)}</span>
+          <div className={styles.userActions}>
+            {user.kind === "user" && (
+              <button type="button" className="button-link" onClick={session.changePassword}>
+                <KeyRound size={13} aria-hidden="true" />
+                {t("auth.changePassword")}
+              </button>
+            )}
+            <button type="button" className="button-link" onClick={session.logout}>
+              <LogOut size={13} aria-hidden="true" />
+              {t("auth.logout")}
+            </button>
+          </div>
+        </div>
+      )}
     </nav>
   );
 }

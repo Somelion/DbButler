@@ -1,0 +1,43 @@
+{
+  "title": "Kõik andmebaasid",
+  "intro": "Iga DbButleri jälgitava andmebaasi tervis, kõige olulisem avatud leid, versioon ja suurus. Tervis tuleb salvestatud leidudest ja viimasest kogumisest, nii et andmebaas, millega ühendust ei saa, on kriitiline.",
+  "loading": "Andmebaaside laadimine…",
+  "empty": "Andmebaase veel pole. Administraator saab neid lisada ekraanil „Ühendused“.",
+  "col": {
+    "database": "Andmebaas",
+    "health": "Tervis",
+    "topFinding": "Kõige olulisem leid",
+    "version": "PostgreSQL",
+    "size": "Suurus",
+    "lastCollection": "Viimati kogutud"
+  },
+  "paused": "peatatud",
+  "readOnly": "ainult lugemiseks",
+  "unreachable": "Ühendust ei saa",
+  "counts": "{{critical}} kriitilist, {{attention}} tähelepanu vajavat",
+  "noFinding": "Avatud leide pole",
+  "never": "Mitte kunagi",
+  "collectionFailed": "Viimane kogumine ei saanud ühendust",
+  "eol": {
+    "supported": "Toetatud kuni {{date}}",
+    "ending": "Tugi lõpeb {{date}}",
+    "eol": "Tugi lõppenud",
+    "unknown": "Toe lõpp teadmata"
+  },
+  "diff": {
+    "title": "Võrdle seadistust",
+    "intro": "Seaded, mis on kummaski andmebaasis määratud (mitte vaikeväärtusel) ja erinevad, erinevad laiendused ning mõlema versioon. Loetakse mõlemast andmebaasist otse.",
+    "left": "Andmebaas",
+    "right": "Võrdle andmebaasiga",
+    "compare": "Võrdle",
+    "comparing": "Võrdlemine…",
+    "summary": "{{left}} (PostgreSQL {{leftVersion}}) ja {{right}} (PostgreSQL {{rightVersion}}): {{differ}} seadet erineb, {{same}} määratud seadet on samad.",
+    "settings": "Seaded",
+    "extensions": "Laiendused",
+    "name": "Nimi",
+    "notSet": "määramata",
+    "hidden": "Võib sisaldada parooli: võrreldakse, ei näidata",
+    "noSettings": "Ükski määratud seade ei erine.",
+    "noExtensions": "Mõlemal on samad laiendused samades versioonides."
+  }
+}

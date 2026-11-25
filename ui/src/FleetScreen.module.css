@@ -1,0 +1,58 @@
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.name {
+  font-weight: var(--weight-semibold);
+}
+
+.sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.finding {
+  display: inline-block;
+  max-width: 42ch;
+}
+
+.muted {
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
+}
+
+.diffForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-12);
+}
+
+.diffForm > div {
+  flex: 1 1 200px;
+}
+
+.diffResult {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+  margin-top: var(--space-14);
+}
+
+.diffSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.diffTitle {
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-semibold);
+}

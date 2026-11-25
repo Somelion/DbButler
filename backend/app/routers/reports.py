@@ -16,6 +16,7 @@ from psycopg.types.json import Jsonb
 from app.config import settings
 from app.db.store import store_conn
 from app.health_report import build_report_data, render_report_html, report_summary_lines, report_title
+from app.logging_setup import audit
 from app.schemas import HealthReportOut, HealthReportsResponse, HealthReportSummary
 
 router = APIRouter(tags=["reports"])
@@ -132,6 +133,7 @@ def create_report(target_id: uuid.UUID):
     the scheduled job's."""
     _require_target(target_id)
     summary, _data = generate_report(target_id, "manual")
+    audit("generate weekly report", target_id)
     return summary
 
 

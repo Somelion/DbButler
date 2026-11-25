@@ -76,15 +76,22 @@ Docker and Docker Compose. Nothing else needs to be installed locally to run the
 
 ## Getting started
 
-**Required first step**: generate two secrets and put them in `.env` — the backend refuses to
-start without both (a real `APP_SECRET_KEY`, since it encrypts every stored credential; a real
-`APP_AUTH_TOKEN`, since the UI won't get past its token prompt without it). It also refuses an
-`APP_AUTH_TOKEN` that's a well-known value or shorter than 32 characters.
+**Required first step:** put the secrets and the first admin in `.env`.
+- **`APP_SECRET_KEY`:** the backend refuses to start without a real value, because it encrypts
+  every stored credential.
+- **The first admin (Sprint 16):** people log in as local users with a role (viewer, dba, admin).
+  Either set `APP_ADMIN_USERNAME` and `APP_ADMIN_PASSWORD` (created once, while there are no users
+  yet), or set `APP_AUTH_TOKEN` and create the admin on the setup screen, which asks for that token.
+- **`APP_AUTH_TOKEN`** also works as an admin-level API token for scripts. A well-known value, or
+  one shorter than 32 characters, is refused.
 
 ```
 cp example.env .env
-openssl rand -hex 32          # run twice — paste one output as APP_SECRET_KEY=, the other as APP_AUTH_TOKEN=
+openssl rand -hex 32          # paste as APP_SECRET_KEY=; run again for APP_AUTH_TOKEN= if you want the setup screen
 ```
+
+Before opening DbButler to your team, read [`docs/HARDENING.md`](docs/HARDENING.md). It covers
+users, certificates, tokens and their rotation, firewall ports, backups and the offline bundle.
 
 Then, optional: run `bash pre-flight.sh` — it checks for a `.env` file (including whether both of
 the above are actually set to real values) and whether the ports below are already taken,
@@ -293,6 +300,26 @@ For backups, point *Connections → Backup tool* at a pgBackRest exporter
 Backup & WAL tile then shows the last good backup's age and turns red past your limit.
 
 The running version (from `.version`) is served at `/version` (and `/api/version` through the UI).
+
+### Team and fleet (Sprint 16)
+
+- **Users and roles:** local users (no SSO) with three roles, enforced by the backend on every
+  request. A viewer sees everything but changes nothing and runs no AI. A DBA may also make
+  changes and use AI. An admin may also manage users, connections and settings. Admins manage
+  users on **Configure → Users**.
+- **Audit log** (**Configure → Audit log**): who did what on which database. It covers every
+  change to a database, logins, user and settings changes, and the AI provider and Gemini key. A
+  reversible change links to its Undo.
+- **Safe actions:** Apply previews the exact statements first. Before each statement runs,
+  DbButler saves the statement that undoes it, and afterwards it checks the change in the catalog.
+- **Fleet** (**Monitor → Fleet**): every database's health, top finding, version and end of life,
+  and size. It also has a config diff between any two databases.
+- **Assistant** on the Time Machine: "why was it slow at 03:12?". It answers from the Time
+  Machine's facts, under the same AI rules as the rest of DbButler, and tests each suggested index
+  with HypoPG.
+- **Offline install:** `sh scripts/make-offline-bundle.sh` makes a bundle of the prebuilt images,
+  the compose file and checksums. `scripts/install-offline.sh` installs it without internet access,
+  and `scripts/check-offline.sh` confirms nothing is fetched at runtime.
 
 ## Development
 

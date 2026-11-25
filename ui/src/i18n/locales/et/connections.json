@@ -1,4 +1,6 @@
 {
+  "adminOnly": "Ühendusi saab lisada ja muuta ainult administraator. Siin saad nende vahel vahetada.",
+  "adminOnlyEmpty": "Andmebaase veel pole. Palu administraatoril üks lisada.",
   "addAnother": "Lisa veel üks ühendus",
   "testing": "Testimine…",
   "testConnection": "Testi ühendust",

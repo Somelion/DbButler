@@ -6,6 +6,7 @@ import { Download, FileText, Printer, RefreshCw } from "lucide-react";
 import styles from "./ReportsScreen.module.css";
 import tableStyles from "./components/Table.module.css";
 import { api } from "./api";
+import { useCan } from "./CurrentUser";
 import { formatRelativeTime } from "./format";
 import { targetKey } from "./queryClient";
 import { Alert, Badge, Card, EmptyState, SeverityBadge, Skeleton } from "./components";
@@ -30,6 +31,8 @@ function downloadHtml(html, fileName) {
 // and downloadable as a self-contained HTML file.
 export default function ReportsScreen({ targetId, target }) {
   const { t, i18n } = useTranslation("reports");
+  // Generating a report on demand needs the dba role (Sprint 16).
+  const canWrite = useCan("dba");
   const dateFormat = new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short", year: "numeric" });
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -77,10 +80,12 @@ export default function ReportsScreen({ targetId, target }) {
         title={t("title")}
         description={t("description")}
         actions={
-          <button type="button" className="button-secondary" onClick={() => generate.mutate()} disabled={generate.isPending}>
-            <RefreshCw size={14} aria-hidden="true" />
-            {generate.isPending ? t("generating") : t("generate")}
-          </button>
+          canWrite && (
+            <button type="button" className="button-secondary" onClick={() => generate.mutate()} disabled={generate.isPending}>
+              <RefreshCw size={14} aria-hidden="true" />
+              {generate.isPending ? t("generating") : t("generate")}
+            </button>
+          )
         }
         flush
       >

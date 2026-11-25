@@ -1,4 +1,5 @@
 {
+  "adminOnly": "Neid seadeid saab muuta ainult administraator. Sina näed neid.",
   "enabled": "Lubatud",
   "alreadySet": "•••• juba määratud – jäta tühjaks, et see alles jätta",
   "jobs": {

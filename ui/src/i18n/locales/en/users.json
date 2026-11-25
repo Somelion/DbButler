@@ -1,0 +1,38 @@
+{
+  "title": "Users",
+  "intro": "Who can log in to DbButler, and what they may do. A new user gets a one-time password from you and chooses their own at the first login.",
+  "loading": "Loading users…",
+  "add": "Add user",
+  "col": {
+    "user": "User",
+    "role": "Role",
+    "lastLogin": "Last login",
+    "actions": "Actions"
+  },
+  "you": "you",
+  "disabled": "disabled",
+  "mustChange": "must change password",
+  "never": "Never",
+  "roleFor": "Role of {{name}}",
+  "resetPassword": "Reset password",
+  "disable": "Disable",
+  "enable": "Enable",
+  "disableTitle": "Disable {{name}}?",
+  "disableMessage": "They're logged out at once and can't log in until enabled again. Their name stays in the audit log.",
+  "rolesTitle": "What each role may do",
+  "roleHelp": {
+    "viewer": "sees every screen and finding, but runs no change and no AI feature.",
+    "dba": "everything a viewer can, plus Apply, DROP INDEX and Undo, Vacuum and Analyze, cancelling and terminating sessions, snoozing findings, and AI features.",
+    "admin": "everything a DBA can, plus users, connections, settings and the AI provider (including the Gemini key)."
+  },
+  "username": "Username",
+  "usernameHint": "Letters, digits and . _ @ -",
+  "displayName": "Display name (optional)",
+  "oneTimePassword": "One-time password",
+  "oneTimePasswordHint": "At least 12 characters. Hand it over safely; the user must change it at the first login.",
+  "create": "Create user",
+  "created": "User created.",
+  "resetTitle": "Reset the password of {{name}}",
+  "resetIntro": "Their sessions end now, and they must choose a new password at the next login.",
+  "resetDone": "Password reset."
+}

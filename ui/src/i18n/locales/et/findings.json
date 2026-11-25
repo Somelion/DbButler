@@ -1,4 +1,9 @@
 {
+  "preview": {
+    "rollback": "Salvestatakse enne, tagasivõtmiseks:",
+    "noRollback": "pole midagi tagasi võtta (ainult statistika).",
+    "verify": "Pärast kontrollitakse:"
+  },
   "coveringVerdict": {
     "key": "filtreerib/sorteerib",
     "include_candidate": "INCLUDE-kandidaat",

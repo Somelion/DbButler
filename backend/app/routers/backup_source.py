@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException
 from psycopg.types.json import Jsonb
 
+from app.auth import requires_role
 from app.backup_status import (
     SOURCE_KINDS,
     TOOLS,
@@ -132,6 +133,7 @@ def _stored_token(target_id: uuid.UUID, url: str) -> tuple[str | None, str | Non
 
 
 @router.post("/{target_id}/backup-source/test", response_model=BackupSourceTestResult)
+@requires_role("admin")
 def test_backup_source(target_id: uuid.UUID, payload: BackupSourceUpdate):
     """Tests a candidate source without saving it. A blank token means the
     saved one (if the URL is unchanged)."""
@@ -142,6 +144,7 @@ def test_backup_source(target_id: uuid.UUID, payload: BackupSourceUpdate):
 
 
 @router.put("/{target_id}/backup-source", response_model=BackupSourceOut)
+@requires_role("admin")
 def save_backup_source(target_id: uuid.UUID, payload: BackupSourceUpdate):
     url, instance, stanza = _clean(payload)
     with store_conn() as conn, conn.cursor() as cur:
@@ -203,6 +206,7 @@ def save_backup_source(target_id: uuid.UUID, payload: BackupSourceUpdate):
 
 
 @router.delete("/{target_id}/backup-source", status_code=204)
+@requires_role("admin")
 def delete_backup_source(target_id: uuid.UUID):
     with store_conn() as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM backup_sources WHERE target_id = %s", (target_id,))

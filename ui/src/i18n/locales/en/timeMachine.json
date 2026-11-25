@@ -1,4 +1,26 @@
 {
+  "assistant": {
+    "title": "Ask the assistant",
+    "intro": "Ask about a moment or a stretch of time, e.g. “why was it slow at 03:12?” or “anything odd in the last 3 hours?”. It answers from the Time Machine's facts and DbButler's query history, through the AI provider set up in Settings; Gemini only ever gets masked facts. Every index it suggests is tested with HypoPG first.",
+    "question": "Your question",
+    "placeholder": "Why was it slow at 03:12?",
+    "ask": "Ask",
+    "thinking": "Thinking…",
+    "window": "Looked at {{start}} – {{end}}",
+    "masked": "Sent masked",
+    "showWindow": "Show this on the timeline",
+    "indexChecks": "Suggested indexes, tested with HypoPG",
+    "costChange": "{{pct}}% weighted cost",
+    "factsSent": "Facts sent to the AI",
+    "verdict": {
+      "recommended": "Helps",
+      "mixed": "Mixed",
+      "no_gain": "No real gain",
+      "unused": "Not used by the planner",
+      "not_checked": "Not checked",
+      "error": "Check failed"
+    }
+  },
   "ranges": {
     "1h": "1h",
     "6h": "6h",

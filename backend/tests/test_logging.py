@@ -66,9 +66,9 @@ def test_audit_success_and_failure(caplog):
 
     lines = [(r.levelname, r.getMessage()) for r in caplog.records if r.name == "app.audit"]
     assert lines == [
-        ("INFO", f"target {TARGET}: cancel query pid 42"),
-        ("WARNING", f"target {TARGET}: drop tested index public.ix failed: lock timeout"),
-        ("INFO", "dbbutler: weekly report"),
+        ("INFO", f"target {TARGET}: cancel query pid 42 (by system)"),
+        ("WARNING", f"target {TARGET}: drop tested index public.ix failed: lock timeout (by system)"),
+        ("INFO", "dbbutler: weekly report (by system)"),
     ]
 
 

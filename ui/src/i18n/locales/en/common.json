@@ -99,7 +99,18 @@
     "index-testing": "Index Testing",
     "archive": "Archive",
     "connections": "Connections",
-    "settings": "Settings"
+    "settings": "Settings",
+    "fleet": "Fleet",
+    "users": "Users",
+    "audit-log": "Audit log"
+  },
+  "roles": {
+    "viewer": "Viewer",
+    "dba": "DBA",
+    "admin": "Admin"
+  },
+  "roleHint": {
+    "noProfile": "No hardware profile is saved yet. A DBA or an admin can enter one."
   },
   "navGroups": {
     "monitor": "Monitor",
@@ -137,10 +148,30 @@
   },
   "auth": {
     "checkingAccess": "Checking access…",
-    "intro": "Enter the access token this instance was set up with — the <code>APP_AUTH_TOKEN</code> value in its <code>.env</code> file.",
-    "token": "Access token",
+    "retry": "Try again",
+    "loginIntro": "Log in with the user an admin created for you.",
+    "username": "Username",
+    "password": "Password",
+    "login": "Log in",
     "checking": "Checking…",
-    "continue": "Continue"
+    "logout": "Log out",
+    "changePassword": "Change password",
+    "setupTitle": "Set up DbButler",
+    "setupIntro": "No users exist yet. Create the first admin. As proof that you installed this instance, enter its <code>APP_AUTH_TOKEN</code> from the <code>.env</code> file.",
+    "setupImpossible": "No users exist yet, and <code>APP_AUTH_TOKEN</code> isn't set, so the setup screen can't be used. Set <code>APP_ADMIN_USERNAME</code> and <code>APP_ADMIN_PASSWORD</code> in <code>.env</code> and restart the backend.",
+    "setupToken": "Setup token (APP_AUTH_TOKEN)",
+    "setupTokenHint": "Only whoever has the server's .env can create the first admin.",
+    "displayName": "Display name (optional)",
+    "newPassword": "New password",
+    "confirmPassword": "Repeat the password",
+    "passwordHint": "At least 12 characters. A few words make a good password.",
+    "mismatch": "The two passwords differ.",
+    "createAdmin": "Create admin and log in",
+    "changeTitle": "Change your password",
+    "changeIntro": "An admin set a one-time password for you. Choose your own to continue.",
+    "currentPassword": "Current password",
+    "savePassword": "Save password",
+    "passwordChanged": "Password changed. Your other sessions were logged out."
   },
   "switcher": {
     "ariaLabel": "Database: {{name}} ({{status}}). Switch database",

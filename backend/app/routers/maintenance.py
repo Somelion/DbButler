@@ -274,6 +274,9 @@ def _start_schema_job(target_id: uuid.UUID, operation: str, schema_name: str, ba
     }
     with _schema_jobs_lock:
         _schema_jobs[job_id] = job
+    # Audited when it starts, while the acting user is known (the job itself
+    # runs after the response, outside the request).
+    audit(f"{operation.upper()} schema", target_id, f"{schema_name} ({len(tables)} tables)")
     background_tasks.add_task(_run_schema_maintenance, job_id, target_id, operation, schema_name, tables)
     return _schema_job_view(job)
 

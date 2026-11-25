@@ -251,6 +251,30 @@
   gap: var(--space-8);
 }
 
+/* Safe-action preview (Sprint 16): statement, its rollback and the check. */
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.previewStep {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.previewLine {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.previewLine code {
+  font-family: var(--font-mono);
+}
+
 /* DROP INDEX facts in the confirmation dialog: label / value rows. */
 .dropFacts {
   display: grid;

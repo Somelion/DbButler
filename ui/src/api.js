@@ -4,26 +4,16 @@
 // `npm run dev` (no nginx in front) still needs an absolute backend URL,
 // defaulted to the docker-compose default port.
 const API_BASE = import.meta.env.VITE_API_BASE || (import.meta.env.PROD ? "" : "http://localhost:8000");
-const TOKEN_STORAGE_KEY = "pgdba.authToken";
 
-// sessionStorage, not localStorage — the token dies with the tab, which is
-// the right default for a shared-secret gate (see AuthGate.jsx).
-let authToken = sessionStorage.getItem(TOKEN_STORAGE_KEY) || "";
+// Sprint 16: people log in as local users. The session lives in an
+// HttpOnly cookie the backend sets, so no secret is kept in JavaScript;
+// every request sends it (credentials) and carries X-DbButler-Request, which
+// the backend requires on writes so another site can't forge one.
 let unauthorizedHandler = null;
 
-export function getAuthToken() {
-  return authToken;
-}
-
-export function setAuthToken(token) {
-  authToken = token || "";
-  if (authToken) sessionStorage.setItem(TOKEN_STORAGE_KEY, authToken);
-  else sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-}
-
 // AuthGate registers itself here so a 401 surfacing from ANY screen's
-// request (e.g. the backend restarted with a rotated token mid-session) can
-// bounce the whole app back to the token prompt, not just the initial check.
+// request (the session ended: idle timeout, logout elsewhere, a changed
+// role) bounces the whole app back to the login screen.
 export function onUnauthorized(handler) {
   unauthorizedHandler = handler;
 }
@@ -42,17 +32,16 @@ async function send(path, options = {}) {
   const { headers: extraHeaders, ...rest } = options;
   const headers = {
     "Content-Type": "application/json",
+    "X-DbButler-Request": "1",
     ...extraHeaders,
-    ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
   };
 
-  const res = await fetch(`${API_BASE}${path}`, { ...rest, headers });
+  const res = await fetch(`${API_BASE}${path}`, { ...rest, headers, credentials: "include" });
 
-  if (res.status === 401) {
+  if (res.status === 401 && !path.startsWith("/api/auth/")) {
     const body = await res.json().catch(() => ({}));
-    setAuthToken("");
     unauthorizedHandler?.();
-    throw new ApiError(body.detail || "Invalid or missing auth token.", 401);
+    throw new ApiError(body.detail || "Log in to continue.", 401);
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -78,6 +67,49 @@ async function requestText(path, options = {}) {
 // cancels the in-flight request instead of letting a slow response from the
 // old target land on the new one.
 export const api = {
+  // Sprint 16: login, the one-time setup and the current user.
+  authStatus: (opts) => request("/api/auth/status", opts),
+  login: (username, password) =>
+    request("/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
+  logout: () => request("/api/auth/logout", { method: "POST" }),
+  setup: (payload) => request("/api/auth/setup", { method: "POST", body: JSON.stringify(payload) }),
+  changePassword: (currentPassword, newPassword) =>
+    request("/api/auth/password", {
+      method: "POST",
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    }),
+  listUsers: (opts) => request("/api/users", opts),
+  createUser: (payload) => request("/api/users", { method: "POST", body: JSON.stringify(payload) }),
+  updateUser: (id, payload) => request(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  resetUserPassword: (id, password) =>
+    request(`/api/users/${id}/reset-password`, { method: "POST", body: JSON.stringify({ password }) }),
+  getAuditLog: (params, opts) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== "")).toString();
+    return request(`/api/audit-log${query ? `?${query}` : ""}`, opts);
+  },
+  getFleet: (opts) => request("/api/fleet", opts),
+  getConfigDiff: (left, right, opts) =>
+    request(`/api/fleet/config-diff?left=${encodeURIComponent(left)}&right=${encodeURIComponent(right)}`, opts),
+  // The safe-action pipeline's preview: the statements Apply would run, the
+  // rollback saved for each and the check after it. Nothing changes.
+  previewIndexFinding: (targetId, findingId, analysisId) =>
+    request(`/api/targets/${targetId}/index-advisor/preview`, {
+      method: "POST",
+      body: JSON.stringify(analysisId ? { analysis_id: analysisId } : { finding_id: findingId }),
+    }),
+  previewTableHealthFinding: (targetId, schemaName, tableName, findingId) =>
+    request(`/api/targets/${targetId}/table-health/preview`, {
+      method: "POST",
+      body: JSON.stringify({ schema_name: schemaName, table_name: tableName, finding_id: findingId }),
+    }),
+  // In-app assistant: starts a background job; poll getAssistantAnswer.
+  askAssistant: (targetId, question) =>
+    request(`/api/targets/${targetId}/assistant`, {
+      method: "POST",
+      body: JSON.stringify({ question, tz_offset_minutes: -new Date().getTimezoneOffset() }),
+    }),
+  getAssistantAnswer: (targetId, jobId, opts) =>
+    request(`/api/targets/${targetId}/assistant/${encodeURIComponent(jobId)}`, opts),
   checkAuth: (opts) => request("/api/auth/check", opts),
   listTargets: (opts) => request("/api/targets", opts),
   createTarget: (payload) => request("/api/targets", { method: "POST", body: JSON.stringify(payload) }),

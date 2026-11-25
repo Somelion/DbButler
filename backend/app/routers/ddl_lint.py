@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 import psycopg
 from fastapi import APIRouter, HTTPException
 
+from app.auth import requires_role
 from app.db.store import store_conn
 from app.ddl_lint import PG_LOCKS_MODE, SEVERITY_ORDER, LintResult, describe_impact, lint
 from app.schemas import MigrationLintRequest, MigrationLintResponse
@@ -226,5 +227,6 @@ def run_migration_lint(sql: str, target_id: uuid.UUID | None) -> dict:
 
 
 @router.post("/migration-lint", response_model=MigrationLintResponse)
+@requires_role("viewer")  # only reads: lints SQL text, never runs it
 def lint_migration(payload: MigrationLintRequest):
     return run_migration_lint(payload.sql, payload.target_id)

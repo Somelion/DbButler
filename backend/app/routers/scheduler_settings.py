@@ -4,6 +4,7 @@ from apscheduler.triggers.cron import CronTrigger
 from fastapi import APIRouter, HTTPException, Query
 
 from app import scheduler
+from app.auth import requires_role
 from app.db.store import store_conn
 from app.schemas import (
     DeepScanFindingOut,
@@ -38,6 +39,7 @@ def list_scheduler_jobs():
 
 
 @router.put("/api/scheduler/jobs/{job_name}", response_model=SchedulerJobOut)
+@requires_role("admin")
 def update_scheduler_job(job_name: str, payload: SchedulerJobUpdate):
     if job_name not in scheduler.KNOWN_JOB_NAMES:
         raise HTTPException(status_code=404, detail=f"Unknown job: {job_name}")

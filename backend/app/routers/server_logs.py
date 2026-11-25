@@ -15,6 +15,7 @@ import psycopg
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 
+from app.auth import requires_role
 from app.config import settings
 from app.db.store import store_conn
 from app.log_reader import (
@@ -122,12 +123,14 @@ def get_log_source(target_id: uuid.UUID):
 
 
 @router.post("/{target_id}/log-source/test", response_model=LogSourceTestResult)
+@requires_role("admin")
 def test_log_source(target_id: uuid.UUID, payload: LogSourceUpdate):
     path = _clean(payload)
     return _test(target_id, payload.kind, payload.format, path)
 
 
 @router.put("/{target_id}/log-source", response_model=LogSourceOut)
+@requires_role("admin")
 def save_log_source(target_id: uuid.UUID, payload: LogSourceUpdate):
     """Saving starts reading afresh (the cursor is reset whenever kind,
     format or path change)."""
@@ -163,6 +166,7 @@ def save_log_source(target_id: uuid.UUID, payload: LogSourceUpdate):
 
 
 @router.delete("/{target_id}/log-source", status_code=204)
+@requires_role("admin")
 def delete_log_source(target_id: uuid.UUID):
     """Stops reading; events already stored stay until retention removes them."""
     with store_conn() as conn, conn.cursor() as cur:

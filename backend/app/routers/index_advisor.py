@@ -1,10 +1,8 @@
-import re
 import uuid
 
 import psycopg
 from fastapi import APIRouter, HTTPException
 
-from app.applied_actions import drop_index_with_rollback
 from app.bloat_estimate import fetch_index_bloat, find_bloated_indexes
 from app.config import settings
 from app.db.store import store_conn
@@ -25,25 +23,32 @@ from app.logging_setup import audit
 from app.pg_stat_statements import is_enabled as pg_stat_statements_enabled
 from app.read_only import ensure_writable
 from app.routers.advisor_archive import get_hidden_finding_ids
+from app.safe_actions import (
+    KIND_CREATE_INDEX,
+    KIND_DROP_INDEX,
+    ActionPlanError,
+    StepFailed,
+    StepResult,
+    action_preview,
+    action_run_result,
+    plan_statements,
+    run_steps,
+)
 from app.schema_filter import get_allowed_schemas, schema_filter_params, schema_filter_sql
-from app.schemas import ApplyIndexFindingRequest, IndexAdvisorResponse, IndexFinding, MaintenanceResult
+from app.schemas import (
+    ActionPreview,
+    ActionRunResult,
+    ApplyIndexFindingRequest,
+    IndexAdvisorResponse,
+    IndexFinding,
+)
 from app.sql_ident import (
     ALLOWED_APPLY_STATEMENT,
-    QUALIFIED_NAME_PATTERN,
-    parse_qualified_name,
     split_sql_statements,
 )
 from app.target_conn import MAINTENANCE_STATEMENT_TIMEOUT_MS, connect_to_target
 
 router = APIRouter(prefix="/api/targets", tags=["index-advisor"])
-
-# Both patterns match only the DDL this app generates itself (index_analysis.py,
-# identifiers quoted via app/sql_ident.py), and only ever run against single
-# statements already split and validated by apply_index_finding below.
-CREATE_INDEX_DDL_PATTERN = re.compile(
-    rf"CREATE INDEX CONCURRENTLY ({QUALIFIED_NAME_PATTERN}) ON ({QUALIFIED_NAME_PATTERN})", re.IGNORECASE
-)
-DROP_INDEX_DDL_PATTERN = re.compile(rf"DROP INDEX CONCURRENTLY ({QUALIFIED_NAME_PATTERN})", re.IGNORECASE)
 
 # Schemas whose objects are an extension's internals rather than the user's
 # own design — TimescaleDB keeps every chunk (and each chunk's own copy of
@@ -539,7 +544,7 @@ def _resolve_index_apply_ddl(target_id: uuid.UUID, payload: ApplyIndexFindingReq
     return finding["recommended_ddl"], finding["id"]
 
 
-@router.post("/{target_id}/index-advisor/apply", response_model=MaintenanceResult)
+@router.post("/{target_id}/index-advisor/apply", response_model=ActionRunResult)
 def apply_index_finding(target_id: uuid.UUID, payload: ApplyIndexFindingRequest):
     """Runs a finding's DDL against the target — the one place Index Advisor
     writes to (rather than just suggests changes to) a monitored database.
@@ -556,10 +561,38 @@ def apply_index_finding(target_id: uuid.UUID, payload: ApplyIndexFindingRequest)
     (CONCURRENTLY waits out older transactions by design; aborting that wait
     would leave an INVALID index behind).
 
-    Every DROP saves the index's definition first (app/applied_actions.py),
-    so Index Testing can recreate it ("Undo")."""
+    Sprint 16: runs through the safe-action pipeline (app/safe_actions.py).
+    Every statement's rollback is saved before it runs — a DROP saves the
+    index definition, a CREATE the DROP that removes it again — and each
+    change is checked in the catalog afterwards. All of it can be undone
+    from Index Testing or the Audit log."""
     ensure_writable(target_id, "apply index finding")
     ddl, source_finding_id = _resolve_index_apply_ddl(target_id, payload)
+    statements = _index_apply_statements(ddl)
+
+    done: list[StepResult] = []
+    try:
+        with connect_to_target(
+            target_id, autocommit=True, statement_timeout_ms=MAINTENANCE_STATEMENT_TIMEOUT_MS, lock_timeout_ms=0
+        ) as conn, conn.cursor() as cur:
+            steps = plan_statements(cur, statements)
+            try:
+                done = run_steps(cur, target_id, steps, source_finding_id)
+            except StepFailed as failed:
+                done = failed.done
+                raise failed.error from failed
+            finally:
+                _after_index_steps(target_id, cur, steps, done, source_finding_id, ddl)
+    except ActionPlanError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except psycopg.Error as exc:
+        audit("apply index finding", target_id, source_finding_id, exc)
+        raise HTTPException(status_code=502, detail=f"Could not apply this change: {exc}") from exc
+
+    return action_run_result(done)
+
+
+def _index_apply_statements(ddl: str) -> list[str]:
     statements = split_sql_statements(ddl)
     if not statements or not all(ALLOWED_APPLY_STATEMENT.match(statement) for statement in statements):
         raise HTTPException(
@@ -567,36 +600,45 @@ def apply_index_finding(target_id: uuid.UUID, payload: ApplyIndexFindingRequest)
             detail="This suggestion isn't a plain CREATE/DROP INDEX CONCURRENTLY change, so it can't be "
             "applied from here. Review it and run it manually if it's what you want.",
         )
+    return statements
 
+
+@router.post("/{target_id}/index-advisor/preview", response_model=ActionPreview)
+def preview_index_finding(target_id: uuid.UUID, payload: ApplyIndexFindingRequest):
+    """What Apply would run, with each statement's rollback and the check
+    that follows it — read from the target now, nothing changes. dba only,
+    like Apply itself."""
+    ensure_writable(target_id, "apply index finding")
+    ddl, _source = _resolve_index_apply_ddl(target_id, payload)
+    statements = _index_apply_statements(ddl)
     try:
-        with connect_to_target(
-            target_id, autocommit=True, statement_timeout_ms=MAINTENANCE_STATEMENT_TIMEOUT_MS, lock_timeout_ms=0
-        ) as conn, conn.cursor() as cur:
-            for statement in statements:
-                dropped = DROP_INDEX_DDL_PATTERN.match(statement)
-                if dropped:
-                    # Generated DROP DDL is always schema-qualified
-                    # (index_analysis.py::_drop_index_ddl); an unqualified
-                    # name would resolve through search_path, i.e. public.
-                    parts = parse_qualified_name(dropped.group(1))
-                    schema_name = parts[-2] if len(parts) > 1 else "public"
-                    drop_index_with_rollback(cur, target_id, schema_name, parts[-1], statement, source_finding_id)
-                    _reconcile_dropped_index(target_id, schema_name, parts[-1])
-                    continue
-
-                cur.execute(statement)
-                created = CREATE_INDEX_DDL_PATTERN.match(statement)
-                if created:
-                    parts = parse_qualified_name(created.group(1))
-                    _track_created_index(
-                        target_id, cur, parts[-2] if len(parts) > 1 else None, parts[-1], source_finding_id, ddl
-                    )
+        with connect_to_target(target_id) as conn, conn.cursor() as cur:
+            steps = plan_statements(cur, statements)
+    except ActionPlanError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except psycopg.Error as exc:
-        audit("apply index finding", target_id, source_finding_id, exc)
-        raise HTTPException(status_code=502, detail=f"Could not apply this change: {exc}") from exc
+        raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
+    return action_preview(steps)
 
-    audit("apply index finding", target_id, f"{source_finding_id} ({len(statements)} statements)")
-    return MaintenanceResult(ok=True, message="Applied.")
+
+def _after_index_steps(target_id, cur, steps, done, source_finding_id: str, ddl: str) -> None:
+    """Index Testing's bookkeeping and one audit line per change that ran
+    (linked to its Undo)."""
+    by_statement = {result.statement: result for result in done}
+    for step in steps:
+        result = by_statement.get(step.statement)
+        if result is None:
+            continue
+        subject = f"{source_finding_id}: {step.kind.replace('_', ' ')} {step.schema_name}.{step.object_name}"
+        audit("apply index finding", target_id, subject, applied_action_id=result.applied_action_id)
+        try:
+            if step.kind == KIND_DROP_INDEX:
+                _reconcile_dropped_index(target_id, step.schema_name, step.object_name)
+            elif step.kind == KIND_CREATE_INDEX:
+                _track_created_index(target_id, cur, step.schema_name, step.object_name, source_finding_id, ddl)
+        except psycopg.Error:
+            # Bookkeeping only: the change itself is done and recorded.
+            pass
 
 
 def _track_created_index(

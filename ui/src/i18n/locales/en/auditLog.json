@@ -1,0 +1,36 @@
+{
+  "title": "Audit log",
+  "intro": "Who did what, on which database, and whether it worked: every change DbButler made to a database, logins, users, connections and settings (the AI provider and Gemini key included). A reversible change can be undone from here. Kept for a year.",
+  "loading": "Loading the audit log…",
+  "empty": "Nothing recorded yet.",
+  "filter": {
+    "database": "Database",
+    "user": "User",
+    "result": "Result",
+    "all": "All",
+    "anyone": "Anyone"
+  },
+  "col": {
+    "when": "When",
+    "who": "Who",
+    "database": "Database",
+    "action": "Action",
+    "result": "Result",
+    "undo": "Undo"
+  },
+  "kind": {
+    "api-token": "API token",
+    "system": "DbButler itself"
+  },
+  "result": {
+    "ok": "Done",
+    "failed": "Failed",
+    "refused": "Refused"
+  },
+  "removed": "(removed connection)",
+  "undo": "Undo",
+  "undone": "Undone",
+  "undoTitle": "Undo this change?",
+  "undoMessage": "DbButler runs the statement it saved before the change ({{what}}) on {{target}}.",
+  "more": "Show older entries"
+}

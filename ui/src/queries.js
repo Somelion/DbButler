@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
+import { useCan } from "./CurrentUser";
 import { targetKey } from "./queryClient";
 
 // Query definitions used by more than one component. Screen-local queries
@@ -26,10 +27,15 @@ export const useTarget = (targetId) => {
   return data?.find((target) => target.id === targetId);
 };
 
-// True when the connection is in read-only mode (Connections screen): every
-// screen hides its write buttons (Apply, Vacuum, Analyze, Cancel, Terminate,
-// Drop, Undo, stats resets). The backend refuses them too (403).
-export const useReadOnly = (targetId) => Boolean(useTarget(targetId)?.read_only);
+// True when the connection is in read-only mode (Connections screen), or
+// the logged-in user is a viewer (Sprint 16): every screen hides its write
+// buttons (Apply, Vacuum, Analyze, Cancel, Terminate, Drop, Undo, stats
+// resets). The backend refuses them too (403).
+export const useReadOnly = (targetId) => {
+  const target = useTarget(targetId);
+  const canWrite = useCan("dba");
+  return !canWrite || Boolean(target?.read_only);
+};
 
 // True for the bundled demo database (docker compose --profile demo):
 // reached as the compose service from inside the stack, or as the "demo"

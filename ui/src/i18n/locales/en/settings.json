@@ -1,4 +1,5 @@
 {
+  "adminOnly": "Only an admin can change these settings. You can see them.",
   "enabled": "Enabled",
   "alreadySet": "•••• already set — leave blank to keep it",
   "jobs": {

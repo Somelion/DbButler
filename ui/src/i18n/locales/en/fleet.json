@@ -1,0 +1,43 @@
+{
+  "title": "All databases",
+  "intro": "Health, the most important open finding, version and size of every database DbButler watches. Health comes from the stored findings and the last collection, so a database that can't be reached shows as critical.",
+  "loading": "Loading the fleet…",
+  "empty": "No databases yet. An admin can add one on the Connections screen.",
+  "col": {
+    "database": "Database",
+    "health": "Health",
+    "topFinding": "Most important finding",
+    "version": "PostgreSQL",
+    "size": "Size",
+    "lastCollection": "Last collected"
+  },
+  "paused": "paused",
+  "readOnly": "read-only",
+  "unreachable": "Can't be reached",
+  "counts": "{{critical}} critical, {{attention}} attention",
+  "noFinding": "Nothing open",
+  "never": "Never",
+  "collectionFailed": "The last collection couldn't connect",
+  "eol": {
+    "supported": "Supported until {{date}}",
+    "ending": "Support ends {{date}}",
+    "eol": "End of life",
+    "unknown": "Support date unknown"
+  },
+  "diff": {
+    "title": "Compare configuration",
+    "intro": "Settings set on either database (not left at their default) whose values differ, extensions that differ, and both versions. Read live from both databases.",
+    "left": "Database",
+    "right": "Compare with",
+    "compare": "Compare",
+    "comparing": "Comparing…",
+    "summary": "{{left}} (PostgreSQL {{leftVersion}}) and {{right}} (PostgreSQL {{rightVersion}}): {{differ}} settings differ, {{same}} configured settings are the same.",
+    "settings": "Settings",
+    "extensions": "Extensions",
+    "name": "Name",
+    "notSet": "not set",
+    "hidden": "Can hold a password: compared, not shown",
+    "noSettings": "No configured setting differs.",
+    "noExtensions": "Both have the same extensions at the same versions."
+  }
+}

@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException
 
 from app.db.store import store_conn
 from app.hardware_detect import detect_hardware, detection_from_host_metrics
+from app.logging_setup import audit
 from app.schemas import HardwareDetection, HardwareProfileCreate, HardwareProfileOut
 
 router = APIRouter(prefix="/api/targets", tags=["hardware-profile"])
@@ -104,4 +105,5 @@ def save_profile(target_id: uuid.UUID, payload: HardwareProfileCreate):
     except psycopg.errors.ForeignKeyViolation as exc:
         raise HTTPException(status_code=404, detail="Target not found") from exc
 
+    audit("save hardware profile", target_id)
     return _row_to_profile(row)

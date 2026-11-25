@@ -4,6 +4,17 @@
   gap: var(--space-18);
 }
 
+/* Wraps the editable cards; disabled for anyone but an admin (Sprint 16). */
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-18);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 /* Scheduler */
 
 .jobList {

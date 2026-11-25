@@ -11,6 +11,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+import app.main as main_module
 from app import applied_actions, read_only
 from app.bloat_estimate import (
     Bloat,
@@ -195,7 +196,7 @@ def _action_row(rollback_ddl, status="applied"):
     now = datetime(2026, 11, 24, tzinfo=timezone.utc)
     return (
         uuid.uuid4(), "drop_index", "public", "orders", "old_idx", "DROP INDEX CONCURRENTLY public.old_idx",
-        rollback_ddl, 8192, None, status, None, now, None,
+        rollback_ddl, 8192, None, status, None, now, None, "alice", True, "The index is gone.", None,
     )
 
 
@@ -260,10 +261,25 @@ def test_every_write_route_is_in_the_read_only_list():
         "/api/targets/{target_id}/query-analyses", "/api/targets/{target_id}/reports",
         "/api/targets/{target_id}/table-health/deep-scan", "/api/targets/{target_id}/timeline/explain",
         "/api/targets/{target_id}/what-if", "/api/targets/{target_id}/migration-lint",
+        # Sprint 14/15: where host metrics, logs and backup status come from
+        # (DbButler's own setup), and a log upload (read into the store).
+        "/api/targets/{target_id}/host-source/test", "/api/targets/{target_id}/log-source/test",
+        "/api/targets/{target_id}/backup-source/test", "/api/targets/{target_id}/server-logs/upload",
+        # Sprint 11: snooze/acknowledge in bulk and maintenance windows live in
+        # the store only.
+        "/api/targets/{target_id}/finding-states/bulk", "/api/targets/{target_id}/maintenance-windows",
+        # Sprint 16: previews read the catalog only; the assistant is an AI run.
+        "/api/targets/{target_id}/index-advisor/preview", "/api/targets/{target_id}/table-health/preview",
+        "/api/targets/{target_id}/assistant",
     }
     covered = {path.replace(str(TARGET_ID), "{target_id}") for path, _body in WRITE_ENDPOINTS}
     covered = {p.replace("/123/", "/{pid}/").replace(SOME_ID, "{id}") for p in covered}
-    for route in app.routes:
+    # FastAPI 0.16x keeps an included router as one private entry in
+    # app.routes: read the routes from the routers main.py includes.
+    routers = [value for name, value in vars(main_module).items() if name.endswith("_router")]
+    routes = [route for router in routers for route in router.routes]
+    assert len(routes) > 100
+    for route in routes:
         path = getattr(route, "path", "")
         if "POST" not in getattr(route, "methods", set()) or not path.startswith("/api/targets"):
             continue

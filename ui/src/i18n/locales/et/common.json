@@ -99,7 +99,18 @@
     "index-testing": "Indeksite testimine",
     "archive": "Arhiiv",
     "connections": "Ühendused",
-    "settings": "Seaded"
+    "settings": "Seaded",
+    "fleet": "Kõik andmebaasid",
+    "users": "Kasutajad",
+    "audit-log": "Auditilogi"
+  },
+  "roles": {
+    "viewer": "Vaataja",
+    "dba": "DBA",
+    "admin": "Administraator"
+  },
+  "roleHint": {
+    "noProfile": "Riistvaraprofiili pole veel salvestatud. Selle saab sisestada DBA või administraator."
   },
   "navGroups": {
     "monitor": "Jälgi",
@@ -137,10 +148,30 @@
   },
   "auth": {
     "checkingAccess": "Ligipääsu kontrollimine…",
-    "intro": "Sisesta selle paigalduse ligipääsuvõti – väärtus <code>APP_AUTH_TOKEN</code> tema failis <code>.env</code>.",
-    "token": "Ligipääsuvõti",
+    "retry": "Proovi uuesti",
+    "loginIntro": "Logi sisse kasutajaga, mille administraator sulle lõi.",
+    "username": "Kasutajanimi",
+    "password": "Parool",
+    "login": "Logi sisse",
     "checking": "Kontrollimine…",
-    "continue": "Jätka"
+    "logout": "Logi välja",
+    "changePassword": "Muuda parooli",
+    "setupTitle": "DbButleri seadistamine",
+    "setupIntro": "Kasutajaid veel pole. Loo esimene administraator. Tõendiks, et sina selle paigalduse tegid, sisesta faili <code>.env</code> väärtus <code>APP_AUTH_TOKEN</code>.",
+    "setupImpossible": "Kasutajaid veel pole ja <code>APP_AUTH_TOKEN</code> on määramata, nii et seadistusekraani ei saa kasutada. Määra failis <code>.env</code> <code>APP_ADMIN_USERNAME</code> ja <code>APP_ADMIN_PASSWORD</code> ning taaskäivita backend.",
+    "setupToken": "Seadistusvõti (APP_AUTH_TOKEN)",
+    "setupTokenHint": "Esimese administraatori saab luua ainult see, kellel on serveri .env-fail.",
+    "displayName": "Kuvatav nimi (valikuline)",
+    "newPassword": "Uus parool",
+    "confirmPassword": "Korda parooli",
+    "passwordHint": "Vähemalt 12 märki. Mõni sõna järjest on hea parool.",
+    "mismatch": "Paroolid ei kattu.",
+    "createAdmin": "Loo administraator ja logi sisse",
+    "changeTitle": "Muuda oma parooli",
+    "changeIntro": "Administraator määras sulle ühekordse parooli. Jätkamiseks vali oma parool.",
+    "currentPassword": "Praegune parool",
+    "savePassword": "Salvesta parool",
+    "passwordChanged": "Parool muudetud. Sinu teised sessioonid logiti välja."
   },
   "switcher": {
     "ariaLabel": "Andmebaas: {{name}} ({{status}}). Vaheta andmebaasi",
