@@ -113,5 +113,40 @@
     "srBlocking": "Blocking: ",
     "srBlocked": "Blocked, depth {{depth}}: ",
     "deadlockCycle": "Every session here is blocked by another — a deadlock cycle caught mid-detection."
+  },
+  "log": {
+    "lane": "Server log",
+    "title": "Server log ({{n}})",
+    "none": "No server log events in this window. Set up a log source under <b>Connections → Server log</b>, or upload a csvlog/jsonlog file.",
+    "truncated": "Showing the 500 most important events in this window; pick a shorter window to see all.",
+    "momentTitle": "Server log around this moment",
+    "pid": "process {{pid}}",
+    "deadlockProcess": "Process {{pid}} waited for {{mode}} on {{on}}, held by process {{blocker}}",
+    "cancelled": "cancelled to break the deadlock",
+    "holders": "Held by process {{pids}}",
+    "kinds": {
+      "deadlock": "Deadlock",
+      "lock_wait": "Lock wait",
+      "error": "FATAL/PANIC",
+      "slow_query": "Slow statement",
+      "temp_file": "Temp file",
+      "checkpoint": "Checkpoint",
+      "autovacuum": "Autovacuum"
+    }
+  },
+  "upload": {
+    "open": "Upload server log",
+    "title": "Upload a server log",
+    "description": "A csvlog or jsonlog file (or .gz) from this database. Its deadlocks, lock waits, temp files, checkpoints, autovacuum runs, errors and slow statements appear on the timeline. Literal values are masked; the file itself isn't kept.",
+    "file": "Log file",
+    "fileHint": "Up to 50 MB. stderr logs can't be read.",
+    "timezone": "Time zone (optional)",
+    "timezoneHint": "Only for timestamps without a UTC offset, e.g. Europe/Tallinn. Blank: the database's log_timezone.",
+    "submit": "Upload",
+    "uploading": "Reading…",
+    "result": "Read {{records}} {{format}} records: {{events}} events, {{newEvents}} new (times read in {{timezone}}).",
+    "unreadable": "{{count}} lines couldn't be read.",
+    "span": "From {{from}} to {{to}}.",
+    "show": "Show on the timeline"
   }
 }

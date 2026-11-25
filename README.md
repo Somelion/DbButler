@@ -261,8 +261,36 @@ requests, because the backend already logs every API call. Set `APP_LOG_LEVEL` i
 
 Set `LOG_TO_FILE=true` in `.env` to make each container also write its own log file into `./logs`
 (change with `LOG_HOST_DIR`): `backend.log`, `ui-access.log`, `ui-error.log`, `store.log`,
-`demo-target.log`, `timescale-target.log`. Postgres containers log only to the file while this is
-on. See `example.env`.
+`timescale-target.log`. Postgres containers log only to the file while this is on. See
+`example.env`. The demo target's server log is always on: it's in the `pgdba_demo_logs` volume
+(jsonlog for DbButler, plain text for you), which DbButler reads as `/pglogs/demo`.
+
+### Server logs and backup status (Sprint 15)
+
+DbButler can read a database's server log (csvlog or jsonlog) to show deadlocks, lock waits, temp
+files, checkpoints, autovacuum runs, FATAL/PANIC errors and slow-query plans on the Time Machine.
+Three ways to get the log in, all local:
+
+- **Mounted directory:** mount the server's log directory read-only into the backend under
+  `/pglogs`, e.g. in `docker-compose.override.yml`:
+  ```yaml
+  services:
+    pgdba-backend:
+      volumes:
+        - /var/log/postgresql/db1:/pglogs/db1:ro
+  ```
+  then pick *Connections → Server log → Mounted directory* with `/pglogs/db1`. The files must be
+  readable by uid 10001 (`log_file_mode = 0644`).
+- **Over SQL:** `pg_read_binary_file` on the current log file, if the monitoring role is allowed to
+  call it (the Connections screen shows the `GRANT`s).
+- **Upload:** a csvlog/jsonlog file (or `.gz`) on the Time Machine.
+
+Literal values in statements, plans and deadlock details are masked before anything is stored;
+DETAIL and bind-parameter lines are never kept.
+
+For backups, point *Connections → Backup tool* at a pgBackRest exporter
+(`woblerr/pgbackrest_exporter`) or a WAL-G exporter, directly or through your own Prometheus. The
+Backup & WAL tile then shows the last good backup's age and turns red past your limit.
 
 The running version (from `.version`) is served at `/version` (and `/api/version` through the UI).
 

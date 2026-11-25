@@ -17,6 +17,8 @@ const KNOWN_JOBS = new Set([
   "table_metrics_cycle",
   "io_stats_cycle",
   "host_metrics_cycle",
+  "log_read_cycle",
+  "backup_status_cycle",
   "plan_regression_cycle",
   "live_findings_cycle",
   "retention_cycle",

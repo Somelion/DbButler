@@ -16,6 +16,7 @@ from app.routers.ai_settings import router as ai_settings_router
 from app.routers.alert_settings import router as alert_settings_router
 from app.routers.applied_actions import router as applied_actions_router
 from app.routers.backup_advisor import router as backup_advisor_router
+from app.routers.backup_source import router as backup_source_router
 from app.routers.config_advisor import router as config_advisor_router
 from app.routers.config_tuning import router as config_tuning_router
 from app.routers.dashboard import router as dashboard_router
@@ -49,6 +50,7 @@ from app.routers.reports import router as reports_router
 from app.routers.scheduler_settings import router as scheduler_settings_router
 from app.routers.schema_lint import router as schema_lint_router
 from app.routers.security_advisor import router as security_advisor_router
+from app.routers.server_logs import router as server_logs_router
 from app.routers.table_health import router as table_health_router
 from app.routers.targets import router as targets_router
 from app.routers.timeline import router as timeline_router
@@ -121,6 +123,8 @@ app.include_router(query_history_router, dependencies=_AUTH)
 app.include_router(plan_regressions_router, dependencies=_AUTH)
 app.include_router(pgbouncer_router, dependencies=_AUTH)
 app.include_router(host_metrics_router, dependencies=_AUTH)
+app.include_router(server_logs_router, dependencies=_AUTH)
+app.include_router(backup_source_router, dependencies=_AUTH)
 app.include_router(wait_events_router, dependencies=_AUTH)
 app.include_router(workload_graph_router, dependencies=_AUTH)
 app.include_router(refactoring_advisor_router, dependencies=_AUTH)

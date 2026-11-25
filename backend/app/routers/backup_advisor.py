@@ -1,13 +1,18 @@
 import uuid
+from datetime import datetime, timezone
 
 import psycopg
 from fastapi import APIRouter, HTTPException
 
 from app.backup_advisor import (
+    BackupSourceState,
+    backup_source_findings_for,
     find_archive_mode_off_findings,
     find_wal_archiving_failure_findings,
     find_wal_dir_size_findings,
 )
+from app.backup_status import BackupStatus
+from app.db.store import store_conn
 from app.routers.advisor_archive import get_hidden_finding_ids
 from app.schemas import BackupAdvisorResponse, IndexFinding
 from app.target_conn import connect_to_target
@@ -35,7 +40,7 @@ MAX_WAL_SIZE_QUERY = "SELECT pg_size_bytes(current_setting('max_wal_size'))"
 def get_backup_advisor(target_id: uuid.UUID):
     try:
         with connect_to_target(target_id) as conn, conn.cursor() as cur:
-            findings = compute_backup_advisor_findings(cur)
+            findings = compute_backup_advisor_findings(cur, target_id)
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
 
@@ -57,11 +62,39 @@ def fetch_wal_dir_bytes(cur) -> int | None:
     return cur.fetchone()[0]
 
 
-def compute_backup_advisor_findings(cur) -> list[dict]:
+BACKUP_SOURCE_STATE_QUERY = """
+    SELECT tool, max_age_hours, last_status, last_test_ok, last_test_message
+    FROM backup_sources WHERE target_id = %s
+"""
+
+
+def fetch_backup_source_state(target_id) -> BackupSourceState | None:
+    """The target's backup tool source and its newest stored reading
+    (Sprint 15), or None when it has none. Store only — the exporter is
+    read by scheduler.py::_read_backup_status."""
+    with store_conn() as conn, conn.cursor() as cur:
+        cur.execute(BACKUP_SOURCE_STATE_QUERY, (target_id,))
+        row = cur.fetchone()
+    if row is None:
+        return None
+    tool, max_age_hours, last_status, last_ok, last_message = row
+    status = None
+    if last_status:
+        try:
+            status = BackupStatus.from_json(last_status)
+        except (TypeError, ValueError):
+            status = None
+    return BackupSourceState(tool, status, max_age_hours, None if last_ok is not False else last_message)
+
+
+def compute_backup_advisor_findings(cur, target_id=None) -> list[dict]:
     """Runs all Backup & WAL Health checks against an already-open target
     cursor and returns raw finding dicts, unfiltered by archive state. Shared
     by the on-demand endpoint above and the nightly deep scan
-    (scheduler.py::run_deep_scan_cycle) so the two never drift apart."""
+    (scheduler.py::run_deep_scan_cycle) so the two never drift apart. With
+    target_id, the backup tool's findings (Sprint 15, from the store) are
+    added — the Dashboard's live cycle adds them too, and both reconcile the
+    same category."""
     cur.execute("SHOW archive_mode")
     archive_mode = cur.fetchone()[0]
 
@@ -79,4 +112,9 @@ def compute_backup_advisor_findings(cur) -> list[dict]:
             archive_mode, failed_count, last_archived_time, last_failed_time, last_failed_wal
         )
         + find_wal_dir_size_findings(wal_dir_bytes, max_wal_size_bytes)
+        + (
+            backup_source_findings_for(fetch_backup_source_state(target_id), datetime.now(timezone.utc))
+            if target_id is not None
+            else []
+        )
     )

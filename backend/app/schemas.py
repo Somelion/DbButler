@@ -176,6 +176,101 @@ class HostSourceTestResult(BaseModel):
     message: str | None = None
 
 
+class LogSourceUpdate(BaseModel):
+    """Sprint 15: where a target's server log is read from
+    (routers/server_logs.py). path is the mounted directory for "directory"
+    and ignored for "pg_read_file"."""
+
+    kind: str  # "directory" | "pg_read_file"
+    format: str  # "csvlog" | "jsonlog"
+    path: str | None = None
+
+
+class LogSourceOut(BaseModel):
+    target_id: uuid.UUID
+    kind: str
+    format: str
+    path: str | None
+    cursor_file: str | None
+    last_read_ok: bool | None
+    last_read_at: datetime | None
+    last_read_message: str | None
+    created_at: datetime
+
+
+class LogSourceTestResult(BaseModel):
+    ok: bool
+    message: str | None = None
+    # e.g. "postgresql-2026-11-25.json, 3 events in the last 2 MB"
+    summary: str | None = None
+
+
+class LogUploadResult(BaseModel):
+    format: str
+    records: int
+    unreadable: int
+    events: int
+    new_events: int
+    by_kind: dict[str, int]
+    first_at: datetime | None
+    last_at: datetime | None
+    timezone: str  # the zone timestamps without an offset were read in
+
+
+class LogPlan(BaseModel):
+    """A slow statement with its auto_explain plan, from the server log
+    (masked — Sprint 15)."""
+
+    id: int
+    at: datetime
+    duration_ms: float | None
+    query: str | None
+    plan: str | None
+    plan_format: str | None  # "json" | "text"
+    matched_by: str  # "queryid" | "shape"
+
+
+class LogPlansResponse(BaseModel):
+    has_source: bool
+    plans: list[LogPlan]
+
+
+class BackupSourceUpdate(BaseModel):
+    """Sprint 15: a target's backup tool exporter (routers/backup_source.py).
+    token: as in HostSourceUpdate."""
+
+    tool: str  # "pgbackrest" | "walg"
+    kind: str  # "exporter" | "prometheus"
+    url: str
+    instance: str | None = None
+    stanza: str | None = None
+    max_age_hours: int = Field(default=36, ge=1, le=24 * 60)
+    token: str | None = None
+
+
+class BackupSourceOut(BaseModel):
+    target_id: uuid.UUID
+    tool: str
+    kind: str
+    url: str
+    instance: str | None
+    stanza: str | None
+    max_age_hours: int
+    has_token: bool
+    last_status: dict | None
+    last_status_at: datetime | None
+    last_test_ok: bool | None
+    last_test_at: datetime | None
+    last_test_message: str | None
+    created_at: datetime
+
+
+class BackupSourceTestResult(BaseModel):
+    ok: bool
+    summary: str | None = None
+    message: str | None = None
+
+
 class ActivitySession(BaseModel):
     pid: int
     usename: str | None
@@ -1301,6 +1396,21 @@ class TimelineOutage(BaseModel):
     end: datetime
 
 
+class TimelineLogEvent(BaseModel):
+    """One event from the server log (Sprint 15, app/server_logs.py). detail
+    is only filled in on the moment view: deadlock processes and their
+    masked queries, a lock wait's holders, a slow statement (masked)."""
+
+    id: int
+    at: datetime
+    kind: str  # deadlock | lock_wait | temp_file | checkpoint | autovacuum | error | slow_query
+    severity: str
+    pid: int | None
+    summary: str
+    queryid: str | None = None  # as text — 64-bit
+    detail: dict | None = None
+
+
 class TimelineResponse(BaseModel):
     start: datetime
     end: datetime
@@ -1308,6 +1418,8 @@ class TimelineResponse(BaseModel):
     incidents: list[LockIncident]
     markers: list[TimelineMarker]
     outages: list[TimelineOutage] = []
+    log_events: list[TimelineLogEvent] = []
+    log_events_truncated: bool = False
 
 
 class LockSession(BaseModel):
@@ -1362,6 +1474,7 @@ class TimelineMomentResponse(BaseModel):
     top_queries: list[MomentQuery]
     nearby: list[TimelineMarker]
     open_findings: list[MomentFinding]
+    log_events: list[TimelineLogEvent] = []
 
 
 class TimelineExplainRequest(BaseModel):

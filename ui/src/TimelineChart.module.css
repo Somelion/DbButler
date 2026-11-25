@@ -102,6 +102,36 @@
   fill: var(--info-solid);
 }
 
+/* Server log lane (Sprint 15) */
+.logDeadlock {
+  fill: var(--critical-solid);
+}
+
+.logLockWait {
+  fill: var(--attention-solid);
+}
+
+.logError {
+  fill: var(--critical-solid);
+  opacity: 0.75;
+}
+
+.logSlow {
+  fill: var(--chart-1);
+}
+
+.logTemp {
+  fill: var(--chart-6);
+}
+
+.logCheckpoint {
+  fill: var(--unknown-solid);
+}
+
+.logAutovacuum {
+  fill: var(--info-solid);
+}
+
 .tick {
   font-family: var(--font-sans);
   font-size: 10px;

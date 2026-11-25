@@ -26,7 +26,12 @@ from app.pgbouncer_conn import connect_to_pgbouncer, get_pgbouncer_credentials
 from app.pgbouncer_status import build_pooler_status
 from app.replication_advisor import build_replication_status
 from app.routers.advisor_archive import get_archived_finding_ids, get_snoozed_finding_ids
-from app.routers.backup_advisor import ARCHIVER_STATUS_QUERY, MAX_WAL_SIZE_QUERY, fetch_wal_dir_bytes
+from app.routers.backup_advisor import (
+    ARCHIVER_STATUS_QUERY,
+    MAX_WAL_SIZE_QUERY,
+    fetch_backup_source_state,
+    fetch_wal_dir_bytes,
+)
 from app.routers.replication_advisor import REPLICATION_STATUS_QUERY, fetch_replication_slots
 from app.routers.table_health import fetch_table_health_rows, fetch_table_size_cache
 from app.schema_filter import get_allowed_schemas
@@ -838,8 +843,17 @@ def compute_health(cur, target_id: uuid.UUID) -> DashboardResponse:
     wal_dir_bytes = fetch_wal_dir_bytes(cur)
     cur.execute(MAX_WAL_SIZE_QUERY)
     max_wal_size_bytes = cur.fetchone()[0]
+    # Sprint 15: with a backup tool source, the tile also shows the last good
+    # backup's age (from the store; the exporter is read by its own job).
     backup_category, backup_findings = build_backup_status(
-        archive_mode, failed_count, last_archived_time, last_failed_time, last_failed_wal, wal_dir_bytes, max_wal_size_bytes
+        archive_mode,
+        failed_count,
+        last_archived_time,
+        last_failed_time,
+        last_failed_wal,
+        wal_dir_bytes,
+        max_wal_size_bytes,
+        backup_source=fetch_backup_source_state(target_id),
     )
     categories.append(backup_category)
     findings.extend(Finding(**f) for f in backup_findings if f["id"] not in archived_ids)

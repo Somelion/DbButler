@@ -8,6 +8,10 @@ it, so it can detect that archiving has stopped or that WAL isn't being
 cleaned up, but never whether a backup is actually restorable.
 """
 
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+from app.backup_status import BackupStatus, backup_source_findings, rpo_seconds
 from app.schemas import CategoryStatus
 from app.severity import WAL_DIR_SIZE_ATTENTION_RATIO, wal_archiving_severity, wal_dir_size_severity, worse
 
@@ -138,6 +142,32 @@ def find_wal_dir_size_findings(wal_dir_bytes: int | None, max_wal_size_bytes: in
     ]
 
 
+@dataclass
+class BackupSourceState:
+    """A target's backup tool source as stored (Sprint 15): the tool, its
+    newest reading (None before the first), the age limit and the last
+    read error."""
+
+    tool: str
+    status: BackupStatus | None
+    max_age_hours: int
+    error: str | None = None
+
+
+def backup_source_findings_for(state: BackupSourceState | None, now: datetime) -> list[dict]:
+    if state is None:
+        return []
+    return backup_source_findings(state.tool, state.status, state.max_age_hours, now, state.error)
+
+
+def _short_age(seconds: float) -> str:
+    if seconds < 3600:
+        return f"{max(1, round(seconds / 60))} min"
+    if seconds < 48 * 3600:
+        return f"{seconds / 3600:.0f} h"
+    return f"{seconds / 86400:.0f} days"
+
+
 def build_backup_status(
     archive_mode: str,
     failed_count: int,
@@ -146,24 +176,36 @@ def build_backup_status(
     last_failed_wal,
     wal_dir_bytes: int | None,
     max_wal_size_bytes: int,
+    backup_source: BackupSourceState | None = None,
+    now: datetime | None = None,
 ) -> tuple[CategoryStatus, list[dict]]:
     """Rolls all three Backup & WAL Health checks into one Dashboard tile —
     same "reuse the Advisor's own finding functions, never a parallel
-    calculation" reasoning as replication_advisor.py::build_replication_status."""
+    calculation" reasoning as replication_advisor.py::build_replication_status.
+    With a backup tool source (Sprint 15), the tile leads with the last good
+    backup's age and the RPO from archiving, and its findings join in."""
+    now = now or datetime.now(timezone.utc)
+    source_findings = backup_source_findings_for(backup_source, now)
     findings = (
         find_archive_mode_off_findings(archive_mode)
         + find_wal_archiving_failure_findings(archive_mode, failed_count, last_archived_time, last_failed_time, last_failed_wal)
         + find_wal_dir_size_findings(wal_dir_bytes, max_wal_size_bytes)
+        + source_findings
     )
     severity = "healthy"
     for finding in findings:
         severity = worse(severity, finding["severity"])
 
+    status = backup_source.status if backup_source is not None else None
+    fresh_status = status is not None and not any(f["id"] == "backup-status-unavailable" for f in source_findings)
+    last_good = status.last_good_at if fresh_status else None
+
     # Archiving off can't be "healthy": nothing here can tell whether
     # backups exist at all, so the tile shows the unknown state instead of a
     # green check next to "not configured" (Sprint 10). A real problem
-    # (oversized pg_wal) still wins.
-    if archive_mode == "off" and severity == "healthy":
+    # (oversized pg_wal) still wins. A backup tool reporting a recent backup
+    # does tell (Sprint 15).
+    if archive_mode == "off" and severity == "healthy" and last_good is None:
         severity = "unknown"
 
     # The ratio is pg_wal's size against max_wal_size, the WAL Postgres aims
@@ -189,9 +231,32 @@ def build_backup_status(
         else:
             detail = "WAL size unknown"
     archiving_failure = next((f for f in findings if f["id"] == "wal-archiving-failures"), None)
+
+    if backup_source is not None:
+        label = "pgBackRest" if backup_source.tool == "pgbackrest" else "WAL-G"
+        rpo = rpo_seconds(status if fresh_status else None, last_archived_time if archive_mode != "off" else None, now)
+        parts = []
+        if last_good is not None:
+            age = (now - last_good).total_seconds()
+            value = f"Backup {_short_age(age)} ago"
+            parts.append(f"last good {label} backup {_short_age(age)} ago (limit {backup_source.max_age_hours} h)")
+        elif fresh_status:
+            value = "No full backup"
+            parts.append(f"{label} reports no full or differential backup")
+        else:
+            value = "Status unknown"
+            parts.append(f"{label} status can't be read")
+        if rpo is not None:
+            parts.append(f"RPO ≈ {_short_age(rpo)} (last WAL archived)")
+        if wal_text:
+            parts.append(wal_text)
+        detail = " · ".join(parts)
+
     if archiving_failure is not None:
         value = "Archiving failing" if archiving_failure["severity"] == "critical" else "Archiving had errors"
-    elif ratio is not None and severity in ("attention", "critical"):
+    elif any(f["id"] == "backup-stanza-failing" for f in findings):
+        value = "Stanza failing"
+    elif ratio is not None and severity in ("attention", "critical") and not source_findings:
         value = f"pg_wal {ratio:.1f}×"
 
     return (

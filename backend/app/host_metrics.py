@@ -136,9 +136,11 @@ def _escape_label_value(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def prometheus_query(instance: str) -> str:
-    """One instant query for every wanted family of one node_exporter."""
-    names = "|".join(sorted(WANTED_METRICS))
+def prometheus_query(instance: str, wanted: frozenset = WANTED_METRICS) -> str:
+    """One instant query for every wanted family of one exporter (a
+    node_exporter by default; a backup tool's exporter for
+    app/backup_status.py)."""
+    names = "|".join(sorted(wanted))
     return f'{{__name__=~"{names}",instance="{_escape_label_value(instance)}"}}'
 
 
@@ -316,31 +318,40 @@ def _read_capped(response: requests.Response) -> str:
         total += len(chunk)
         if total > MAX_RESPONSE_BYTES:
             response.close()
-            raise HostSourceError("The response is larger than 5 MB — this doesn't look like a node_exporter page.")
+            raise HostSourceError("The response is larger than 5 MB — this doesn't look like an exporter's page.")
         chunks.append(chunk)
     return b"".join(chunks).decode(response.encoding or "utf-8", errors="replace")
 
 
-def fetch_samples(kind: str, url: str, instance: str | None, token: str | None) -> list[Sample]:
-    """The wanted samples from one source. Raises HostSourceError."""
-    if kind == "node_exporter":
+def fetch_samples(
+    kind: str,
+    url: str,
+    instance: str | None,
+    token: str | None,
+    wanted: frozenset = WANTED_METRICS,
+    exporter: str = "node_exporter",
+) -> list[Sample]:
+    """The wanted samples from one source: an exporter's /metrics page
+    scraped directly (kind "node_exporter" or "exporter"), or an instant
+    query to a Prometheus (kind "prometheus"). Raises HostSourceError."""
+    if kind in ("node_exporter", "exporter"):
         text = _read_capped(_get(url, token))
-        samples = parse_exposition(text)
+        samples = parse_exposition(text, wanted)
     elif kind == "prometheus":
         if not instance:
-            raise HostSourceError("A Prometheus source needs the node_exporter's instance label.")
+            raise HostSourceError(f"A Prometheus source needs the {exporter}'s instance label.")
         endpoint = url.rstrip("/") + "/api/v1/query"
-        response = _get(endpoint, token, params={"query": prometheus_query(instance)})
+        response = _get(endpoint, token, params={"query": prometheus_query(instance, wanted)})
         try:
             payload = json.loads(_read_capped(response))
         except ValueError as exc:
             raise HostSourceError("Prometheus didn't answer with JSON.") from exc
         samples = samples_from_prometheus(payload)
     else:
-        raise HostSourceError(f"Unknown host source kind: {kind}")
+        raise HostSourceError(f"Unknown source kind: {kind}")
     if not samples:
         where = f"instance {instance}" if kind == "prometheus" else url
-        raise HostSourceError(f"No node_exporter metrics found at {where}.")
+        raise HostSourceError(f"No {exporter} metrics found at {where}.")
     return samples
 
 

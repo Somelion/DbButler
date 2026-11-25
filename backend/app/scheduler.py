@@ -31,6 +31,14 @@ from app.host_metrics import (
 from app.index_usage_history import INDEX_USAGE_RETENTION_DAYS, scan_delta
 from app.io_stats import io_metric_values, read_io_sample
 from app.live_tuples import DEAD_PCT_SQL, LIVE_TUPLES_SQL
+from app.log_reader import (
+    LogSourceError,
+    insert_events,
+    read_directory,
+    read_via_sql,
+    resolve_log_directory,
+    target_log_timezone,
+)
 from app.logging_setup import ProblemLog
 from app.logging_setup import first_line as _first_line
 from app.pg_stat_statements import DATABASE_TOTALS_QUERY, available_columns, optional_column_sql
@@ -45,6 +53,7 @@ from app.query_history_delta import (
     workload_rates,
 )
 from app.routers.backup_advisor import compute_backup_advisor_findings
+from app.routers.backup_source import read_backup_status
 from app.routers.config_advisor import compute_config_advisor_findings
 from app.routers.dashboard import compute_health
 from app.routers.extension_advisor import compute_extension_advisor_findings
@@ -57,6 +66,7 @@ from app.routers.security_advisor import compute_security_advisor_findings
 from app.routers.table_health import compute_all_table_health_findings
 from app.routers.wait_events import WAIT_EVENT_SNAPSHOT_QUERY
 from app.schemas import IndexFinding
+from app.server_logs import parse_log
 from app.target_backoff import TargetBackoff
 from app.target_conn import open_target_connection
 from app.time_machine import build_lock_snapshot, diff_settings, setting_value
@@ -268,6 +278,14 @@ RETENTION_RULES: list[tuple[str, str, int]] = [
         "DELETE FROM target_events WHERE occurred_at < now() - (%(days)s * interval '1 day')",
         RETENTION_DAYS,
     ),
+    # Server log events (Sprint 15): masked, but statement shapes and plans
+    # all the same — kept no longer than the rest of the history.
+    (
+        "log_events",
+        "DELETE FROM log_events WHERE target_id = %(target_id)s "
+        "AND occurred_at < now() - (%(days)s * interval '1 day')",
+        RETENTION_DAYS,
+    ),
     (
         "collector_runs",
         "DELETE FROM collector_runs WHERE finished_at < now() - (%(days)s * interval '1 day')",
@@ -337,6 +355,10 @@ RETENTION_EXEMPT_TABLES = frozenset(
         "pgbouncer_connections",
         # One row per target: where its host metrics come from (Sprint 14).
         "host_metric_sources",
+        # One row per target each: where its server log and its backup
+        # tool status come from (Sprint 15).
+        "log_sources",
+        "backup_sources",
         "archived_findings",
         # Snooze, acknowledgement, owner and note per finding: a person's
         # decision, kept like an archive entry until the target is removed.
@@ -406,6 +428,8 @@ IMMEDIATE_ON_FIRST_SCHEDULE = {
     "live_findings_cycle",
     "io_stats_cycle",
     "host_metrics_cycle",
+    "log_read_cycle",
+    "backup_status_cycle",
 }
 
 # Every category routers/dashboard.py::compute_health can emit a Finding
@@ -1249,6 +1273,118 @@ def _collect_host_metrics(target_row):
         conn.commit()
 
 
+LOG_SOURCE_QUERY = "SELECT kind, format, path, cursor_file, cursor_offset FROM log_sources WHERE target_id = %s"
+
+
+def _read_server_log(target_row):
+    """New server log records since the cursor (app/log_reader.py), parsed
+    and masked (app/server_logs.py) into log_events; the cursor only moves
+    once the events are stored, so a failure re-reads rather than skips."""
+    target_id = target_row[0]
+    with store_conn() as conn, conn.cursor() as cur:
+        cur.execute(LOG_SOURCE_QUERY, (target_id,))
+        source = cur.fetchone()
+    if source is None:
+        return
+
+    kind, fmt, path, cursor_file, cursor_offset = source
+    started_at = datetime.now(timezone.utc)
+    errors: list[str] = []
+    chunk, events, inserted = None, [], 0
+    try:
+        with _target_session(target_row) as target_conn, target_conn.cursor() as cur:
+            zone, _name = target_log_timezone(cur)
+            if kind == "pg_read_file":
+                chunk = read_via_sql(cur, fmt, cursor_file, cursor_offset)
+        if kind == "directory":
+            directory = resolve_log_directory(path or "", settings.server_log_root)
+            chunk = read_directory(directory, fmt, cursor_file, cursor_offset)
+        events = parse_log(chunk.data, fmt, zone).events
+    except LogSourceError as exc:
+        errors.append(str(exc))
+    except Exception as exc:
+        errors.append(_first_line(exc))
+
+    if errors:
+        _problems.problem((target_id, "server log"), "server log for target %s: %s", target_id, errors[0])
+    else:
+        _problems.resolved((target_id, "server log"), "server log reading works again for target %s", target_id)
+
+    with store_conn() as conn, conn.cursor() as cur:
+        if chunk is not None:
+            inserted = insert_events(cur, target_id, events, kind)
+            cur.execute(
+                "UPDATE log_sources SET cursor_file = %s, cursor_offset = %s WHERE target_id = %s",
+                (chunk.next_file, chunk.next_offset, target_id),
+            )
+        cur.execute(
+            """
+            UPDATE log_sources SET last_read_ok = %s, last_read_at = now(), last_read_message = %s
+            WHERE target_id = %s
+            """,
+            (not errors, errors[0] if errors else (f"{inserted} new events" if inserted else None), target_id),
+        )
+        _record_collector_run(cur, target_id, "server_log", started_at, errors)
+        conn.commit()
+
+
+BACKUP_SOURCE_QUERY = (
+    "SELECT tool, kind, url, instance, stanza, encrypted_token FROM backup_sources WHERE target_id = %s"
+)
+
+
+def _read_backup_status(target_row):
+    """The newest status from the target's backup tool exporter, if it has
+    one (app/backup_status.py), onto its backup_sources row."""
+    target_id = target_row[0]
+    with store_conn() as conn, conn.cursor() as cur:
+        cur.execute(BACKUP_SOURCE_QUERY, (target_id,))
+        source = cur.fetchone()
+    if source is None:
+        return
+
+    tool, kind, url, instance, stanza, encrypted_token = source
+    started_at = datetime.now(timezone.utc)
+    status, error = None, None
+    try:
+        token = decrypt(encrypted_token) if encrypted_token else None
+        status, error = read_backup_status(tool, kind, url, instance, stanza, token)
+    except InvalidToken:
+        error = "The stored token can no longer be decrypted (SECRET_KEY changed?) — enter it again."
+    errors = [error] if error else []
+
+    if errors:
+        _problems.problem((target_id, "backup status"), "backup status for target %s: %s", target_id, error)
+    else:
+        _problems.resolved((target_id, "backup status"), "backup status works again for target %s", target_id)
+
+    with store_conn() as conn, conn.cursor() as cur:
+        if status is not None:
+            cur.execute(
+                "UPDATE backup_sources SET last_status = %s, last_status_at = %s WHERE target_id = %s",
+                (Jsonb(status.to_json()), status.collected_at, target_id),
+            )
+        cur.execute(
+            """
+            UPDATE backup_sources SET last_test_ok = %s, last_test_at = now(), last_test_message = %s
+            WHERE target_id = %s
+            """,
+            (not errors, error, target_id),
+        )
+        _record_collector_run(cur, target_id, "backup_status", started_at, errors)
+        conn.commit()
+
+
+def run_log_read_cycle():
+    _for_each_target(_read_server_log)
+
+
+def run_backup_status_cycle():
+    # The exporter is asked, not the database: a target in connect backoff
+    # still gets its backup status.
+    _for_each_target(_read_backup_status, respect_backoff=False)
+
+
 def run_io_stats_cycle():
     _for_each_target(_collect_io_stats)
 
@@ -1430,6 +1566,9 @@ def _deep_scan_checks(target_id) -> list:
     store_aware = {
         "configuration advisor": _config_advisor_compute_fn,
         "index advisor": _index_advisor_compute_fn,
+        # The backup tool's findings (Sprint 15) come from the store; the
+        # live cycle adds them too, so both must, or they'd flap nightly.
+        "backup advisor": lambda target_id: lambda cur: compute_backup_advisor_findings(cur, target_id),
     }
     checks = [
         (category, store_aware[category](target_id) if category in store_aware else compute_fn)
@@ -1736,6 +1875,8 @@ _JOB_FUNCS = {
     "events_cycle": run_events_cycle,
     "io_stats_cycle": run_io_stats_cycle,
     "host_metrics_cycle": run_host_metrics_cycle,
+    "log_read_cycle": run_log_read_cycle,
+    "backup_status_cycle": run_backup_status_cycle,
     "retention_cycle": run_retention_cycle,
     "deep_scan": run_deep_scan_cycle,
     "weekly_report": run_weekly_report_cycle,

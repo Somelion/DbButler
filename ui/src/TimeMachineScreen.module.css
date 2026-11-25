@@ -97,6 +97,77 @@
   background: var(--attention-solid);
 }
 
+/* Server log lane (Sprint 15) — matches TimelineChart's log shapes. */
+.dot_log_deadlock {
+  background: var(--critical-solid);
+}
+
+.dot_log_lock_wait {
+  background: var(--attention-solid);
+}
+
+.dot_log_error {
+  background: var(--critical-solid);
+  opacity: 0.75;
+}
+
+.dot_log_slow_query {
+  background: var(--chart-1);
+  border-radius: 50%;
+}
+
+.dot_log_temp_file {
+  background: var(--chart-6);
+  border-radius: 50%;
+}
+
+.dot_log_checkpoint {
+  background: var(--unknown-solid);
+}
+
+.dot_log_autovacuum {
+  background: var(--info-solid);
+}
+
+.logEvent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-10);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xs);
+}
+
+.logEventHead {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.logProcess {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-left: var(--space-8);
+  border-left: 2px solid var(--critical-border);
+}
+
+.logQuery {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+
+.uploadForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
 .columns {
   display: grid;
   grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);

@@ -18,6 +18,14 @@
       "label": "Host metrics",
       "description": "Disk, CPU and memory from each database's host metrics source (node_exporter or Prometheus), behind the Disk tile and Trends' Host card."
     },
+    "log_read_cycle": {
+      "label": "Server log reader",
+      "description": "Reads what each database's server log gained since last time (mounted directory or over SQL), masks it and adds the events to the Time Machine's Server log lane."
+    },
+    "backup_status_cycle": {
+      "label": "Backup status",
+      "description": "Reads the last good backup from each database's pgBackRest or WAL-G exporter, behind the Backup & WAL tile."
+    },
     "plan_regression_cycle": {
       "label": "Plan regression capture",
       "description": "Captures each tracked query's EXPLAIN plan shape, behind the Plan Regressions screen."

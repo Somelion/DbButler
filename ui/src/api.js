@@ -161,6 +161,29 @@ export const api = {
     request(`/api/targets/${targetId}/host-source`, { method: "PUT", body: JSON.stringify(payload) }),
   deleteHostSource: (targetId) => request(`/api/targets/${targetId}/host-source`, { method: "DELETE" }),
   getHostTrends: (targetId, hours, opts) => request(`/api/targets/${targetId}/host-trends?hours=${hours}`, opts),
+  // Sprint 15: server log source, upload and the plans found in the log.
+  getLogSource: (targetId, opts) => request(`/api/targets/${targetId}/log-source`, opts),
+  testLogSource: (targetId, payload) =>
+    request(`/api/targets/${targetId}/log-source/test`, { method: "POST", body: JSON.stringify(payload) }),
+  saveLogSource: (targetId, payload) =>
+    request(`/api/targets/${targetId}/log-source`, { method: "PUT", body: JSON.stringify(payload) }),
+  deleteLogSource: (targetId) => request(`/api/targets/${targetId}/log-source`, { method: "DELETE" }),
+  // The file goes up as the raw body (no multipart); the backend masks its
+  // events and never keeps the file.
+  uploadServerLog: (targetId, file, timezone) =>
+    request(
+      `/api/targets/${targetId}/server-logs/upload${timezone ? `?timezone=${encodeURIComponent(timezone)}` : ""}`,
+      { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } }
+    ),
+  getLogPlans: (targetId, queryid, opts) =>
+    request(`/api/targets/${targetId}/server-logs/plans?queryid=${encodeURIComponent(queryid)}`, opts),
+  // Sprint 15: backup tool exporter (pgBackRest / WAL-G).
+  getBackupSource: (targetId, opts) => request(`/api/targets/${targetId}/backup-source`, opts),
+  testBackupSource: (targetId, payload) =>
+    request(`/api/targets/${targetId}/backup-source/test`, { method: "POST", body: JSON.stringify(payload) }),
+  saveBackupSource: (targetId, payload) =>
+    request(`/api/targets/${targetId}/backup-source`, { method: "PUT", body: JSON.stringify(payload) }),
+  deleteBackupSource: (targetId) => request(`/api/targets/${targetId}/backup-source`, { method: "DELETE" }),
   getIoTrends: (targetId, hours, opts) => request(`/api/targets/${targetId}/io-trends?hours=${hours}`, opts),
   getIndexTesting: (targetId, opts) => request(`/api/targets/${targetId}/index-testing`, opts),
   getAppliedActions: (targetId, opts) => request(`/api/targets/${targetId}/applied-actions`, opts),

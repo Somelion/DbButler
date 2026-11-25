@@ -21,6 +21,7 @@ from app.crypto import decrypt
 from app.db.store import store_conn
 from app.query_anonymizer import MaskedFacts, anonymize_facts
 from app.schemas import TimelineExplainRequest, TimelineExplainResponse, TimelineMomentResponse, TimelineResponse
+from app.server_logs import log_event_facts
 from app.target_conn import connect_to_target
 from app.time_machine import (
     EXPLAIN_PROMPT,
@@ -122,6 +123,54 @@ HEARTBEATS_SQL = """
 """
 
 OUTAGE_TITLES = {"collector_down": "Collector was down", "target_unreachable": "Database unreachable"}
+
+# Server log events (Sprint 15), drawn in their own lane. Checkpoints and
+# autovacuum runs can be frequent, so the list is capped; the most severe
+# kinds win when it is.
+MAX_LOG_EVENTS = 500
+MOMENT_LOG_WINDOW = timedelta(minutes=5)
+MAX_MOMENT_LOG_EVENTS = 30
+LOG_EVENTS_SQL = """
+    SELECT id, occurred_at, kind, severity, pid, summary, queryid
+    FROM log_events
+    WHERE target_id = %s AND occurred_at >= %s AND occurred_at <= %s
+    ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'attention' THEN 1 ELSE 2 END, occurred_at DESC
+    LIMIT %s
+"""
+MOMENT_LOG_EVENTS_SQL = """
+    SELECT id, occurred_at, kind, severity, pid, summary, queryid, detail
+    FROM log_events
+    WHERE target_id = %s AND occurred_at >= %s AND occurred_at <= %s
+    ORDER BY abs(extract(epoch FROM occurred_at - %s)), occurred_at
+    LIMIT %s
+"""
+LOG_EVENT_COUNTS_SQL = """
+    SELECT kind, count(*) FROM log_events
+    WHERE target_id = %s AND occurred_at >= %s AND occurred_at <= %s
+    GROUP BY kind
+"""
+
+
+def _log_event(row, with_detail: bool = False) -> dict:
+    event_id, at, kind, severity, pid, summary, queryid = row[:7]
+    return {
+        "id": event_id,
+        "at": at,
+        "kind": kind,
+        "severity": severity,
+        "pid": pid,
+        "summary": summary,
+        "queryid": str(queryid) if queryid is not None else None,
+        "detail": row[7] if with_detail else None,
+    }
+
+
+def _load_log_events(cur, target_id, start, end) -> tuple[list[dict], bool]:
+    cur.execute(LOG_EVENTS_SQL, (target_id, start, end, MAX_LOG_EVENTS + 1))
+    rows = cur.fetchall()
+    events = [_log_event(row) for row in rows[:MAX_LOG_EVENTS]]
+    events.sort(key=lambda e: e["at"], reverse=True)
+    return events, len(rows) > MAX_LOG_EVENTS
 
 
 def _window(hours: int, until: datetime | None) -> tuple[datetime, datetime]:
@@ -255,6 +304,7 @@ def get_timeline(target_id: uuid.UUID, hours: int = Query(24), until: datetime |
         incidents = _load_incidents(cur, target_id, start, end)
         outages = _load_outages(cur, target_id, start, end)
         markers = _load_markers(cur, target_id, start, end, outages)
+        log_events, log_events_truncated = _load_log_events(cur, target_id, start, end)
     return {
         "start": start,
         "end": end,
@@ -262,6 +312,8 @@ def get_timeline(target_id: uuid.UUID, hours: int = Query(24), until: datetime |
         "incidents": incidents,
         "markers": markers,
         "outages": outages,
+        "log_events": log_events,
+        "log_events_truncated": log_events_truncated,
     }
 
 
@@ -349,6 +401,13 @@ def get_timeline_moment(target_id: uuid.UUID, at: datetime = Query(...)):
             {"id": fid, "category": category, "title": title or fid, "severity": severity, "since": since}
             for fid, category, title, severity, since in cur.fetchall()
         ]
+        # Server log events closest to the moment, with their detail
+        # (deadlock processes and masked queries — Sprint 15).
+        cur.execute(
+            MOMENT_LOG_EVENTS_SQL,
+            (target_id, at - MOMENT_LOG_WINDOW, at + MOMENT_LOG_WINDOW, at, MAX_MOMENT_LOG_EVENTS),
+        )
+        log_events = sorted((_log_event(row, with_detail=True) for row in cur.fetchall()), key=lambda e: e["at"])
 
     lock_tree = None
     if snapshot_row is not None:
@@ -369,6 +428,7 @@ def get_timeline_moment(target_id: uuid.UUID, at: datetime = Query(...)):
         "top_queries": top_queries,
         "nearby": nearby,
         "open_findings": open_findings,
+        "log_events": log_events,
     }
 
 
@@ -536,6 +596,8 @@ def build_window_facts(target_id, start: datetime, end: datetime, application_na
         series = _load_series(cur, target_id, start, end)
         cur.execute(EVENTS_SQL, (target_id, start, end, MAX_MARKERS))
         events = [{"at": at, "kind": kind, "detail": detail or {}} for at, kind, detail in cur.fetchall()]
+        cur.execute(LOG_EVENT_COUNTS_SQL, (target_id, start, end))
+        log_counts = dict(cur.fetchall())
     events += [{"at": o["start"], "kind": o["kind"], "detail": {"until": o["end"]}} for o in outages]
     events.sort(key=lambda e: e["at"], reverse=True)  # newest first, like EVENTS_SQL
     if application_names is not None and session_rows:
@@ -561,7 +623,7 @@ def build_window_facts(target_id, start: datetime, end: datetime, application_na
                 "max": round(max(values), 1),
                 "avg": round(sum(values) / len(values), 1),
             }
-    return incident_facts(
+    facts = incident_facts(
         start,
         end,
         incidents,
@@ -575,3 +637,6 @@ def build_window_facts(target_id, start: datetime, end: datetime, application_na
         events,
         metrics,
     )
+    # Counts only (Sprint 15): no statement text or names from the log.
+    log_line = log_event_facts(log_counts)
+    return f"{facts}\n{log_line}" if log_line else facts

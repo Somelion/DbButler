@@ -24,6 +24,17 @@ export const MARKER_KINDS = {
   target_unreachable: { labelKey: "markers.target_unreachable", className: "markerUnreachable", shape: "square" },
 };
 
+// Server log events (Sprint 15), drawn in their own lane under the markers.
+export const LOG_KINDS = {
+  deadlock: { labelKey: "log.kinds.deadlock", className: "logDeadlock", shape: "diamond" },
+  lock_wait: { labelKey: "log.kinds.lock_wait", className: "logLockWait", shape: "triangle" },
+  error: { labelKey: "log.kinds.error", className: "logError", shape: "square" },
+  slow_query: { labelKey: "log.kinds.slow_query", className: "logSlow", shape: "circle" },
+  temp_file: { labelKey: "log.kinds.temp_file", className: "logTemp", shape: "circle" },
+  checkpoint: { labelKey: "log.kinds.checkpoint", className: "logCheckpoint", shape: "square" },
+  autovacuum: { labelKey: "log.kinds.autovacuum", className: "logAutovacuum", shape: "square" },
+};
+
 // Stretches with nothing collected (backend collector_outages), drawn as
 // shaded bands across every lane.
 export const OUTAGE_KINDS = {
@@ -47,7 +58,18 @@ function markerShape(shape, x, y) {
 // click to pick it, or focus it and use the arrow keys (1% of the
 // window), Page Up/Down (10%), Home/End. Every marker and incident is also
 // listed as text beside the chart, so nothing is only in the picture.
-export default function TimelineChart({ start, end, series, incidents, markers, outages = [], at, onPick, label }) {
+export default function TimelineChart({
+  start,
+  end,
+  series,
+  incidents,
+  markers,
+  outages = [],
+  logEvents = [],
+  at,
+  onPick,
+  label,
+}) {
   const { t, i18n } = useTranslation("timeMachine");
   const timeFormat = new Intl.DateTimeFormat(i18n.language, {
     month: "short",
@@ -62,7 +84,8 @@ export default function TimelineChart({ start, end, series, incidents, markers, 
   const endMs = new Date(end).getTime();
   const span = Math.max(1, endMs - startMs);
   const xAt = (ms) => PAD_LEFT + ((ms - startMs) / span) * PLOT_WIDTH;
-  const height = series.length * (LANE_HEIGHT + LANE_GAP) + MARKER_LANE + AXIS;
+  const logLane = logEvents.length > 0 ? MARKER_LANE : 0;
+  const height = series.length * (LANE_HEIGHT + LANE_GAP) + MARKER_LANE + logLane + AXIS;
   const atMs = at ? new Date(at).getTime() : null;
 
   const timeFromEvent = (event) => {
@@ -86,6 +109,7 @@ export default function TimelineChart({ start, end, series, incidents, markers, 
 
   const ticks = Array.from({ length: 6 }, (_, i) => startMs + (span * i) / 5);
   const markerY = series.length * (LANE_HEIGHT + LANE_GAP) + MARKER_LANE / 2;
+  const logY = markerY + MARKER_LANE;
 
   return (
     <div className={styles.wrap}>
@@ -186,6 +210,26 @@ export default function TimelineChart({ start, end, series, incidents, markers, 
             </g>
           );
         })}
+
+        {logLane > 0 && (
+          <g>
+            <line x1={PAD_LEFT} x2={WIDTH - PAD_RIGHT} y1={logY} y2={logY} className={styles.markerAxis} />
+            <text x={PAD_LEFT + 6} y={logY - 8} className={styles.laneLabel}>
+              {t("log.lane")}
+            </text>
+            {logEvents.map((event) => {
+              const kind = LOG_KINDS[event.kind] ?? LOG_KINDS.checkpoint;
+              return (
+                <g key={event.id} className={styles[kind.className]}>
+                  {markerShape(kind.shape, xAt(new Date(event.at).getTime()), logY)}
+                  <title>
+                    {formatTime(new Date(event.at).getTime())} — {event.summary}
+                  </title>
+                </g>
+              );
+            })}
+          </g>
+        )}
 
         {ticks.map((ms) => (
           <text key={ms} x={xAt(ms)} y={height - 6} className={styles.tick} textAnchor="middle">

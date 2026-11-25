@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
-import { Bot, ChevronLeft, ChevronRight, Pause, Play, Rewind, SkipBack, SkipForward } from "lucide-react";
+import { Bot, ChevronLeft, ChevronRight, Pause, Play, Rewind, SkipBack, SkipForward, Upload } from "lucide-react";
 import styles from "./TimeMachineScreen.module.css";
 import tableStyles from "./components/Table.module.css";
 import { api } from "./api";
@@ -11,9 +11,9 @@ import { formatDuration as formatSpan } from "./chartGaps";
 import { targetKey } from "./queryClient";
 import { useIsDemoTarget } from "./queries";
 import { screenPath } from "./routes";
-import { Alert, Badge, Card, Dialog, EmptyState, SegmentedControl, SeverityBadge, Skeleton } from "./components";
+import { Alert, Badge, Card, Dialog, EmptyState, Field, SegmentedControl, SeverityBadge, Skeleton } from "./components";
 import LockTreeView from "./LockTreeView";
-import TimelineChart, { MARKER_KINDS, OUTAGE_KINDS } from "./TimelineChart";
+import TimelineChart, { LOG_KINDS, MARKER_KINDS, OUTAGE_KINDS } from "./TimelineChart";
 
 // labelKey is a key in the timeMachine namespace, translated at render.
 const RANGE_OPTIONS = [
@@ -149,6 +149,135 @@ function ExplainDialog({ result, error, pending, onClose, open }) {
   );
 }
 
+// One server log event on the moment view (Sprint 15). A deadlock lists
+// every process with what it waited for, who blocked it and its query;
+// statements are stored with literals masked.
+function LogEventView({ event }) {
+  const { t } = useTranslation("timeMachine");
+  const formatDateTime = useFormatDateTime();
+  const kind = LOG_KINDS[event.kind];
+  const detail = event.detail ?? {};
+  const statement = detail.statement ?? detail.query;
+  return (
+    <li className={styles.logEvent}>
+      <span className={styles.logEventHead}>
+        <Badge tone={event.severity === "critical" ? "critical" : event.severity === "attention" ? "attention" : "neutral"}>
+          {kind ? t(kind.labelKey) : event.kind}
+        </Badge>
+        <span>
+          <span className={styles.markerTime}>{formatDateTime(event.at)}</span> {event.summary}
+          {event.pid != null && <span className={styles.muted}> · {t("log.pid", { pid: event.pid })}</span>}
+          {detail.application_name && <span className={styles.muted}> · {detail.application_name}</span>}
+        </span>
+      </span>
+      {event.kind === "deadlock" &&
+        (detail.processes ?? []).map((process) => (
+          <div key={process.pid} className={styles.logProcess}>
+            <span>
+              {process.waits_for
+                ? t("log.deadlockProcess", {
+                    pid: process.pid,
+                    mode: process.waits_for,
+                    on: process.on,
+                    blocker: process.blocked_by,
+                  })
+                : t("log.pid", { pid: process.pid })}
+              {process.pid === event.pid && <span className={styles.muted}> · {t("log.cancelled")}</span>}
+            </span>
+            {process.query && <pre className={styles.logQuery}>{process.query}</pre>}
+          </div>
+        ))}
+      {event.kind === "lock_wait" && detail.holders?.length > 0 && (
+        <span className={styles.muted}>{t("log.holders", { pids: detail.holders.join(", ") })}</span>
+      )}
+      {event.kind !== "deadlock" && statement && <pre className={styles.logQuery}>{statement}</pre>}
+    </li>
+  );
+}
+
+// Upload a csvlog/jsonlog file (Sprint 15): parsed and masked on the
+// server, which keeps only the events, never the file.
+function UploadLogDialog({ targetId, open, onClose, onShow }) {
+  const { t } = useTranslation("timeMachine");
+  const formatDateTime = useFormatDateTime();
+  const queryClient = useQueryClient();
+  const [file, setFile] = useState(null);
+  const [timezone, setTimezone] = useState("");
+  const upload = useMutation({
+    mutationFn: () => api.uploadServerLog(targetId, file, timezone.trim() || null),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: targetKey(targetId, "timeline") }),
+  });
+  const result = upload.data;
+  const close = () => {
+    upload.reset();
+    setFile(null);
+    onClose();
+  };
+  return (
+    <Dialog open={open} onClose={close} title={t("upload.title")} description={t("upload.description")}>
+      <form
+        className={styles.uploadForm}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (file) upload.mutate();
+        }}
+      >
+        <Field label={t("upload.file")} hint={t("upload.fileHint")}>
+          <input type="file" accept=".csv,.json,.log,.gz" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        </Field>
+        <Field label={t("upload.timezone")} hint={t("upload.timezoneHint")}>
+          <input value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder="Europe/Tallinn" />
+        </Field>
+        <div>
+          <button type="submit" className="button-primary" disabled={!file || upload.isPending}>
+            <Upload size={13} aria-hidden="true" />
+            {upload.isPending ? t("upload.uploading") : t("upload.submit")}
+          </button>
+        </div>
+        {upload.error && <Alert tone="critical">{upload.error.message}</Alert>}
+        {result && (
+          <Alert tone={result.events ? "healthy" : "info"}>
+            {t("upload.result", {
+              records: result.records,
+              events: result.events,
+              newEvents: result.new_events,
+              format: result.format,
+              timezone: result.timezone,
+            })}
+            {result.unreadable > 0 && ` ${t("upload.unreadable", { count: result.unreadable })}`}
+            {Object.keys(result.by_kind).length > 0 && (
+              <span>
+                {" "}
+                (
+                {Object.entries(result.by_kind)
+                  .map(([kind, n]) => `${LOG_KINDS[kind] ? t(LOG_KINDS[kind].labelKey) : kind}: ${n}`)
+                  .join(", ")}
+                )
+              </span>
+            )}
+            {result.first_at && (
+              <>
+                {" "}
+                {t("upload.span", { from: formatDateTime(result.first_at), to: formatDateTime(result.last_at) })}{" "}
+                <button
+                  type="button"
+                  className="button-link"
+                  onClick={() => {
+                    onShow(result.first_at, result.last_at);
+                    close();
+                  }}
+                >
+                  {t("upload.show")}
+                </button>
+              </>
+            )}
+          </Alert>
+        )}
+      </form>
+    </Dialog>
+  );
+}
+
 function MomentPanel({ targetId, at, moment, replay }) {
   const { t } = useTranslation("timeMachine");
   const formatDateTime = useFormatDateTime();
@@ -219,6 +348,19 @@ function MomentPanel({ targetId, at, moment, replay }) {
               </p>
             )}
           </section>
+
+          {data.log_events?.length > 0 && (
+            <section className={styles.section} aria-labelledby="tm-log">
+              <h3 id="tm-log" className={styles.sectionTitle}>
+                {t("log.momentTitle")}
+              </h3>
+              <ul className={styles.list}>
+                {data.log_events.map((event) => (
+                  <LogEventView key={event.id} event={event} />
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section className={styles.section} aria-labelledby="tm-queries">
             <h3 id="tm-queries" className={styles.sectionTitle}>
@@ -321,6 +463,8 @@ export default function TimeMachineScreen({ targetId }) {
   const [explainOpen, setExplainOpen] = useState(false);
   const [explainJobId, setExplainJobId] = useState(null);
   const [showAllMarkers, setShowAllMarkers] = useState(false);
+  const [showAllLog, setShowAllLog] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const isDemo = useIsDemoTarget(targetId);
   const untilIso = until ? until.toISOString() : null;
 
@@ -398,9 +542,26 @@ export default function TimeMachineScreen({ targetId }) {
     update({ until: end >= Date.now() ? null : new Date(end) });
   };
 
+  // After an upload: move the window so the file's events are in view —
+  // the smallest range that holds them, ending just after the last one.
+  const showSpan = (firstIso, lastIso) => {
+    const first = new Date(firstIso).getTime();
+    const last = new Date(lastIso).getTime();
+    const needed = (last - first) / 3_600_000;
+    const range = RANGE_OPTIONS.find((o) => o.value >= needed * 1.1) ?? RANGE_OPTIONS.at(-1);
+    const end = Math.min(last + (range.value * 3_600_000) / 10, Date.now());
+    update({
+      hours: range.value === DEFAULT_HOURS ? null : range.value,
+      until: end >= Date.now() - 60_000 ? null : new Date(end),
+      at: new Date(last),
+    });
+  };
+
   const data = timeline.data;
   const markers = data?.markers ?? [];
   const shownMarkers = showAllMarkers ? markers : markers.slice(0, MARKER_LIST_LIMIT);
+  const logEvents = data?.log_events ?? [];
+  const shownLog = showAllLog ? logEvents : logEvents.slice(0, MARKER_LIST_LIMIT);
 
   return (
     <div className={styles.screen}>
@@ -440,6 +601,10 @@ export default function TimeMachineScreen({ targetId }) {
               {t("toolbar.explainWindow")}
             </button>
           )}
+          <button type="button" className="button-secondary button-sm" onClick={() => setUploadOpen(true)}>
+            <Upload size={13} aria-hidden="true" />
+            {t("upload.open")}
+          </button>
         </div>
 
         {timeline.error && <Alert tone="critical">{timeline.error.message}</Alert>}
@@ -453,6 +618,7 @@ export default function TimeMachineScreen({ targetId }) {
               incidents={data.incidents}
               markers={markers}
               outages={data.outages ?? []}
+              logEvents={logEvents}
               at={at}
               onPick={(date) => {
                 setPlaying(false);
@@ -471,6 +637,15 @@ export default function TimeMachineScreen({ targetId }) {
                   {t(meta.labelKey)}
                 </span>
               ))}
+              {logEvents.length > 0 &&
+                Object.entries(LOG_KINDS)
+                  .filter(([kind]) => logEvents.some((e) => e.kind === kind))
+                  .map(([kind, meta]) => (
+                    <span key={kind} className={styles.legendItem}>
+                      <span className={`${styles.legendDot} ${styles[`dot_log_${kind}`]}`} />
+                      {t(meta.labelKey)}
+                    </span>
+                  ))}
             </div>
           </>
         )}
@@ -559,10 +734,50 @@ export default function TimeMachineScreen({ targetId }) {
               </button>
             )}
           </Card>
+
+          <Card title={t("log.title", { n: logEvents.length })}>
+            {data && logEvents.length === 0 && (
+              <p className={styles.muted}>
+                <Trans t={t} i18nKey="log.none" components={{ b: <b /> }} />
+              </p>
+            )}
+            {data?.log_events_truncated && <p className={styles.muted}>{t("log.truncated")}</p>}
+            <ul className={styles.list}>
+              {shownLog.map((event) => (
+                <li key={event.id}>
+                  <button
+                    type="button"
+                    className={styles.markerButton}
+                    onClick={() => {
+                      setPlaying(false);
+                      update({ at: new Date(event.at) });
+                    }}
+                  >
+                    <span className={`${styles.legendDot} ${styles[`dot_log_${event.kind}`]}`} aria-hidden="true" />
+                    <span className={styles.markerText}>
+                      <span className={styles.markerTime}>{formatDateTime(event.at)}</span> {event.summary}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {logEvents.length > MARKER_LIST_LIMIT && (
+              <button type="button" className="button-link" onClick={() => setShowAllLog((v) => !v)}>
+                {showAllLog ? t("events.showFewer") : t("events.showAll", { n: logEvents.length })}
+              </button>
+            )}
+          </Card>
         </div>
 
         <MomentPanel targetId={targetId} at={at} moment={moment} replay={replay} />
       </div>
+
+      <UploadLogDialog
+        targetId={targetId}
+        open={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        onShow={showSpan}
+      />
 
       <ExplainDialog
         open={explainOpen}

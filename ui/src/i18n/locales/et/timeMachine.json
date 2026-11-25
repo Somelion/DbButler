@@ -113,5 +113,40 @@
     "srBlocking": "Blokeerib: ",
     "srBlocked": "Blokeeritud, sügavus {{depth}}: ",
     "deadlockCycle": "Siin blokeerib iga seanssi mõni teine – ummikseisu tsükkel, mis jäi pildile enne tuvastamist."
+  },
+  "log": {
+    "lane": "Serveri logi",
+    "title": "Serveri logi ({{n}})",
+    "none": "Selles ajavahemikus serveri logi sündmusi pole. Seadista logi allikas jaotises <b>Ühendused → Serveri logi</b> või laadi üles csvlog/jsonlog-fail.",
+    "truncated": "Näidatakse selle vahemiku 500 olulisemat sündmust; kõigi nägemiseks vali lühem vahemik.",
+    "momentTitle": "Serveri logi selle hetke ümber",
+    "pid": "protsess {{pid}}",
+    "deadlockProcess": "Protsess {{pid}} ootas lukku {{mode}} objektil {{on}}, mida hoidis protsess {{blocker}}",
+    "cancelled": "katkestati ummiku lahendamiseks",
+    "holders": "Hoidis protsess {{pids}}",
+    "kinds": {
+      "deadlock": "Ummik",
+      "lock_wait": "Lukuootus",
+      "error": "FATAL/PANIC",
+      "slow_query": "Aeglane lause",
+      "temp_file": "Ajutine fail",
+      "checkpoint": "Kontrollpunkt",
+      "autovacuum": "Autovacuum"
+    }
+  },
+  "upload": {
+    "open": "Laadi serveri logi üles",
+    "title": "Serveri logi üleslaadimine",
+    "description": "Selle andmebaasi csvlog- või jsonlog-fail (või .gz). Selle ummikud, lukuootused, ajutised failid, kontrollpunktid, autovacuum'i käivitused, vead ja aeglased laused ilmuvad ajateljele. Literaalväärtused maskeeritakse; faili ennast ei hoita.",
+    "file": "Logifail",
+    "fileHint": "Kuni 50 MB. stderr-logi ei saa lugeda.",
+    "timezone": "Ajavöönd (valikuline)",
+    "timezoneHint": "Ainult UTC-nihketa ajatemplite jaoks, nt Europe/Tallinn. Tühi: andmebaasi log_timezone.",
+    "submit": "Laadi üles",
+    "uploading": "Loen…",
+    "result": "Loeti {{records}} {{format}}-kirjet: {{events}} sündmust, neist {{newEvents}} uut (ajad loeti vööndis {{timezone}}).",
+    "unreadable": "{{count}} rida ei õnnestunud lugeda.",
+    "span": "Ajavahemik {{from}} kuni {{to}}.",
+    "show": "Näita ajateljel"
   }
 }

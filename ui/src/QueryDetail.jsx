@@ -5,7 +5,7 @@ import { api } from "./api";
 import { formatBytes, formatMs } from "./format";
 import { targetKey } from "./queryClient";
 import TrendChart from "./TrendChart";
-import { Alert, CopyButton, Dialog, SegmentedControl, Skeleton, Stat } from "./components";
+import { Alert, CopyButton, Dialog, PlanViewerFrame, SegmentedControl, Skeleton, Stat } from "./components";
 import styles from "./QueryDetail.module.css";
 
 const RANGE_OPTIONS = [
@@ -21,6 +21,55 @@ const pct = (value) => (value == null ? "—" : value < 0.1 ? "<0.1%" : `${value
 // intervals without the value (recorded before Sprint 13's extra columns).
 function series(points, pick) {
   return points.filter((p) => pick(p) != null).map((p) => ({ ts: p.ts, value: pick(p) }));
+}
+
+// Slow runs of this statement found in the server log (Sprint 15), with
+// their auto_explain plan (literals masked) opened in the plan viewer.
+function LogPlans({ targetId, queryid }) {
+  const { t, i18n } = useTranslation("queries");
+  const [openId, setOpenId] = useState(null);
+  const { data, error } = useQuery({
+    queryKey: targetKey(targetId, "log-plans", queryid),
+    queryFn: ({ signal }) => api.getLogPlans(targetId, queryid, { signal }),
+  });
+  if (error) return <Alert tone="critical" compact>{error.message}</Alert>;
+  if (!data || (!data.has_source && data.plans.length === 0)) return null;
+  const format = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "medium" });
+  const open = data.plans.find((p) => p.id === openId);
+  return (
+    <section aria-labelledby="query-detail-log-plans">
+      <h3 id="query-detail-log-plans" className={styles.groupTitle}>
+        {t("detail.logPlans")}
+      </h3>
+      {data.plans.length === 0 ? (
+        <p className={styles.note}>{t("detail.noLogPlans")}</p>
+      ) : (
+        <ul className={styles.planList}>
+          {data.plans.map((plan) => (
+            <li key={plan.id} className={styles.planItem}>
+              <span>
+                {format.format(new Date(plan.at))} · {formatMs(plan.duration_ms)}
+                {plan.matched_by === "shape" && <span className={styles.meta}> · {t("detail.matchedByShape")}</span>}
+              </span>
+              {plan.plan ? (
+                <button
+                  type="button"
+                  className="button-secondary button-sm"
+                  onClick={() => setOpenId(openId === plan.id ? null : plan.id)}
+                  aria-expanded={openId === plan.id}
+                >
+                  {openId === plan.id ? t("detail.hidePlan") : t("detail.showPlan")}
+                </button>
+              ) : (
+                <span className={styles.meta}>{t("detail.noPlan")}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {open?.plan && <PlanViewerFrame plan={open.plan} query={open.query ?? ""} />}
+    </section>
+  );
 }
 
 // One statement (Sprint 13): its live totals with tail latency and I/O from
@@ -119,6 +168,8 @@ export default function QueryDetail({ targetId, queryid, onClose, onExplain, onA
               </section>
             </>
           )}
+
+          <LogPlans targetId={targetId} queryid={queryid} />
 
           <section aria-labelledby="query-detail-history" className={styles.history}>
             <div className={styles.historyHeader}>

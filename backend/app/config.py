@@ -74,6 +74,14 @@ class Settings(BaseSettings):
     # Comma-separated list of origins the UI is allowed to call the API from.
     cors_allowed_origins: str = "http://localhost:5173"
 
+    # Server log directories (Sprint 15) are only read from under this
+    # path: mount each target's log directory read-only below it (e.g.
+    # /pglogs/db1). The backend never reads files anywhere else.
+    server_log_root: str = "/pglogs"
+    # Largest server log file accepted by the upload on the Time Machine
+    # (also the limit for a gzip file's unpacked size).
+    max_log_upload_mb: int = 50
+
     # When true, the backend also writes its log to {log_dir}/backend.log
     # (rotating). Controlled by LOG_TO_FILE in .env.
     log_to_file: bool = False

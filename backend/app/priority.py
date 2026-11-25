@@ -48,6 +48,11 @@ RISK_CLASS_PREFIXES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "data-checksums-disabled",
             "wal-archiving-not-configured",
             "wal-archiving-failures",
+            # Sprint 15: no recent backup to restore from.
+            "backup-too-old",
+            "backup-none-reported",
+            "backup-stanza-failing",
+            "backup-status-unavailable",
         ),
     ),
     (
@@ -217,6 +222,8 @@ QUICK_PREFIXES = (
     # Sprint 14: one line in pg_hba.conf / one setting, then a reload.
     "hba-",
     "password-encryption-md5",
+    # Sprint 15: a few settings and a reload.
+    "server-log-settings",
 )
 
 PROJECT_PREFIXES = (

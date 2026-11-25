@@ -343,7 +343,8 @@ def incident_facts(
 EXPLAIN_PROMPT = """You are a PostgreSQL DBA writing a short post-mortem.
 Below are facts DbButler recorded for one database during a time window:
 lock incidents (sessions blocked by other sessions), query plan changes,
-health findings that opened, server events and metric ranges. There is no
+health findings that opened, server events, counts of server log events
+(deadlocks, lock waits, temp files, ...) and metric ranges. There is no
 query text or data.
 
 Write 4-8 sentences: what most likely happened, in what order, the likely

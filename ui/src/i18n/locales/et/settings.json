@@ -18,6 +18,14 @@
       "label": "Hosti mõõdikud",
       "description": "Ketas, protsessor ja mälu iga andmebaasi hosti mõõdikute allikast (node_exporter või Prometheus) – nende peal töötavad ketta paan ja „Trendide“ hosti kaart."
     },
+    "log_read_cycle": {
+      "label": "Serveri logi lugeja",
+      "description": "Loeb, mis iga andmebaasi serveri logisse eelmisest korrast lisandus (haagitud kataloog või SQL-i kaudu), maskeerib selle ja lisab sündmused Ajamasina serveri logi rajale."
+    },
+    "backup_status_cycle": {
+      "label": "Varunduse olek",
+      "description": "Loeb viimase õnnestunud varukoopia iga andmebaasi pgBackResti või WAL-G eksportijast – selle peal töötab paan „Varundus ja WAL“."
+    },
     "plan_regression_cycle": {
       "label": "Plaanide taandarengu kogumine",
       "description": "Salvestab iga jälgitava päringu EXPLAIN-plaani kuju – selle peal töötab ekraan „Plaanide taandareng“."

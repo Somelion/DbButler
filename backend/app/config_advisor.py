@@ -273,6 +273,61 @@ def find_version_eol_findings(major_version: int, today: date) -> list[dict]:
     ]
 
 
+LOG_TEMP_FILES_SUGGESTION = "10MB"
+LOG_AUTOVACUUM_SUGGESTION = "10s"
+
+
+def find_server_log_settings_findings(settings: dict[str, str], major_version: int) -> list[dict]:
+    """Sprint 15: the logging settings DbButler's server log analysis
+    needs (app/server_logs.py), as one informational finding listing what's
+    missing. settings: name -> current value for logging_collector,
+    log_destination, log_lock_waits, log_temp_files,
+    log_autovacuum_min_duration, log_checkpoints. Copy/paste only —
+    DbButler never changes server settings itself."""
+    changes: list[tuple[str, str, str]] = []  # (name, new value, why)
+    destinations = {d.strip() for d in settings.get("log_destination", "").split(",") if d.strip()}
+    structured = "jsonlog" if major_version >= 15 else "csvlog"
+    restart = False
+    if not destinations & {"csvlog", "jsonlog"}:
+        value = ",".join(sorted(destinations | {structured}))
+        changes.append(("log_destination", value, f"{structured} has a fixed format DbButler can read"))
+    if settings.get("logging_collector") != "on":
+        changes.append(("logging_collector", "on", "csvlog and jsonlog need it (needs a restart)"))
+        restart = True
+    if settings.get("log_lock_waits") == "off":
+        changes.append(("log_lock_waits", "on", "logs every lock wait longer than deadlock_timeout"))
+    if settings.get("log_temp_files") == "-1":
+        changes.append(("log_temp_files", LOG_TEMP_FILES_SUGGESTION, "logs queries spilling to disk"))
+    if settings.get("log_autovacuum_min_duration") == "-1":
+        changes.append(("log_autovacuum_min_duration", LOG_AUTOVACUUM_SUGGESTION, "logs slow autovacuum runs"))
+    if settings.get("log_checkpoints") == "off":
+        changes.append(("log_checkpoints", "on", "logs each checkpoint and how long it took"))
+    if not changes:
+        return []
+    statements = "\n".join(f"ALTER SYSTEM SET {name} = '{value}';" for name, value, _why in changes)
+    return [
+        {
+            "id": "server-log-settings",
+            "category": "configuration advisor",
+            "severity": "info",
+            "title": f"{len(changes)} logging setting{'s' if len(changes) != 1 else ''} would let DbButler read more from the server log",
+            "summary": (
+                "The Time Machine's server log lane shows deadlocks, lock waits, temp files, checkpoints and "
+                "autovacuum runs — but only what the server writes to its log. "
+                + "; ".join(f"{name} = {value}: {why}" for name, value, why in changes)
+                + "."
+            ),
+            "detail": " ".join(f"{name}={settings.get(name, '?')}" for name, _value, _why in changes),
+            "suggested_action": (
+                f"As a superuser:\n{statements}\n"
+                + ("Then restart the server (logging_collector)." if restart else "SELECT pg_reload_conf();")
+                + " Then set up the log source under Connections → Server log."
+            ),
+            "recommended_ddl": None,
+        }
+    ]
+
+
 def find_checksums_disabled_findings(data_page_checksum_version: int | None) -> list[dict]:
     """data_page_checksum_version: pg_control_init()'s own column, 0 when
     data checksums were never enabled at initdb time (or since, via

@@ -49,8 +49,16 @@ services:
       REFACTOR_PARTITION_MIN_TABLE_MB: ${REFACTOR_PARTITION_MIN_TABLE_MB:-1024}
       UNUSED_INDEX_MIN_STATS_AGE_DAYS: ${UNUSED_INDEX_MIN_STATS_AGE_DAYS:-30}
       STORE_POOL_MAX_SIZE: ${STORE_POOL_MAX_SIZE:-20}
+      SERVER_LOG_ROOT: /pglogs
+      MAX_LOG_UPLOAD_MB: ${MAX_LOG_UPLOAD_MB:-50}
     volumes:
       - ${LOG_HOST_DIR:-./logs}:/logs
+      # Server logs to analyse (Sprint 15), read-only, one folder per
+      # database under /pglogs (SERVER_LOG_ROOT). The demo target's log
+      # volume is mounted here; add your own servers' log directories in a
+      # docker-compose.override.yml, e.g.
+      #   - /var/log/postgresql/db1:/pglogs/db1:ro
+      - pgdba_demo_logs:/pglogs/demo:ro
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     depends_on:
@@ -93,21 +101,39 @@ services:
     # Schema Lint depend on) actually works. max_prepared_transactions lets
     # the seed leave one forgotten prepared transaction behind (the Vacuum
     # Horizon demo — see demo/seed.sql).
-    # LOG_TO_FILE=true -> ./logs/demo-target.log (see example.env)
+    # Its server log (Sprint 15) is always on, as jsonlog plus plain text,
+    # in the pgdba_demo_logs volume, which the backend sees read-only at
+    # /pglogs/demo (Connections → Server log, directory /pglogs/demo). It
+    # logs lock waits, temp files, slow autovacuum runs and, through
+    # auto_explain, the plan of every statement over one second.
     command:
       - postgres
       - -c
-      - shared_preload_libraries=pg_stat_statements
+      - shared_preload_libraries=pg_stat_statements,auto_explain
       - -c
       - max_prepared_transactions=5
       - -c
-      - logging_collector=${LOG_TO_FILE:-false}
+      - logging_collector=on
       - -c
-      - log_directory=/logs
+      - log_destination=stderr,jsonlog
+      - -c
+      - log_directory=/var/log/postgresql/server
       - -c
       - log_filename=demo-target.log
       - -c
       - log_truncate_on_rotation=off
+      - -c
+      - log_file_mode=0644
+      - -c
+      - log_lock_waits=on
+      - -c
+      - log_temp_files=0
+      - -c
+      - log_autovacuum_min_duration=1s
+      - -c
+      - auto_explain.log_min_duration=1s
+      - -c
+      - auto_explain.log_format=json
     environment:
       POSTGRES_USER: ${DEMO_POSTGRES_USER:-demo}
       POSTGRES_PASSWORD: ${DEMO_POSTGRES_PASSWORD:-demo}
@@ -117,7 +143,7 @@ services:
     volumes:
       - pgdba_demo_data:/var/lib/postgresql/data
       - ./demo/seed.sql:/docker-entrypoint-initdb.d/01-seed.sql:ro
-      - ${LOG_HOST_DIR:-./logs}:/logs
+      - pgdba_demo_logs:/var/log/postgresql/server
 
   pgdba-node-exporter:
     # Optional host metrics for the demo target (Sprint 14), started with
@@ -141,3 +167,4 @@ services:
 volumes:
   pgdba_store_data:
   pgdba_demo_data:
+  pgdba_demo_logs:

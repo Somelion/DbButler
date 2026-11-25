@@ -4,6 +4,8 @@ import { Plus } from "lucide-react";
 import { api } from "./api";
 import PgBouncerSettings, { SSL_MODE_OPTIONS } from "./PgBouncerSettings";
 import HostMetricsSettings from "./HostMetricsSettings";
+import LogSourceSettings from "./LogSourceSettings";
+import BackupSourceSettings from "./BackupSourceSettings";
 import CollapsibleGroup from "./CollapsibleGroup";
 import SchemaPicker from "./SchemaPicker";
 import { Alert, Badge, Card, CopyButton, Field, severityMeta, useConfirm } from "./components";
@@ -638,6 +640,14 @@ function ConnectionCard({ target, isActive, onSelect, onRemoved, onUpdated }) {
 
       <CollapsibleGroup label={t("host.group")} defaultExpanded={false}>
         <HostMetricsSettings targetId={target.id} />
+      </CollapsibleGroup>
+
+      <CollapsibleGroup label={t("logs.group")} defaultExpanded={false}>
+        <LogSourceSettings targetId={target.id} />
+      </CollapsibleGroup>
+
+      <CollapsibleGroup label={t("backup.group")} defaultExpanded={false}>
+        <BackupSourceSettings targetId={target.id} />
       </CollapsibleGroup>
     </div>
   );

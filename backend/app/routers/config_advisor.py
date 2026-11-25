@@ -11,6 +11,7 @@ from app.config_advisor import (
     find_full_page_writes_off_findings,
     find_pg_stat_statements_eviction_findings,
     find_random_page_cost_findings,
+    find_server_log_settings_findings,
     find_synchronous_commit_off_findings,
     find_version_eol_findings,
 )
@@ -23,6 +24,12 @@ from app.session_policy import HISTORY_DAYS, find_session_policy_findings, parse
 from app.target_conn import APPLICATION_NAME, connect_to_target
 
 router = APIRouter(prefix="/api/targets", tags=["config-advisor"])
+
+LOG_SETTINGS_QUERY = """
+    SELECT name, setting FROM pg_settings
+    WHERE name IN ('logging_collector', 'log_destination', 'log_lock_waits', 'log_temp_files',
+                   'log_autovacuum_min_duration', 'log_checkpoints')
+"""
 
 # pg_stat_statements_info (and its `dealloc` column) doesn't exist before
 # PostgreSQL 14 — version-gated rather than probed-and-caught, same
@@ -166,6 +173,11 @@ def compute_config_advisor_findings(
         cur.execute("SELECT data_page_checksum_version FROM pg_control_init()")
         data_page_checksum_version = cur.fetchone()[0]
 
+    # Sprint 15: logging settings for the server log lane. pg_settings
+    # shows these to every role (none is superuser-only to read).
+    cur.execute(LOG_SETTINGS_QUERY)
+    log_settings = dict(cur.fetchall())
+
     pg_stat_statements_findings = []
     if pg_stat_statements_enabled(cur) and version_num >= PG_STAT_STATEMENTS_INFO_MIN_VERSION:
         cur.execute("SELECT dealloc, stats_reset FROM pg_stat_statements_info")
@@ -185,5 +197,6 @@ def compute_config_advisor_findings(
         + find_version_eol_findings(major_version, datetime.now(timezone.utc).date())
         + find_checksums_disabled_findings(data_page_checksum_version)
         + pg_stat_statements_findings
+        + find_server_log_settings_findings(log_settings, major_version)
         + (_session_policy_findings(cur, target_id) if target_id is not None else [])
     )
