@@ -50,13 +50,12 @@ class Settings(BaseSettings):
 
     # Sprint 16: people log in as local users (app/users.py). AUTH_TOKEN
     # stays as an API token for scripts (it acts as an admin and shows as
-    # "api-token" in the audit log) and as the proof of access the one-time
-    # setup screen asks for. Optional: leave it empty to allow user logins
-    # only (then the first admin must come from ADMIN_USERNAME/PASSWORD).
+    # "api-token" in the audit log). Optional: leave it empty to allow user
+    # logins only. The login never asks for it.
     auth_token: str = ""
 
-    # The first admin, created once at startup while there are no users.
-    # Ignored after that; remove the password from .env once you've logged in.
+    # The first admin, created while there are no users; without these it's
+    # admin / admin. Ignored after that.
     admin_username: str = ""
     admin_password: str = ""
 

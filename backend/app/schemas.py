@@ -1766,9 +1766,6 @@ class CurrentUserOut(BaseModel):
 
 
 class AuthStatus(BaseModel):
-    setup_required: bool
-    # The setup screen needs APP_AUTH_TOKEN as proof of access.
-    setup_possible: bool
     # The default admin / admin exists and has never logged in.
     default_admin_pending: bool = False
     user: CurrentUserOut | None = None
@@ -1777,13 +1774,6 @@ class AuthStatus(BaseModel):
 
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=64)
-    password: str = Field(min_length=1, max_length=256)
-
-
-class SetupRequest(BaseModel):
-    setup_token: str = Field(min_length=1, max_length=512)
-    username: str = Field(pattern=USERNAME_PATTERN)
-    display_name: str | None = Field(default=None, max_length=120)
     password: str = Field(min_length=1, max_length=256)
 
 

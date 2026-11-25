@@ -1,13 +1,11 @@
-"""Login, logout, the one-time setup and password change (Sprint 16).
+"""Login, logout and password change (Sprint 16).
 
 These routes can't sit behind require_auth (you aren't logged in yet), so
 each checks what it needs itself. Every POST here still needs the
 X-DbButler-Request header, so another site can't log a browser in or out.
+There is no setup screen: the first admin is admin / admin (app/users.py).
 """
 
-import secrets
-
-import psycopg
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 
@@ -20,20 +18,18 @@ from app.schemas import (
     CurrentUserOut,
     LoginRequest,
     PasswordChangeRequest,
-    SetupRequest,
 )
 from app.users import (
     DEFAULT_ADMIN_USERNAME,
     Actor,
     actor_for_session,
     clear_login_failures,
-    count_users,
     create_session,
     end_session,
     end_user_sessions,
+    ensure_admin_exists,
     find_user_for_login,
     hash_password,
-    insert_user,
     login_locked_for,
     password_problem,
     record_login_failure,
@@ -81,33 +77,31 @@ def _user_out(actor: Actor) -> CurrentUserOut:
     )
 
 
-def _setup_state() -> tuple[bool, bool, bool]:
-    """(setup_required, setup_possible, default_admin_pending)."""
+def _default_admin_pending() -> bool:
+    """Makes sure an admin exists (admin / admin on a fresh store), then
+    tells whether that default admin has never logged in, so the login
+    screen can say how to get in the first time."""
+    ensure_admin_exists()
     with store_conn() as conn, conn.cursor() as cur:
-        required = count_users(cur) == 0
-        # The default admin / admin exists and has never logged in: the
-        # login screen says how to get in the first time.
         cur.execute(
             "SELECT EXISTS (SELECT 1 FROM users WHERE lower(username) = %s "
             "AND last_login_at IS NULL AND NOT disabled)",
             (DEFAULT_ADMIN_USERNAME,),
         )
-        default_pending = bool(cur.fetchone()[0])
-    return required, bool(settings.auth_token), default_pending
+        return bool(cur.fetchone()[0])
 
 
 @router.get("/status", response_model=AuthStatus)
 async def auth_status(request: Request):
-    """What the login screen needs: whether the one-time setup is still
-    open, and who is logged in (null when nobody). Never a 401."""
-    required, possible, default_pending = await run_in_threadpool(_setup_state)
+    """What the login screen needs: who is logged in (null when nobody) and
+    whether the default admin is still waiting for its first login. Never
+    a 401."""
+    default_pending = await run_in_threadpool(_default_admin_pending)
     actor = None
     token = request.cookies.get(SESSION_COOKIE)
     if token:
         actor = await run_in_threadpool(actor_for_session, token)
     return AuthStatus(
-        setup_required=required,
-        setup_possible=possible,
         default_admin_pending=default_pending,
         user=_user_out(actor) if actor else None,
         session_idle_minutes=settings.session_idle_minutes,
@@ -162,46 +156,6 @@ async def logout(request: Request, response: Response):
     _clear_cookie(response, request)
     response.status_code = 204
     return response
-
-
-def _setup(payload: SetupRequest) -> tuple[Actor, str]:
-    if not settings.auth_token:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Setup needs APP_AUTH_TOKEN as proof of access, and it isn't set. Set APP_ADMIN_USERNAME and "
-            "APP_ADMIN_PASSWORD in .env instead and restart the backend.",
-        )
-    if not secrets.compare_digest(payload.setup_token.encode(), settings.auth_token.encode()):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="The setup token isn't APP_AUTH_TOKEN.")
-    problem = password_problem(payload.password, payload.username)
-    if problem:
-        raise HTTPException(status_code=422, detail=problem)
-    with store_conn() as conn, conn.cursor() as cur:
-        # Serialises two setup attempts racing each other: only one sees 0.
-        cur.execute("LOCK TABLE users IN EXCLUSIVE MODE")
-        if count_users(cur) > 0:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Setup is already done. Log in instead.")
-        user = insert_user(cur, payload.username, "admin", payload.password, payload.display_name)
-        token = create_session(cur, user["id"])
-        conn.commit()
-    actor = Actor(username=user["username"], role="admin", user_id=user["id"])
-    set_current_actor(actor)
-    audit("create first admin", None, user["username"])
-    return actor, token
-
-
-@router.post("/setup", response_model=CurrentUserOut, status_code=201)
-async def setup(payload: SetupRequest, request: Request, response: Response):
-    """The one-time setup screen: creates the first admin while there are
-    no users at all. Needs APP_AUTH_TOKEN, so only whoever installed
-    DbButler can claim it."""
-    _check_header(request)
-    try:
-        actor, token = await run_in_threadpool(_setup, payload)
-    except psycopg.errors.UniqueViolation as exc:
-        raise HTTPException(status_code=409, detail="Setup is already done. Log in instead.") from exc
-    _set_cookie(response, request, token)
-    return _user_out(actor)
 
 
 def _change_password(actor: Actor, payload: PasswordChangeRequest, token: str) -> None:

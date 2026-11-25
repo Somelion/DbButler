@@ -3,9 +3,9 @@
 -- them, so it runs unchanged against an upgraded store (it keeps using the
 -- shared AUTH_TOKEN, which this version still accepts for scripts).
 
--- Local users (no SSO). The first admin comes from APP_ADMIN_USERNAME /
--- APP_ADMIN_PASSWORD once, or from the one-time setup screen; admins create
--- the rest (routers/users.py).
+-- Local users (no SSO). The first admin is created by the backend while
+-- the table is empty (admin / admin, or APP_ADMIN_USERNAME /
+-- APP_ADMIN_PASSWORD); admins create the rest (routers/users.py).
 --   role           viewer  sees everything, no write actions, no AI runs
 --                  dba     write actions and AI features
 --                  admin   dba plus users, connections, settings and the AI provider

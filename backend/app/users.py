@@ -17,6 +17,8 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+import psycopg
+
 from app.config import settings
 from app.db.store import store_conn
 
@@ -188,24 +190,37 @@ def bootstrap_admin() -> None:
 
     After that these do nothing; passwords are changed in the app."""
     username, password = settings.admin_username.strip(), settings.admin_password
-    with store_conn() as conn, conn.cursor() as cur:
-        if count_users(cur) > 0:
-            return
-        if username and password:
-            problem = password_problem(password, username)
-            if problem:
-                logger.error("APP_ADMIN_PASSWORD isn't accepted (%s) — no admin was created", problem)
+    try:
+        with store_conn() as conn, conn.cursor() as cur:
+            if count_users(cur) > 0:
                 return
-            insert_user(cur, username, "admin", password, must_change=False)
+            if username and password:
+                problem = password_problem(password, username)
+                if problem is None:
+                    insert_user(cur, username, "admin", password, must_change=False)
+                    conn.commit()
+                    logger.info("created the first admin user %r from APP_ADMIN_USERNAME", username)
+                    return
+                # Never leave an install nobody can log in to.
+                logger.error("APP_ADMIN_PASSWORD isn't accepted (%s) — creating admin / admin instead", problem)
+            insert_user(cur, DEFAULT_ADMIN_USERNAME, "admin", DEFAULT_ADMIN_PASSWORD, must_change=False)
             conn.commit()
-            logger.info("created the first admin user %r from APP_ADMIN_USERNAME", username)
-            return
-        insert_user(cur, DEFAULT_ADMIN_USERNAME, "admin", DEFAULT_ADMIN_PASSWORD, must_change=False)
-        conn.commit()
+    except psycopg.errors.UniqueViolation:
+        return  # another request created it at the same moment
     logger.warning(
         "created the default admin user (admin / admin). Change its password under Users or Change "
         "password if others can reach this DbButler."
     )
+
+
+def ensure_admin_exists() -> None:
+    """Called by the login screen's status check as well as at startup, so
+    an empty users table (a store restored or emptied while the backend
+    ran) still ends at the login with admin / admin, never at a dead end."""
+    with store_conn() as conn, conn.cursor() as cur:
+        empty = count_users(cur) == 0
+    if empty:
+        bootstrap_admin()
 
 
 # --- Sessions -----------------------------------------------------------------

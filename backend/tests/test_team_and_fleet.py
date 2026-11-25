@@ -122,6 +122,13 @@ def test_admin_from_env_wins_and_nothing_happens_once_users_exist(monkeypatch):
     users.bootstrap_admin()
     assert [(p[0], p[4]) for p in store.inserted] == [("ops", False)]
 
+    # A refused env password never leaves an install nobody can log in to.
+    refused = FakeUserStore()
+    monkeypatch.setattr(users, "store_conn", lambda: refused)
+    monkeypatch.setattr(users.settings, "admin_password", "short")
+    users.bootstrap_admin()
+    assert [p[0] for p in refused.inserted] == ["admin"]
+
     existing = FakeUserStore(existing=1)
     monkeypatch.setattr(users, "store_conn", lambda: existing)
     users.bootstrap_admin()

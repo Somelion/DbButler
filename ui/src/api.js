@@ -67,12 +67,11 @@ async function requestText(path, options = {}) {
 // cancels the in-flight request instead of letting a slow response from the
 // old target land on the new one.
 export const api = {
-  // Sprint 16: login, the one-time setup and the current user.
+  // Sprint 16: login and the current user.
   authStatus: (opts) => request("/api/auth/status", opts),
   login: (username, password) =>
     request("/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
   logout: () => request("/api/auth/logout", { method: "POST" }),
-  setup: (payload) => request("/api/auth/setup", { method: "POST", body: JSON.stringify(payload) }),
   changePassword: (currentPassword, newPassword) =>
     request("/api/auth/password", {
       method: "POST",

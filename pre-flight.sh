@@ -76,8 +76,7 @@ if [ "$auth_token_value" = "$INSECURE_DEFAULT_SECRET_KEY" ] || { [ -n "$auth_tok
   echo "  The backend refuses to start with it. Generate a real one (openssl rand -hex 32)"
   echo "  or leave it empty."
 elif [ -n "$auth_token_value" ]; then
-  echo "APP_AUTH_TOKEN is set: the setup screen can create the first admin, and scripts"
-  echo "  can use it as an admin-level API token."
+  echo "APP_AUTH_TOKEN is set: scripts can use it as an admin-level API token."
 fi
 if [ "$admin_user_set" = true ] && [ "$admin_password_set" = true ]; then
   echo "APP_ADMIN_USERNAME/APP_ADMIN_PASSWORD are set: the first admin is created at start"

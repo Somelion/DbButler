@@ -45,14 +45,13 @@ def test_non_ascii_auth_header_is_a_401_not_a_500():
 
 
 def test_every_api_route_is_protected():
-    # /api/auth/* checks what it needs itself (log in, log out, the one-time
-    # setup, a password change), see routers/auth.py.
+    # /api/auth/* checks what it needs itself (log in, log out, a password
+    # change), see routers/auth.py.
     open_paths = {
         "/api/version",
         "/api/auth/status",
         "/api/auth/login",
         "/api/auth/logout",
-        "/api/auth/setup",
         "/api/auth/password",
     }
     # The machine integrations carry their own narrower token instead.
