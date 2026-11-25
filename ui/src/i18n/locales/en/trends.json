@@ -54,6 +54,7 @@
     "multiSummary_other": "Trend of {{count}} series, {{from}} to {{to}}. Latest: {{latest}}.",
     "noData": "no data",
     "legend": "Legend",
-    "gapTitle": "No samples from {{from}} to {{to}}"
+    "gapTitle": "No samples from {{from}} to {{to}}",
+    "baselineCaption": "Shaded: the normal range for this hour of the week (last 4 weeks)"
   }
 }

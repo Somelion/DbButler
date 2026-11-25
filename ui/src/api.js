@@ -118,6 +118,9 @@ export const api = {
   getWaitEventTrend: (targetId, hours, opts) =>
     request(`/api/targets/${targetId}/wait-events/trend?hours=${hours}`, opts),
   getQueryStats: (targetId, opts) => request(`/api/targets/${targetId}/query-stats`, opts),
+  // One statement's live totals plus its Query History intervals (Sprint 13).
+  getQueryDetail: (targetId, queryid, hours, opts) =>
+    request(`/api/targets/${targetId}/query-stats/${encodeURIComponent(queryid)}?hours=${hours}`, opts),
   explainQuery: (targetId, query) =>
     request(`/api/targets/${targetId}/explain`, { method: "POST", body: JSON.stringify({ query }) }),
   diagnose: (targetId, opts) => request(`/api/targets/${targetId}/diagnose`, opts),

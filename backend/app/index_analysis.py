@@ -143,6 +143,7 @@ def find_unused_indexes(
     stats_age_days: float | None = None,
     fk_covering: dict[tuple[str, str], str] | None = None,
     min_stats_age_days: int = UNUSED_INDEX_MIN_STATS_AGE_DAYS,
+    observed: dict | None = None,
 ) -> list[dict]:
     """unused_rows: (schema, table_name, index_name, idx_scan, index_bytes
     [, index_definition, table_writes]). Already filtered by the caller's
@@ -161,11 +162,17 @@ def find_unused_indexes(
     routers/index_advisor.py::fk_covering_indexes); those are informational
     too, never a DROP suggestion, since they're only scanned when a
     referenced row is deleted or its key changes. The counters are also
-    per-server: scans on a read replica never show up here."""
+    per-server: scans on a read replica never show up here.
+
+    observed (Sprint 13) maps (schema, index_name) to DbButler's own
+    observation of that index (app/index_usage_history.py::Observation). When
+    it has watched the index go without a scan for longer than the counters
+    have existed — typically right after pg_stat_reset() — that longer
+    period is what counts, and the finding says "0 scans in N days of
+    observation"."""
     fk_covering = fk_covering or {}
+    observed = observed or {}
     stats_known = stats_age_days is not None
-    stats_mature = stats_known and stats_age_days >= min_stats_age_days
-    stats_window = f"in the {stats_age_days:.0f} days since usage stats were last reset" if stats_known else "since usage stats were last reset"
 
     findings = []
     for row in unused_rows:
@@ -173,8 +180,24 @@ def find_unused_indexes(
         index_definition = row[5] if len(row) > 5 else None
         table_writes = row[6] if len(row) > 6 else None
         backing_fk = fk_covering.get((schema, index_name))
+        observation = observed.get((schema, index_name))
+        uses_history = observation is not None and (not stats_known or observation.quiet_days > stats_age_days)
+        if uses_history:
+            age_days = float(observation.quiet_days)
+            window = f"in {observation.quiet_days} days of observation by DbButler"
+            if stats_known:
+                window += f" (the usage counters were last reset {stats_age_days:.0f} days ago)"
+        else:
+            age_days = stats_age_days
+            window = (
+                f"in the {stats_age_days:.0f} days since usage stats were last reset"
+                if stats_known
+                else "since usage stats were last reset"
+            )
+        age_known = age_days is not None
+        stats_mature = age_known and age_days >= min_stats_age_days
         summary = (
-            f"This index has had 0 scans {stats_window}. It still costs write overhead on every "
+            f"This index has had 0 scans {window}. It still costs write overhead on every "
             "insert/update/delete to this table. Scans on read replicas aren't counted here — "
             "if replicas serve queries, check this index there too."
         )
@@ -205,7 +228,11 @@ def find_unused_indexes(
         if recommended_ddl:
             drop_context = {
                 "index_bytes": index_bytes,
-                "stats_age_days": stats_age_days,
+                # The period the verdict rests on: the counters' age, or
+                # DbButler's own longer observation (Sprint 13).
+                "stats_age_days": age_days,
+                "observed_days": observation.observed_days if observation else None,
+                "from_history": uses_history,
                 "table_writes": table_writes,
                 "rollback_ddl": concurrent_rollback_ddl(index_definition),
             }
@@ -218,6 +245,7 @@ def find_unused_indexes(
                 "summary": summary,
                 "detail": f"idx_scan=0 index_bytes={index_bytes}"
                 + (f" stats_age_days={stats_age_days:.1f}" if stats_known else "")
+                + (f" observed_quiet_days={observation.quiet_days}" if uses_history else "")
                 + (f" covers_fk={backing_fk}" if backing_fk else ""),
                 "suggested_action": suggested_action,
                 "recommended_ddl": recommended_ddl,

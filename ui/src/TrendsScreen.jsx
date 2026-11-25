@@ -197,6 +197,7 @@ export default function TrendsScreen({ targetId }) {
                   thresholdMax={thresholdMax}
                   footer={forecastFooter(s, t)}
                   windowHours={hours}
+                  baseline={s.baseline}
                 />
               );
             })}

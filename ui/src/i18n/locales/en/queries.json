@@ -25,8 +25,22 @@
       "rowsPerCall": {
         "label": "Rows/call",
         "help": "Rows divided by calls: how many rows one execution returns or changes on average. See Rows for when this reads 0 although the query does return rows."
+      },
+      "dbTime": {
+        "label": "% DB time",
+        "help": "This statement's share of all query execution time in the database since stats were last reset. Fixing the statement with the biggest share pays back the most."
+      },
+      "diskRead": {
+        "label": "Disk read",
+        "help": "Data blocks that weren't in shared buffers and had to be read from the operating system (its cache or the disk), in bytes. A large number means the query reads a lot of data that doesn't stay in memory."
+      },
+      "tempSpill": {
+        "label": "Temp spill",
+        "help": "Data written to temporary files because a sort or hash didn't fit in work_mem. 0 is good. — means this pg_stat_statements version doesn't report it."
       }
     },
+    "variableTitle": "Unpredictable latency: the standard deviation ({{stddev}}) is at least the mean, so the mean hides slow outliers. Open the details.",
+    "details": "Details",
     "actions": "Actions",
     "resetConfirmTitle": "Reset query statistics?",
     "resetConfirmMessage": "This clears pg_stat_statements for the whole server. The top-queries list will start empty again.",
@@ -37,6 +51,45 @@
     "empty": "No query activity recorded yet.",
     "loadIntoExplain": "Load into Explain",
     "analyzeWithAi": "Analyze with AI"
+  },
+  "detail": {
+    "title": "Query details",
+    "loading": "Loading query details…",
+    "notLive": "This statement isn't in pg_stat_statements right now (stats were reset or the entry was evicted). Only its recorded history is shown below.",
+    "copyQuery": "Copy query",
+    "queryid": "queryid {{id}}",
+    "latency": "Latency",
+    "calls": "Calls",
+    "mean": "Mean",
+    "stddev": "Std. deviation",
+    "min": "Min",
+    "max": "Max",
+    "maxHint": "since last reset",
+    "tail": "Tail (≈)",
+    "tailHint": "mean + 2 std. deviations",
+    "plan": "Planning",
+    "dbTime": "% DB time",
+    "io": "I/O",
+    "cacheHit": "Cache hit",
+    "diskRead": "Disk read",
+    "readTime": "read time {{time}}",
+    "tempWritten": "Temp spill",
+    "wal": "WAL",
+    "rowsPerCall": "Rows/call",
+    "history": "History",
+    "notTracked": "Query History tracks the 50 statements that take the most time; this one isn't among them, so there's no history.",
+    "range": {
+      "label": "Range",
+      "h24": "24 h",
+      "d7": "7 days"
+    },
+    "chart": {
+      "mean": "Mean latency",
+      "spread": "Latency spread (std. deviation)",
+      "calls": "Calls per interval",
+      "diskRead": "Disk read per interval",
+      "tempWritten": "Temp spill per interval"
+    }
   },
   "history": {
     "range": {

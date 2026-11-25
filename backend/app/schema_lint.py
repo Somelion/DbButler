@@ -408,12 +408,20 @@ def find_disk_spill_findings(rows: list[tuple]) -> list[dict]:
     numeric signal from the regex-based query-pattern checks above. One
     finding total, carrying every offending query as `occurrences` (with its
     temp-block count folded into each occurrence's note), same grouping
-    approach as find_query_pattern_findings."""
+    approach as find_query_pattern_findings.
+
+    An optional fourth column (Sprint 13) is each statement's share of the
+    database's execution time; the spilling statements' combined share goes
+    into the detail as db_time_pct=, which the priority score reads."""
     hits = []
-    for query, calls, temp_blks_written in rows:
+    db_time_pct = 0.0
+    for row in rows:
+        query, calls, temp_blks_written = row[:3]
         temp_blks_written = temp_blks_written or 0
         if temp_blks_written < DISK_SPILL_MIN_TEMP_BLOCKS:
             continue
+        if len(row) > 3 and row[3] is not None:
+            db_time_pct += float(row[3])
         hits.append(
             {
                 "query": _normalize_whitespace(query),
@@ -435,7 +443,7 @@ def find_disk_spill_findings(rows: list[tuple]) -> list[dict]:
                 "One or more queries have written temporary blocks to disk — their sort or hash step "
                 "outgrew work_mem and had to use disk, which is far slower than staying in memory."
             ),
-            "detail": _occurrence_count_phrase(hits),
+            "detail": _occurrence_count_phrase(hits) + (f" db_time_pct={db_time_pct:.1f}" if db_time_pct else ""),
             "suggested_action": (
                 "Raise work_mem for this session/role, or add an index/rewrite the query to avoid "
                 "the sort or hash entirely."

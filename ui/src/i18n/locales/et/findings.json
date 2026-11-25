@@ -13,6 +13,7 @@
     "indexSize": "Vabanev kettaruum",
     "statsWindow": "Kasutamata",
     "statsWindowValue": "{{days}} päeva (alates kasutusstatistika viimasest lähtestamisest)",
+    "statsWindowObserved": "{{days}} päeva (DbButleri enda jälgimise järgi, üle statistika lähtestamise)",
     "tableWrites": "Kirjutused, mis uuendasid ka seda indeksit",
     "tableWritesValue": "{{count}} lisamist, muutmist ja kustutamist selle aja jooksul",
     "unknown": "teadmata",

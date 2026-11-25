@@ -35,6 +35,7 @@ export default function TrendChart({
   footer = null,
   windowHours = null,
   showCoverage = true,
+  baseline = null,
 }) {
   const { t } = useTranslation("trends");
   const latest = points.length ? points[points.length - 1].value : null;
@@ -63,7 +64,15 @@ export default function TrendChart({
           unit={unit}
           thresholdMin={thresholdMin}
           thresholdMax={thresholdMax}
+          baseline={baseline}
         />
+      )}
+
+      {baseline?.length > 0 && points.length >= 2 && (
+        <span className={styles.baselineCaption}>
+          <span className={styles.baselineSwatch} aria-hidden="true" />
+          {t("chart.baselineCaption")}
+        </span>
       )}
 
       {coverage && (
@@ -77,7 +86,27 @@ export default function TrendChart({
   );
 }
 
-function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax }) {
+const HOUR_MS = 3600 * 1000;
+
+// The seasonal baseline (Sprint 13) as one shaded band per run of
+// consecutive hours: an hour without enough history leaves a gap rather
+// than a band drawn across it.
+function baselineSegments(band) {
+  const segments = [];
+  let current = [];
+  for (const point of band) {
+    const t = new Date(point.ts).getTime();
+    if (current.length && t - new Date(current[current.length - 1].ts).getTime() > HOUR_MS * 1.5) {
+      segments.push(current);
+      current = [];
+    }
+    current.push(point);
+  }
+  if (current.length) segments.push(current);
+  return segments;
+}
+
+function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, baseline }) {
   const { t } = useTranslation("trends");
   const fullMin = new Date(points[0].ts).getTime();
   const fullMax = new Date(points[points.length - 1].ts).getTime();
@@ -108,8 +137,15 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax }) 
 
   const values = visible.map((p) => p.value);
   const hasBand = thresholdMin != null && thresholdMax != null;
-  const dataMin = Math.min(...values, hasBand ? thresholdMin : Infinity);
-  const dataMax = Math.max(...values, hasBand ? thresholdMax : -Infinity);
+  // Baseline hours overlapping the visible range (an hour starting just
+  // before `min` still covers part of it).
+  const visibleBaseline = (baseline ?? []).filter((b) => {
+    const t = new Date(b.ts).getTime();
+    return t + HOUR_MS >= min && t <= max;
+  });
+  const baselineValues = visibleBaseline.flatMap((b) => [b.low, b.high]);
+  const dataMin = Math.min(...values, hasBand ? thresholdMin : Infinity, ...baselineValues);
+  const dataMax = Math.max(...values, hasBand ? thresholdMax : -Infinity, ...baselineValues);
   const pad = (dataMax - dataMin) * 0.1 || Math.abs(dataMax) * 0.1 || 1;
   const yMin = dataMin - pad;
   const yMax = dataMax + pad;
@@ -132,6 +168,24 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax }) 
     })
     .join(" ");
   const lonePoints = segments.filter((segment) => segment.length === 1).map((segment) => segment[0]);
+
+  // Each baseline hour is drawn as a step across its hour, clipped to the
+  // visible range, so the band lines up with the line it sits behind.
+  const clampX = (t) => xAt(Math.min(Math.max(t, min), max));
+  const baselineD = baselineSegments(visibleBaseline)
+    .map((segment) => {
+      const top = [];
+      const bottom = [];
+      for (const b of segment) {
+        const start = new Date(b.ts).getTime();
+        const x1 = clampX(start).toFixed(1);
+        const x2 = clampX(start + HOUR_MS).toFixed(1);
+        top.push(`${x1},${yAt(b.high).toFixed(1)}`, `${x2},${yAt(b.high).toFixed(1)}`);
+        bottom.unshift(`${x2},${yAt(b.low).toFixed(1)}`, `${x1},${yAt(b.low).toFixed(1)}`);
+      }
+      return `M ${top.join(" L ")} L ${bottom.join(" L ")} Z`;
+    })
+    .join(" ");
 
   const bandY = hasBand ? yAt(thresholdMax) : 0;
   const bandHeight = hasBand ? Math.max(yAt(thresholdMin) - yAt(thresholdMax), 0) : 0;
@@ -168,6 +222,7 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax }) 
             opacity="0.08"
           />
         )}
+        {baselineD && <path d={baselineD} className={styles.baseline} />}
         {gaps.map(([from, to]) => (
           <rect
             key={from}

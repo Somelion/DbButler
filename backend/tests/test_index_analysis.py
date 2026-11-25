@@ -141,6 +141,8 @@ def test_unused_index_drop_carries_the_confirm_dialog_context():
     assert finding["drop_context"] == {
         "index_bytes": 8192,
         "stats_age_days": 45,
+        "observed_days": None,
+        "from_history": False,
         "table_writes": 4200,
         "rollback_ddl": "CREATE INDEX CONCURRENTLY old_idx ON public.orders USING btree (note);",
     }

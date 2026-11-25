@@ -54,6 +54,7 @@
     "multiSummary_other": "Trend: {{count}} andmerida, {{from}} kuni {{to}}. Viimased väärtused: {{latest}}.",
     "noData": "andmed puuduvad",
     "legend": "Legend",
-    "gapTitle": "Mõõtmisi pole ajavahemikus {{from}} – {{to}}"
+    "gapTitle": "Mõõtmisi pole ajavahemikus {{from}} – {{to}}",
+    "baselineCaption": "Varjutatud: tavapärane vahemik selle nädalapäeva ja tunni kohta (viimased 4 nädalat)"
   }
 }

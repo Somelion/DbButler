@@ -93,8 +93,14 @@ RECENT_QUERIES_QUERY = """
 # temp_blks_written has been a stable pg_stat_statements column name since
 # PG9.2 — unlike total_time/mean_time, it was never renamed, so no
 # version-branch is needed for this app's PG13+ minimum.
+#
+# The fourth column (Sprint 13) is the statement's share of the database's
+# total execution time — the window sum runs before LIMIT, so it's a share
+# of everything, not of the top 50. It feeds the finding's priority score
+# (app/priority.py, db_time_pct=).
 DISK_SPILL_QUERY = """
-    SELECT pss.query, pss.calls, pss.temp_blks_written
+    SELECT pss.query, pss.calls, pss.temp_blks_written,
+           100.0 * pss.total_exec_time / nullif(sum(pss.total_exec_time) OVER (), 0)
     FROM pg_stat_statements pss
     JOIN pg_database d ON d.oid = pss.dbid
     WHERE d.datname = current_database()

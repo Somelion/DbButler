@@ -250,12 +250,62 @@ class QueryStat(BaseModel):
     total_exec_ms: float
     mean_exec_ms: float
     rows: int
+    # Sprint 13. None where the target's pg_stat_statements version doesn't
+    # have the column (app/pg_stat_statements.py::OPTIONAL_COLUMNS).
+    # As text: a 64-bit queryid doesn't survive a JSON number in the browser.
+    queryid: str | None = None
+    stddev_exec_ms: float | None = None
+    min_exec_ms: float | None = None
+    max_exec_ms: float | None = None
+    total_plan_ms: float | None = None
+    shared_blks_hit: int | None = None
+    shared_blks_read: int | None = None
+    local_blks_hit: int | None = None
+    local_blks_read: int | None = None
+    temp_blks_read: int | None = None
+    temp_blks_written: int | None = None
+    wal_bytes: int | None = None
+    blk_read_ms: float | None = None
+    # This statement's share of the database's total execution time.
+    db_time_pct: float | None = None
 
 
 class QueryStatsResponse(BaseModel):
     enabled: bool
     queries: list[QueryStat]
     message: str | None = None
+    # The block size, to turn block counts into bytes (normally 8192).
+    block_size: int | None = None
+
+
+class QueryDetailPoint(BaseModel):
+    # One Query History interval (query_stat_snapshots). The deeper fields
+    # are None for intervals recorded before migration 012.
+    ts: datetime
+    calls: int
+    mean_exec_ms: float
+    stddev_exec_ms: float | None = None
+    mean_plan_ms: float | None = None
+    rows: int | None = None
+    shared_blks_hit: int | None = None
+    shared_blks_read: int | None = None
+    temp_blks_written: int | None = None
+
+
+class QueryDetailResponse(BaseModel):
+    queryid: str  # text, see QueryStat.queryid
+    # False when pg_stat_statements can't be read; live is then None.
+    enabled: bool
+    message: str | None = None
+    # Live totals since the last pg_stat_statements reset, summed over every
+    # row with this queryid. None when the statement is no longer in
+    # pg_stat_statements (evicted or reset).
+    live: QueryStat | None = None
+    block_size: int | None = None
+    # Whether Query History tracks this statement (the top 50 by total time).
+    tracked: bool
+    hours: int
+    points: list[QueryDetailPoint]
 
 
 class ExplainRequest(BaseModel):
@@ -350,7 +400,16 @@ class DropContext(BaseModel):
     # what dropping it saves, how long the "unused" verdict is based on, and
     # the statement that recreates it (saved to applied_actions on Apply).
     index_bytes: int | None = None
+    # Days the "unused" verdict rests on: the usage counters' age, or since
+    # Sprint 13 DbButler's own longer observation of the index when that is
+    # longer (e.g. after pg_stat_reset()).
     stats_age_days: float | None = None
+    # How long DbButler has watched this index without a break (None = it
+    # has no history of it yet).
+    observed_days: int | None = None
+    # True when stats_age_days is DbButler's own observation, not the
+    # counters' age.
+    from_history: bool = False
     # The table's inserts + updates + deletes since the stats reset — each
     # one also had to maintain this index.
     table_writes: int | None = None
@@ -616,12 +675,25 @@ class TrendForecast(BaseModel):
     projected_value_30d: float | None = None
 
 
+class BaselineBandPoint(BaseModel):
+    # One hour of the seasonal baseline (Sprint 13, app/forecasting.py): the
+    # 10th percentile, median and 90th percentile of this metric at the same
+    # hour on the same weekday over the last four weeks.
+    ts: datetime
+    low: float
+    median: float
+    high: float
+
+
 class TrendSeries(BaseModel):
     metric_name: str
     label: str
     unit: str
     points: list[TrendPoint]
     forecast: TrendForecast | None = None
+    # Only for the metrics with an anomaly check (connections, DB time,
+    # query latency), and only once there are three weeks of history.
+    baseline: list[BaselineBandPoint] | None = None
 
 
 class TrendsResponse(BaseModel):

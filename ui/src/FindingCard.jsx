@@ -384,7 +384,9 @@ function DropDetails({ context }) {
           <dt>{t("applyConfirm.statsWindow")}</dt>
           <dd>
             {context.stats_age_days != null
-              ? t("applyConfirm.statsWindowValue", { days: Math.floor(context.stats_age_days) })
+              ? t(context.from_history ? "applyConfirm.statsWindowObserved" : "applyConfirm.statsWindowValue", {
+                  days: Math.floor(context.stats_age_days),
+                })
               : unknown}
           </dd>
           <dt>{t("applyConfirm.tableWrites")}</dt>

@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import psycopg
 from fastapi import APIRouter, HTTPException
 
+from app.anomalies import compute_anomaly_findings
 from app.autovacuum_pressure import (
     BUSY_METRIC,
     DELAYED_METRIC,
@@ -841,6 +842,10 @@ def compute_health(cur, target_id: uuid.UUID) -> DashboardResponse:
     )
     categories.append(backup_category)
     findings.extend(Finding(**f) for f in backup_findings if f["id"] not in archived_ids)
+
+    # Sprint 13: far above the normal range for this hour of the week
+    # (app/anomalies.py). Findings only — the tiles keep their fixed limits.
+    findings.extend(Finding(**f) for f in compute_anomaly_findings(target_id) if f["id"] not in archived_ids)
 
     # Pooler (PgBouncer) — optional, only present when configured for this target
     cur.execute("SELECT current_database()")

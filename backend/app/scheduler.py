@@ -19,13 +19,21 @@ from app.config import settings
 from app.crypto import decrypt
 from app.db.store import store_conn
 from app.health_report import report_summary_lines
+from app.index_usage_history import INDEX_USAGE_RETENTION_DAYS, scan_delta
 from app.live_tuples import DEAD_PCT_SQL, LIVE_TUPLES_SQL
 from app.logging_setup import ProblemLog
 from app.logging_setup import first_line as _first_line
+from app.pg_stat_statements import DATABASE_TOTALS_QUERY, available_columns, optional_column_sql
 from app.pg_stat_statements import is_enabled as pg_stat_statements_enabled
 from app.plan_fingerprint import build_explain_sql, build_fingerprint, hash_fingerprint, summarize_fingerprint
 from app.priority import score_finding
-from app.query_history_delta import Baseline, QueryCounters, compute_interval
+from app.query_history_delta import (
+    Baseline,
+    QueryCounters,
+    WorkloadSample,
+    compute_interval,
+    workload_rates,
+)
 from app.routers.backup_advisor import compute_backup_advisor_findings
 from app.routers.config_advisor import compute_config_advisor_findings
 from app.routers.dashboard import compute_health
@@ -111,13 +119,36 @@ INDEX_SNAPSHOT_INSERT = """
 # queryid here: diffing one of them against a baseline taken from another
 # produced false "reset" gaps and garbage deltas. The text shown is the one
 # from the heaviest row.
-QUERY_HISTORY_QUERY = """
+#
+# Sprint 13 adds the deeper counters, NULL where the target's extension
+# version lacks them (pg_stat_statements.py::OPTIONAL_COLUMNS). The sum of
+# squares is rebuilt per row from its population stddev and mean, so the
+# interval's stddev comes out exact (query_history_delta.py).
+def build_query_history_sql(columns: set[str]) -> str:
+    optional = optional_column_sql(columns)
+
+    def summed(name: str, cast: str) -> str:
+        source = optional[name]
+        return f"sum({source})::{cast}" if source else f"NULL::{cast}"
+
+    stddev = optional["stddev_exec_ms"]
+    sumsq = (
+        f"sum((power({stddev}, 2) + power(pss.mean_exec_time, 2)) * pss.calls)::float8"
+        if stddev
+        else "NULL::float8"
+    )
+    return f"""
     SELECT
         pss.queryid,
         (array_agg(pss.query ORDER BY pss.total_exec_time DESC))[1] AS query,
         sum(pss.calls)::bigint AS calls,
         sum(pss.total_exec_time)::float8 AS total_exec_time,
-        sum(pss.rows)::bigint AS rows
+        sum(pss.rows)::bigint AS rows,
+        {sumsq} AS sumsq_exec_ms,
+        {summed("total_plan_ms", "float8")} AS total_plan_ms,
+        {summed("shared_blks_hit", "bigint")} AS shared_blks_hit,
+        {summed("shared_blks_read", "bigint")} AS shared_blks_read,
+        {summed("temp_blks_written", "bigint")} AS temp_blks_written
     FROM pg_stat_statements pss
     JOIN pg_database d ON d.oid = pss.dbid
     WHERE d.datname = current_database() AND pss.queryid IS NOT NULL
@@ -125,7 +156,20 @@ QUERY_HISTORY_QUERY = """
     ORDER BY sum(pss.total_exec_time) DESC
     LIMIT %s
 """
+
+
+# The statement as it reads against a current (PostgreSQL 13+) extension.
+QUERY_HISTORY_QUERY = build_query_history_sql(
+    {"stddev_exec_time", "total_plan_time", "shared_blks_hit", "shared_blks_read", "temp_blks_written"}
+)
 TOP_N_TRACKED_QUERIES = 50
+
+# The previous whole-database pg_stat_statements totals per target, for the
+# DB time and query latency trend lines (query_history_delta.py::
+# workload_rates). In memory only, like _cache_baselines: after a restart
+# the first cycle just starts a new interval.
+_workload_baselines: dict = {}
+_workload_baselines_lock = threading.Lock()
 
 # How long history stays in the store before run_retention_cycle prunes it.
 # No hourly/daily rollups yet (see docs) — this is the simple safeguard until
@@ -165,6 +209,14 @@ RETENTION_RULES: list[tuple[str, str, int]] = [
         "DELETE FROM index_stat_snapshots WHERE target_id = %(target_id)s "
         "AND collected_at < now() - (%(days)s * interval '1 day')",
         RETENTION_DAYS,
+    ),
+    # One small row per index per day, kept long enough for "0 scans in 90
+    # days of observation" (Sprint 13, app/index_usage_history.py).
+    (
+        "index_usage_snapshots",
+        "DELETE FROM index_usage_snapshots WHERE target_id = %(target_id)s "
+        "AND day < current_date - %(days)s",
+        INDEX_USAGE_RETENTION_DAYS,
     ),
     (
         "query_stat_snapshots",
@@ -638,6 +690,7 @@ def _collect_table_metrics(target_row):
             cur.executemany(TABLE_SNAPSHOT_INSERT, [(target_id, *row) for row in table_rows])
         if index_rows:
             cur.executemany(INDEX_SNAPSHOT_INSERT, [(target_id, *row) for row in index_rows])
+            _record_index_usage(cur, target_id, index_rows)
         if wait_rows:
             cur.executemany(
                 "INSERT INTO metric_points (target_id, metric_name, value, labels) VALUES (%s, %s, %s, %s)",
@@ -645,6 +698,47 @@ def _collect_table_metrics(target_row):
             )
         _record_collector_run(cur, target_id, "table_metrics", started_at, errors)
         conn.commit()
+
+
+INDEX_USAGE_LATEST_QUERY = """
+    SELECT DISTINCT ON (schema_name, index_name) schema_name, index_name, idx_scan
+    FROM index_usage_snapshots
+    WHERE target_id = %s
+    ORDER BY schema_name, index_name, day DESC
+"""
+
+INDEX_USAGE_UPSERT = """
+    INSERT INTO index_usage_snapshots (target_id, schema_name, table_name, index_name, day, scans, idx_scan)
+    VALUES (%s, %s, %s, %s, current_date, %s, %s)
+    ON CONFLICT (target_id, schema_name, index_name, day) DO UPDATE
+    SET scans = index_usage_snapshots.scans + EXCLUDED.scans,
+        idx_scan = EXCLUDED.idx_scan,
+        table_name = EXCLUDED.table_name
+"""
+
+
+def _record_index_usage(cur, target_id, index_rows) -> None:
+    """Adds this reading's idx_scan delta per index to today's
+    index_usage_snapshots row (Sprint 13). Riding on the table metrics
+    cadence (5 min by default) rather than a daily job means a statistics
+    reset loses at most one interval's scans. The rules for a first
+    sighting and a reset are in app/index_usage_history.py::scan_delta."""
+    cur.execute(INDEX_USAGE_LATEST_QUERY, (target_id,))
+    previous = {(schema, index_name): idx_scan for schema, index_name, idx_scan in cur.fetchall()}
+    cur.executemany(
+        INDEX_USAGE_UPSERT,
+        [
+            (
+                target_id,
+                schema,
+                table_name,
+                index_name,
+                scan_delta(previous.get((schema, index_name)), idx_scan or 0),
+                idx_scan or 0,
+            )
+            for schema, table_name, index_name, idx_scan, *_rest in index_rows
+        ],
+    )
 
 
 def _collect_query_history(target_row):
@@ -657,42 +751,50 @@ def _collect_query_history(target_row):
     started_at = datetime.now(timezone.utc)
     errors: list[str] = []
     rows = []
+    totals = None
 
     try:
         with _target_session(target_row) as target_conn, target_conn.cursor() as cur:
             if pg_stat_statements_enabled(cur):
+                history_sql = build_query_history_sql(available_columns(cur))
                 rows = _run_query(
-                    target_conn, cur, "query_history", errors, QUERY_HISTORY_QUERY, (TOP_N_TRACKED_QUERIES,)
+                    target_conn, cur, "query_history", errors, history_sql, (TOP_N_TRACKED_QUERIES,)
                 ) or []
+                totals_rows = _run_query(target_conn, cur, "database_totals", errors, DATABASE_TOTALS_QUERY)
+                if totals_rows and totals_rows[0][0] is not None:
+                    totals = WorkloadSample(started_at.timestamp(), totals_rows[0][0], totals_rows[0][1] or 0.0)
     except Exception as exc:
         errors.append(str(exc))
         _job_failed("query history collection", target_id, exc)
     else:
         _job_ok("query history collection", target_id)
 
+    workload_metrics = _workload_metric_values(target_id, totals)
+
     with store_conn() as conn, conn.cursor() as cur:
         baselines = {}
         if rows:
             cur.execute(
                 """
-                SELECT queryid, id, last_calls, last_total_exec_ms, last_rows
+                SELECT queryid, id, last_calls, last_total_exec_ms, last_rows, last_sumsq_exec_ms,
+                       last_total_plan_ms, last_shared_blks_hit, last_shared_blks_read, last_temp_blks_written
                 FROM tracked_queries WHERE target_id = %s AND queryid = ANY(%s)
                 """,
                 (target_id, [row[0] for row in rows]),
             )
-            baselines = {
-                queryid: (tracked_id, Baseline(last_calls, last_total_exec_ms, last_rows))
-                for queryid, tracked_id, last_calls, last_total_exec_ms, last_rows in cur.fetchall()
-            }
+            baselines = {row[0]: (row[1], Baseline(*row[2:])) for row in cur.fetchall()}
 
-        for queryid, query_text, calls, total_exec_time, row_count in rows:
-            current = QueryCounters(calls or 0, total_exec_time or 0.0, row_count or 0)
+        for queryid, query_text, calls, total_exec_time, row_count, *deeper in rows:
+            current = QueryCounters(calls or 0, total_exec_time or 0.0, row_count or 0, *deeper)
             existing = baselines.get(queryid)
             if existing is None:
                 cur.execute(
                     """
-                    INSERT INTO tracked_queries (target_id, queryid, query_text, last_calls, last_total_exec_ms, last_rows)
-                    VALUES (%s, %s, %s, %s, %s, %s)
+                    INSERT INTO tracked_queries (
+                        target_id, queryid, query_text, last_calls, last_total_exec_ms, last_rows,
+                        last_sumsq_exec_ms, last_total_plan_ms, last_shared_blks_hit, last_shared_blks_read,
+                        last_temp_blks_written
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     (target_id, queryid, query_text, *current),
                 )
@@ -703,7 +805,9 @@ def _collect_query_history(target_row):
             cur.execute(
                 """
                 UPDATE tracked_queries
-                SET query_text = %s, last_calls = %s, last_total_exec_ms = %s, last_rows = %s, last_seen_at = now()
+                SET query_text = %s, last_calls = %s, last_total_exec_ms = %s, last_rows = %s,
+                    last_sumsq_exec_ms = %s, last_total_plan_ms = %s, last_shared_blks_hit = %s,
+                    last_shared_blks_read = %s, last_temp_blks_written = %s, last_seen_at = now()
                 WHERE id = %s
                 """,
                 (query_text, *current, tracked_id),
@@ -711,14 +815,39 @@ def _collect_query_history(target_row):
             if interval is not None:
                 cur.execute(
                     """
-                    INSERT INTO query_stat_snapshots (tracked_query_id, calls, mean_exec_ms, rows)
-                    VALUES (%s, %s, %s, %s)
+                    INSERT INTO query_stat_snapshots (
+                        tracked_query_id, calls, mean_exec_ms, rows, stddev_exec_ms, mean_plan_ms,
+                        shared_blks_hit, shared_blks_read, temp_blks_written
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     (tracked_id, *interval),
                 )
 
+        if workload_metrics:
+            cur.executemany(
+                "INSERT INTO metric_points (target_id, metric_name, value) VALUES (%s, %s, %s)",
+                [(target_id, name, value) for name, value in workload_metrics],
+            )
         _record_collector_run(cur, target_id, "query_history", started_at, errors)
         conn.commit()
+
+
+def _workload_metric_values(target_id, totals: WorkloadSample | None) -> list[tuple[str, float]]:
+    """The whole database's DB time per second and mean query latency since
+    the previous cycle (Sprint 13), as metric_points values. Feeds Trends and
+    the anomaly check (app/baselines.py)."""
+    if totals is None:
+        return []
+    with _workload_baselines_lock:
+        previous = _workload_baselines.get(target_id)
+        _workload_baselines[target_id] = totals
+    rates = workload_rates(previous, totals)
+    if rates is None:
+        return []
+    values = [("db_time_per_second", rates.db_time_per_second)]
+    if rates.mean_latency_ms is not None:
+        values.append(("query_latency_ms", rates.mean_latency_ms))
+    return values
 
 
 def _capture_query_plans(target_row):
@@ -1135,9 +1264,20 @@ def _config_advisor_compute_fn(target_id):
     return lambda cur: compute_config_advisor_findings(cur, None, target_id)
 
 
+def _index_advisor_compute_fn(target_id):
+    """The unused-index check reads DbButler's own index usage history
+    (Sprint 13, index_usage_snapshots) from the store, so it needs
+    target_id too."""
+    return lambda cur: compute_index_advisor_findings(cur, None, target_id)
+
+
 def _deep_scan_checks(target_id) -> list:
+    store_aware = {
+        "configuration advisor": _config_advisor_compute_fn,
+        "index advisor": _index_advisor_compute_fn,
+    }
     checks = [
-        (category, _config_advisor_compute_fn(target_id) if category == "configuration advisor" else compute_fn)
+        (category, store_aware[category](target_id) if category in store_aware else compute_fn)
         for category, compute_fn in DEEP_SCAN_CHECKS
     ]
     return [*checks, ("table health", _table_health_compute_fn(target_id))]

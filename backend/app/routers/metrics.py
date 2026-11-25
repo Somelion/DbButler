@@ -1,10 +1,13 @@
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Query
 
+from app.anomalies import BASELINE_METRICS, fetch_profile
 from app.db.store import store_conn
-from app.forecasting import days_to_reach, fit_linear_trend
+from app.forecasting import days_to_reach, fit_linear_trend, hour_of_week
 from app.schemas import (
+    BaselineBandPoint,
     TableTrendSeries,
     TableTrendsResponse,
     TableTrendSummaryResponse,
@@ -28,6 +31,11 @@ router = APIRouter(prefix="/api/targets", tags=["metrics"])
 TREND_METRICS = [
     ("cache_hit_ratio", "Cache Hit Rate", "%"),
     ("connection_count", "Connections", ""),
+    # Sprint 13, from the whole database's pg_stat_statements totals
+    # (scheduler.py::_workload_metric_values): execution time per second
+    # ("busy sessions") and the calls-weighted mean latency.
+    ("db_time_per_second", "DB Time (busy sessions)", "sessions"),
+    ("query_latency_ms", "Average Query Latency", "ms"),
     ("worst_table_dead_pct", "Worst Table Dead Rows", "%"),
     ("database_size_bytes", "Database Size", "bytes"),
     ("worst_table_xid_age", "Wraparound Age (transaction IDs)", ""),
@@ -131,8 +139,38 @@ def get_trends(target_id: uuid.UUID, hours: int = 24):
             )
             points = [TrendPoint(ts=ts, value=value) for ts, value in cur.fetchall()]
             forecast = _build_forecast(metric_name, points)
-            series.append(TrendSeries(metric_name=metric_name, label=label, unit=unit, points=points, forecast=forecast))
+            baseline = None
+            if metric_name in BASELINE_METRICS and points:
+                profile = fetch_profile(cur, target_id, metric_name, datetime.now(timezone.utc))
+                baseline = baseline_band(profile, points[0].ts, points[-1].ts) or None
+            series.append(
+                TrendSeries(
+                    metric_name=metric_name,
+                    label=label,
+                    unit=unit,
+                    points=points,
+                    forecast=forecast,
+                    baseline=baseline,
+                )
+            )
     return TrendsResponse(hours=hours, series=series)
+
+
+def baseline_band(profile: dict, start: datetime, end: datetime) -> list[BaselineBandPoint]:
+    """The seasonal baseline (app/forecasting.py::seasonal_profile) as one
+    point per hour from start to end, for the band drawn behind a Trends
+    line (Sprint 13). Hours without enough history are left out, so the
+    band has gaps rather than inventing a normal range. The profile is the
+    last four weeks', applied to every hour shown: on the 30-day range it
+    shows the current weekly pattern, not what was normal back then."""
+    band = []
+    hour = start.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    while hour <= end:
+        entry = profile.get(hour_of_week(hour))
+        if entry is not None:
+            band.append(BaselineBandPoint(ts=hour, low=entry.low, median=entry.median, high=entry.high))
+        hour += timedelta(hours=1)
+    return band
 
 
 @router.get("/{target_id}/table-trends/summary", response_model=TableTrendSummaryResponse)

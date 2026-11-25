@@ -20,6 +20,7 @@ from app.index_analysis import (
     find_seq_scan_no_index_findings,
     find_unused_indexes,
 )
+from app.index_usage_history import observations as index_usage_observations
 from app.logging_setup import audit
 from app.pg_stat_statements import is_enabled as pg_stat_statements_enabled
 from app.read_only import ensure_writable
@@ -328,7 +329,7 @@ def get_index_advisor(target_id: uuid.UUID):
     allowed_schemas = get_allowed_schemas(target_id)
     try:
         with connect_to_target(target_id) as conn, conn.cursor() as cur:
-            findings = compute_index_advisor_findings(cur, allowed_schemas)
+            findings = compute_index_advisor_findings(cur, allowed_schemas, target_id)
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
 
@@ -337,7 +338,37 @@ def get_index_advisor(target_id: uuid.UUID):
     return IndexAdvisorResponse(findings=[IndexFinding(**finding) for finding in findings])
 
 
-def compute_index_advisor_findings(cur, allowed_schemas: list[str] | None = None) -> list[dict]:
+INDEX_USAGE_HISTORY_QUERY = """
+    SELECT u.schema_name, u.index_name, u.day, u.scans
+    FROM index_usage_snapshots u
+    JOIN unnest(%s::text[], %s::text[]) AS wanted(schema_name, index_name)
+      ON wanted.schema_name = u.schema_name AND wanted.index_name = u.index_name
+    WHERE u.target_id = %s
+"""
+
+
+def fetch_index_observations(target_id, indexes: list[tuple[str, str]]) -> dict:
+    """DbButler's own usage history (Sprint 13, app/index_usage_history.py)
+    for the given (schema, index) pairs. Empty when there is no target_id
+    or the store can't be read: the check then falls back to the target's
+    counters alone, as before."""
+    if target_id is None or not indexes:
+        return {}
+    try:
+        with store_conn() as conn, conn.cursor() as cur:
+            cur.execute("SELECT current_date")
+            today = cur.fetchone()[0]
+            cur.execute(
+                INDEX_USAGE_HISTORY_QUERY,
+                ([schema for schema, _ in indexes], [name for _, name in indexes], target_id),
+            )
+            rows = cur.fetchall()
+    except psycopg.Error:
+        return {}
+    return index_usage_observations(rows, today)
+
+
+def compute_index_advisor_findings(cur, allowed_schemas: list[str] | None = None, target_id=None) -> list[dict]:
     """Runs all ten Index Advisor checks against an already-open target
     cursor and returns raw finding dicts, unfiltered by archive state. Shared
     by the on-demand endpoint above and the nightly deep scan
@@ -397,6 +428,7 @@ def compute_index_advisor_findings(cur, allowed_schemas: list[str] | None = None
             stats_age_days,
             fk_covering_indexes(fk_rows, index_rows),
             min_stats_age_days=settings.unused_index_min_stats_age_days,
+            observed=fetch_index_observations(target_id, [(row[0], row[2]) for row in unused_rows]),
         )
         + find_duplicate_indexes(index_rows)
         + find_seq_scan_heavy_findings(seq_scan_rows)
@@ -491,7 +523,9 @@ def _resolve_index_apply_ddl(target_id: uuid.UUID, payload: ApplyIndexFindingReq
 
     try:
         with connect_to_target(target_id) as conn, conn.cursor() as cur:
-            findings = compute_index_advisor_findings(cur)
+            # target_id: a DROP suggested on the strength of DbButler's own
+            # usage history (Sprint 13) must still resolve here.
+            findings = compute_index_advisor_findings(cur, None, target_id)
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
 

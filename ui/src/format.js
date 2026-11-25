@@ -37,5 +37,8 @@ export function formatMetricValue(value, unit) {
   if (unit === "%") return `${value.toFixed(1)}%`;
   if (unit === "bytes") return formatBytes(value);
   if (unit === "ms") return formatMs(value);
+  // DB time as "busy sessions" (Sprint 13): mostly fractions, so rounding
+  // to a whole number would read 0 most of the time.
+  if (unit === "sessions") return value.toFixed(value < 10 ? 2 : 1);
   return Math.round(value).toLocaleString();
 }

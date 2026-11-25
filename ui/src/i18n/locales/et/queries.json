@@ -25,8 +25,22 @@
       "rowsPerCall": {
         "label": "Ridu/käivitus",
         "help": "Read jagatud käivituste arvuga: mitu rida üks käivitus keskmiselt tagastab või muudab. Vaata veergu Read, miks see võib näidata 0, kuigi päring tagastab ridu."
+      },
+      "dbTime": {
+        "label": "% DB ajast",
+        "help": "Selle päringu osa kogu andmebaasi päringute täitmisajast pärast statistika lähtestamist. Kõige suurema protsendiga päringu parandamine annab kõige rohkem tagasi."
+      },
+      "diskRead": {
+        "label": "Kettalt loetud",
+        "help": "Andmeplokid, mida jagatud puhvris polnud ja mis loeti operatsioonisüsteemist (selle vahemälust või kettalt), baitidena. Suur number tähendab, et päring loeb palju andmeid, mis mällu ära ei mahu."
+      },
+      "tempSpill": {
+        "label": "Ajutised failid",
+        "help": "Ajutistesse failidesse kirjutatud andmed: sortimine või räsi ei mahtunud work_mem-i ja läks kettale. 0 on hea. — tähendab, et pg_stat_statements'i versioon seda ei näita."
       }
     },
+    "variableTitle": "Ettearvamatu kestus: standardhälve {{stddev}} on vähemalt sama suur kui keskmine. Keskmine peidab aeglased erandid — vaata detailvaadet.",
+    "details": "Detailid",
     "actions": "Toimingud",
     "resetConfirmTitle": "Lähtestada päringute statistika?",
     "resetConfirmMessage": "See tühjendab kogu serveri pg_stat_statements andmed. Top-päringute loend algab uuesti tühjalt.",
@@ -37,6 +51,45 @@
     "empty": "Päringute kohta pole veel andmeid.",
     "loadIntoExplain": "Ava EXPLAIN-is",
     "analyzeWithAi": "Analüüsi tehisaruga"
+  },
+  "detail": {
+    "title": "Päringu detailid",
+    "loading": "Päringu andmete laadimine…",
+    "notLive": "Seda päringut pole praegu pg_stat_statements'is (statistika lähtestati või kirje tõrjuti välja). Allpool on ainult salvestatud ajalugu.",
+    "copyQuery": "Kopeeri päring",
+    "queryid": "queryid {{id}}",
+    "latency": "Kestus",
+    "calls": "Käivitused",
+    "mean": "Keskmine",
+    "stddev": "Standardhälve",
+    "min": "Lühim",
+    "max": "Pikim",
+    "maxHint": "pärast lähtestamist",
+    "tail": "Sabaosa (≈)",
+    "tailHint": "keskmine + 2 standardhälvet",
+    "plan": "Planeerimine",
+    "dbTime": "% DB ajast",
+    "io": "Sisend/väljund",
+    "cacheHit": "Vahemälu tabamus",
+    "diskRead": "Kettalt loetud",
+    "readTime": "lugemisaeg {{time}}",
+    "tempWritten": "Ajutised failid",
+    "wal": "WAL",
+    "rowsPerCall": "Ridu/käivitus",
+    "history": "Ajalugu",
+    "notTracked": "Päringute ajalugu jälgib 50 kõige rohkem aega võtvat päringut; see päring pole nende hulgas, seega ajalugu pole.",
+    "range": {
+      "label": "Ajavahemik",
+      "h24": "24 h",
+      "d7": "7 päeva"
+    },
+    "chart": {
+      "mean": "Keskmine kestus",
+      "spread": "Kestuse hajuvus (standardhälve)",
+      "calls": "Käivitusi intervallis",
+      "diskRead": "Kettalt loetud intervallis",
+      "tempWritten": "Ajutisi faile intervallis"
+    }
   },
   "history": {
     "range": {

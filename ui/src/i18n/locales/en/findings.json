@@ -13,6 +13,7 @@
     "indexSize": "Disk space freed",
     "statsWindow": "Unused for",
     "statsWindowValue": "{{days}} days (since usage stats were last reset)",
+    "statsWindowObserved": "{{days}} days (observed by DbButler, across a statistics reset)",
     "tableWrites": "Writes that also updated this index",
     "tableWritesValue": "{{count}} inserts, updates and deletes in that time",
     "unknown": "unknown",
