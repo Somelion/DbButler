@@ -80,14 +80,15 @@ Docker and Docker Compose. Nothing else needs to be installed locally to run the
 - **`APP_SECRET_KEY`:** the backend refuses to start without a real value, because it encrypts
   every stored credential.
 - **The first admin (Sprint 16):** people log in as local users with a role (viewer, dba, admin).
-  Either set `APP_ADMIN_USERNAME` and `APP_ADMIN_PASSWORD` (created once, while there are no users
-  yet), or set `APP_AUTH_TOKEN` and create the admin on the setup screen, which asks for that token.
+  On the first start DbButler creates `admin` / `admin`. Changing that password is optional
+  (Users screen, or Change password). To start with your own admin instead, set
+  `APP_ADMIN_USERNAME` and `APP_ADMIN_PASSWORD`.
 - **`APP_AUTH_TOKEN`** also works as an admin-level API token for scripts. A well-known value, or
   one shorter than 32 characters, is refused.
 
 ```
 cp example.env .env
-openssl rand -hex 32          # paste as APP_SECRET_KEY=; run again for APP_AUTH_TOKEN= if you want the setup screen
+openssl rand -hex 32          # paste as APP_SECRET_KEY=; run again for APP_AUTH_TOKEN= if scripts need the API
 ```
 
 Before opening DbButler to your team, read [`docs/HARDENING.md`](docs/HARDENING.md). It covers

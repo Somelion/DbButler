@@ -91,7 +91,7 @@ export default function AuthGate({ children }) {
     );
   }
   if (status === "setup") return <SetupForm possible={info?.setup_possible} onDone={signedIn} />;
-  if (status === "login") return <LoginForm onDone={signedIn} />;
+  if (status === "login") return <LoginForm defaultAdmin={info?.default_admin_pending} onDone={signedIn} />;
   if (status === "change") {
     return (
       <main className={styles.page}>
@@ -128,7 +128,7 @@ export default function AuthGate({ children }) {
   );
 }
 
-function LoginForm({ onDone }) {
+function LoginForm({ defaultAdmin, onDone }) {
   const { t } = useTranslation();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -158,6 +158,11 @@ function LoginForm({ onDone }) {
           <h1 className={styles.title}>DbButler</h1>
           <p className={styles.description}>{t("auth.loginIntro")}</p>
         </div>
+        {defaultAdmin && (
+          <Alert tone="info" compact>
+            <Trans i18nKey="auth.defaultAdmin" components={{ code: <code /> }} />
+          </Alert>
+        )}
         <Field label={t("auth.username")}>
           <input ref={firstRef} autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
         </Field>

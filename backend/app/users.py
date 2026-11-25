@@ -173,24 +173,39 @@ def find_user_for_login(cur, username: str):
     return cur.fetchone()
 
 
+DEFAULT_ADMIN_USERNAME = "admin"
+DEFAULT_ADMIN_PASSWORD = "admin"
+
+
 def bootstrap_admin() -> None:
-    """The first admin from APP_ADMIN_USERNAME / APP_ADMIN_PASSWORD, once:
-    only while the users table is still empty. After that the variables do
-    nothing (an admin changes passwords on the Users screen), so remove the
-    password from .env once you've logged in."""
+    """The first admin, once: only while the users table is still empty.
+
+    - With APP_ADMIN_USERNAME / APP_ADMIN_PASSWORD set, that user (the
+      password must pass the usual rules).
+    - Otherwise the default admin / admin (product decision, 2026-11-25).
+      Changing its password is the user's choice: Change password in the
+      navigation rail or on the Users screen.
+
+    After that these do nothing; passwords are changed in the app."""
     username, password = settings.admin_username.strip(), settings.admin_password
-    if not username or not password:
-        return
     with store_conn() as conn, conn.cursor() as cur:
         if count_users(cur) > 0:
             return
-        problem = password_problem(password, username)
-        if problem:
-            logger.error("APP_ADMIN_PASSWORD isn't accepted (%s) — no admin was created", problem)
+        if username and password:
+            problem = password_problem(password, username)
+            if problem:
+                logger.error("APP_ADMIN_PASSWORD isn't accepted (%s) — no admin was created", problem)
+                return
+            insert_user(cur, username, "admin", password, must_change=False)
+            conn.commit()
+            logger.info("created the first admin user %r from APP_ADMIN_USERNAME", username)
             return
-        insert_user(cur, username, "admin", password, must_change=False)
+        insert_user(cur, DEFAULT_ADMIN_USERNAME, "admin", DEFAULT_ADMIN_PASSWORD, must_change=False)
         conn.commit()
-    logger.info("created the first admin user %r from APP_ADMIN_USERNAME", username)
+    logger.warning(
+        "created the default admin user (admin / admin). Change its password under Users or Change "
+        "password if others can reach this DbButler."
+    )
 
 
 # --- Sessions -----------------------------------------------------------------

@@ -23,6 +23,7 @@ from app.schemas import (
     SetupRequest,
 )
 from app.users import (
+    DEFAULT_ADMIN_USERNAME,
     Actor,
     actor_for_session,
     clear_login_failures,
@@ -80,18 +81,26 @@ def _user_out(actor: Actor) -> CurrentUserOut:
     )
 
 
-def _setup_state() -> tuple[bool, bool]:
-    """(setup_required, setup_possible)."""
+def _setup_state() -> tuple[bool, bool, bool]:
+    """(setup_required, setup_possible, default_admin_pending)."""
     with store_conn() as conn, conn.cursor() as cur:
         required = count_users(cur) == 0
-    return required, bool(settings.auth_token)
+        # The default admin / admin exists and has never logged in: the
+        # login screen says how to get in the first time.
+        cur.execute(
+            "SELECT EXISTS (SELECT 1 FROM users WHERE lower(username) = %s "
+            "AND last_login_at IS NULL AND NOT disabled)",
+            (DEFAULT_ADMIN_USERNAME,),
+        )
+        default_pending = bool(cur.fetchone()[0])
+    return required, bool(settings.auth_token), default_pending
 
 
 @router.get("/status", response_model=AuthStatus)
 async def auth_status(request: Request):
     """What the login screen needs: whether the one-time setup is still
     open, and who is logged in (null when nobody). Never a 401."""
-    required, possible = await run_in_threadpool(_setup_state)
+    required, possible, default_pending = await run_in_threadpool(_setup_state)
     actor = None
     token = request.cookies.get(SESSION_COOKIE)
     if token:
@@ -99,6 +108,7 @@ async def auth_status(request: Request):
     return AuthStatus(
         setup_required=required,
         setup_possible=possible,
+        default_admin_pending=default_pending,
         user=_user_out(actor) if actor else None,
         session_idle_minutes=settings.session_idle_minutes,
     )

@@ -57,9 +57,8 @@ if [ -f .env ]; then
     echo "  (no recognized override keys found in it — see example.env for the list)"
   fi
 else
-  echo "No .env file. You need one: APP_SECRET_KEY has no usable default, and the first admin"
-  echo "  comes from APP_ADMIN_USERNAME/APP_ADMIN_PASSWORD or the setup screen (APP_AUTH_TOKEN)."
-  echo "  cp example.env .env   (then fill them in, see below)"
+  echo "No .env file. You need one: APP_SECRET_KEY has no usable default."
+  echo "  cp example.env .env   (then fill it in, see below)"
 fi
 
 echo ""
@@ -83,10 +82,9 @@ fi
 if [ "$admin_user_set" = true ] && [ "$admin_password_set" = true ]; then
   echo "APP_ADMIN_USERNAME/APP_ADMIN_PASSWORD are set: the first admin is created at start"
   echo "  (only while there are no users). Remove the password once you've logged in."
-elif [ -z "$auth_token_value" ]; then
-  echo "REQUIRED for a first start: either APP_ADMIN_USERNAME + APP_ADMIN_PASSWORD (at least"
-  echo "  12 characters), or APP_AUTH_TOKEN for the setup screen. Without either, nobody can"
-  echo "  create the first admin. (An install that already has users needs neither.)"
+else
+  echo "First start: DbButler creates the admin user admin / admin. Changing the password is"
+  echo "  optional (Users screen or Change password); do it before others can reach DbButler."
 fi
 
 echo ""

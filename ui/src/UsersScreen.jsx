@@ -21,7 +21,8 @@ export default function UsersScreen() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
-  const me = useCurrentUser()?.user;
+  const session = useCurrentUser();
+  const me = session?.user;
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState(null);
 
@@ -102,9 +103,15 @@ export default function UsersScreen() {
                     </td>
                     <td className={tableStyles.td}>
                       <div className={styles.actions}>
-                        <button type="button" className="button-secondary button-sm" onClick={() => setResetting(user)}>
-                          {t("resetPassword")}
-                        </button>
+                        {user.username === me?.username ? (
+                          <button type="button" className="button-secondary button-sm" onClick={session?.changePassword}>
+                            {t("common:auth.changePassword")}
+                          </button>
+                        ) : (
+                          <button type="button" className="button-secondary button-sm" onClick={() => setResetting(user)}>
+                            {t("resetPassword")}
+                          </button>
+                        )}
                         {user.username !== me?.username && (
                           <button type="button" className="button-secondary button-sm" onClick={() => toggleDisabled(user)}>
                             {user.disabled ? t("enable") : t("disable")}

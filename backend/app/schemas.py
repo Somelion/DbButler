@@ -1769,6 +1769,8 @@ class AuthStatus(BaseModel):
     setup_required: bool
     # The setup screen needs APP_AUTH_TOKEN as proof of access.
     setup_possible: bool
+    # The default admin / admin exists and has never logged in.
+    default_admin_pending: bool = False
     user: CurrentUserOut | None = None
     session_idle_minutes: int
 

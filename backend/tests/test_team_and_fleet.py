@@ -71,6 +71,63 @@ def test_session_idle_and_absolute_expiry():
     assert not users.session_is_live(now, now, now)
 
 
+class FakeUserStore:
+    """Enough of the store for bootstrap_admin: a users count and an insert."""
+
+    def __init__(self, existing=0):
+        self.existing = existing
+        self.inserted = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def cursor(self):
+        return self
+
+    def commit(self):
+        pass
+
+    def execute(self, sql, params=None):
+        self.sql = sql
+        if sql.lstrip().startswith("INSERT"):
+            self.inserted.append(params)
+
+    def fetchone(self):
+        if self.sql.lstrip().startswith("SELECT count"):
+            return (self.existing,)
+        username, display_name, role, password_hash, must_change = self.inserted[-1]
+        now = datetime(2026, 11, 25, tzinfo=timezone.utc)
+        return (uuid.uuid4(), username, display_name, role, False, must_change, now, now, None)
+
+
+def test_default_admin_is_admin_admin_and_may_keep_it(monkeypatch):
+    store = FakeUserStore()
+    monkeypatch.setattr(users, "store_conn", lambda: store)
+    monkeypatch.setattr(users.settings, "admin_username", "")
+    monkeypatch.setattr(users.settings, "admin_password", "")
+    users.bootstrap_admin()
+    ((username, _display, role, password_hash, must_change),) = store.inserted
+    assert (username, role, must_change) == ("admin", "admin", False)
+    assert users.verify_password("admin", password_hash)
+
+
+def test_admin_from_env_wins_and_nothing_happens_once_users_exist(monkeypatch):
+    store = FakeUserStore()
+    monkeypatch.setattr(users, "store_conn", lambda: store)
+    monkeypatch.setattr(users.settings, "admin_username", "ops")
+    monkeypatch.setattr(users.settings, "admin_password", "a long passphrase")
+    users.bootstrap_admin()
+    assert [(p[0], p[4]) for p in store.inserted] == [("ops", False)]
+
+    existing = FakeUserStore(existing=1)
+    monkeypatch.setattr(users, "store_conn", lambda: existing)
+    users.bootstrap_admin()
+    assert existing.inserted == []
+
+
 # --- Roles ----------------------------------------------------------------------
 
 VIEWER = Actor(username="vera", role="viewer", user_id=uuid.uuid4())
