@@ -66,10 +66,15 @@ services:
     build: ./ui
     environment:
       LOG_TO_FILE: ${LOG_TO_FILE:-false}
+      # HTTPS (ui/30-tls.sh): served on 443 inside the container as soon as
+      # TLS_CERT_DIR holds tls.crt + tls.key; HTTP then only redirects to it.
+      PUBLIC_HTTPS_PORT: ${UI_HTTPS_PORT:-5443}
     volumes:
       - ${LOG_HOST_DIR:-./logs}:/logs
+      - ${TLS_CERT_DIR:-./tls}:/etc/dbbutler/tls:ro
     ports:
       - "${UI_PORT:-5173}:80"
+      - "${UI_HTTPS_PORT:-5443}:443"
     depends_on:
       pgdba-backend:
         condition: service_healthy
@@ -113,6 +118,25 @@ services:
       - pgdba_demo_data:/var/lib/postgresql/data
       - ./demo/seed.sql:/docker-entrypoint-initdb.d/01-seed.sql:ro
       - ${LOG_HOST_DIR:-./logs}:/logs
+
+  pgdba-node-exporter:
+    # Optional host metrics for the demo target (Sprint 14), started with
+    # --profile host. Shares the demo target's data volume read-only, so its
+    # filesystem collector reports the very mount the data directory lives
+    # on — the Disk tile then shows that volume's free space. On Docker
+    # Desktop, CPU and memory are the Docker VM's. Not published on the
+    # host: the backend reaches it at http://pgdba-node-exporter:9100/metrics
+    # (Connections → Host metrics).
+    image: prom/node-exporter:v1.9.1
+    profiles: ["host"]
+    command:
+      - --collector.disable-defaults
+      - --collector.cpu
+      - --collector.meminfo
+      - --collector.filesystem
+      - --collector.diskstats
+    volumes:
+      - pgdba_demo_data:/var/lib/postgresql/data:ro
 
 volumes:
   pgdba_store_data:

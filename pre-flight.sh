@@ -11,12 +11,13 @@ set -u
 
 # Known .env override keys (see docker-compose.yml). Presence is reported,
 # values are never printed — some of these are credentials.
-ENV_KEYS="STORE_POSTGRES_USER STORE_POSTGRES_PASSWORD STORE_POSTGRES_DB APP_SECRET_KEY APP_ALLOW_INSECURE_SECRET_KEY APP_AUTH_TOKEN DEMO_POSTGRES_USER DEMO_POSTGRES_PASSWORD DEMO_POSTGRES_DB UI_PORT BACKEND_PORT DEMO_PORT"
+ENV_KEYS="STORE_POSTGRES_USER STORE_POSTGRES_PASSWORD STORE_POSTGRES_DB APP_SECRET_KEY APP_ALLOW_INSECURE_SECRET_KEY APP_AUTH_TOKEN DEMO_POSTGRES_USER DEMO_POSTGRES_PASSWORD DEMO_POSTGRES_DB UI_PORT UI_HTTPS_PORT TLS_CERT_DIR BACKEND_PORT DEMO_PORT"
 
 INSECURE_DEFAULT_SECRET_KEY="dev-only-insecure-key-change-me"
 
 # port|env var to override it|label
 PORT_CHECKS="5173|UI_PORT|UI (pgdba-ui)
+5443|UI_HTTPS_PORT|UI over HTTPS (pgdba-ui, used once tls/ holds a certificate)
 8000|BACKEND_PORT|Backend API (pgdba-backend)
 5433|DEMO_PORT|Demo target (pgdba-demo-target, only needed with --profile demo)"
 

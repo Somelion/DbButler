@@ -87,5 +87,29 @@
     "removeTitle": "Remove PgBouncer?",
     "removeMessageNamed": "Stop reading pool stats from PgBouncer at {{address}} for \"{{name}}\"? The Dashboard's Pooler tile goes back to unconfigured.",
     "removeMessage": "Stop reading pool stats from PgBouncer at {{address}}? The Dashboard's Pooler tile goes back to unconfigured."
+  },
+  "host": {
+    "group": "Host metrics (optional)",
+    "title": "Host metrics (optional)",
+    "description": "Disk, CPU and memory of the machine this database runs on, from a <b>node_exporter</b> on it or from a Prometheus in your network that already scrapes one. Gives the Dashboard a Disk tile with a \"disk full in N days\" forecast, a Host card on Trends, and prefills the Hardware Profile. Nothing outside your network is involved.",
+    "loading": "Loading host metrics source…",
+    "kind": "Source",
+    "kindNodeExporter": "node_exporter (scraped directly)",
+    "kindPrometheus": "Prometheus in your network",
+    "urlNodeExporter": "node_exporter URL",
+    "urlPrometheus": "Prometheus URL",
+    "instance": "Instance label",
+    "instanceHint": "The node_exporter's instance label in Prometheus, e.g. db1:9100.",
+    "mountpoint": "Mountpoint (optional)",
+    "mountpointHint": "The filesystem whose free space matters. Blank: the one holding the data directory (needs pg_monitor), else /.",
+    "token": "Bearer token (optional)",
+    "tokenKeep": "•••• saved — leave blank to keep it",
+    "test": "Test source",
+    "testOk": "Reached — {{summary}}",
+    "lastReading": "Last reading {{time}}",
+    "noReading": "No reading yet",
+    "edit": "Edit",
+    "removeTitle": "Remove host metrics source?",
+    "removeMessage": "Stop reading host metrics from {{url}}? The Dashboard's Disk tile disappears; the history collected so far stays until it ages out."
   }
 }

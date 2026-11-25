@@ -68,6 +68,9 @@ RISK_CLASS_PREFIXES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "pooler-",
             # Sprint 12: timeouts keep one forgotten session from stalling everyone.
             "policy-",
+            # Sprint 14: a full disk stops every write.
+            "disk-full-forecast",
+            "disk-space-low",
         ),
     ),
     (
@@ -79,6 +82,12 @@ RISK_CLASS_PREFIXES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "rls-",
             "security-definer-search-path-",
             "audit-logging-gap",
+            # Sprint 14
+            "hba-",
+            "password-encryption-md5",
+            "md5-role-passwords",
+            "login-roles-no-expiry",
+            "non-tls-sessions",
         ),
     ),
     (
@@ -205,6 +214,9 @@ QUICK_PREFIXES = (
     "autovacuum-throttled",
     "table-health-autovacuum-tune-",
     "policy-",
+    # Sprint 14: one line in pg_hba.conf / one setting, then a reload.
+    "hba-",
+    "password-encryption-md5",
 )
 
 PROJECT_PREFIXES = (

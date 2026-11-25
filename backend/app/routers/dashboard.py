@@ -19,6 +19,7 @@ from app.backup_advisor import build_backup_status
 from app.bloat_estimate import BLOAT_MIN_WASTED_BYTES, find_table_bloat, get_table_bloat, table_bloat_severity
 from app.cache_hit import LIFETIME_CACHE_HIT_QUERY
 from app.db.store import store_conn
+from app.host_io_findings import compute_disk_status, compute_io_findings
 from app.pg_stat_statements import installed_but_too_old, installed_without_access, unavailable_message
 from app.pg_stat_statements import is_enabled as pg_stat_statements_enabled
 from app.pgbouncer_conn import connect_to_pgbouncer, get_pgbouncer_credentials
@@ -846,6 +847,15 @@ def compute_health(cur, target_id: uuid.UUID) -> DashboardResponse:
     # Sprint 13: far above the normal range for this hour of the week
     # (app/anomalies.py). Findings only — the tiles keep their fixed limits.
     findings.extend(Finding(**f) for f in compute_anomaly_findings(target_id) if f["id"] not in archived_ids)
+
+    # Sprint 14, from the host and I/O history in the store
+    # (app/host_io_findings.py). The Disk tile only exists for a target with
+    # a host metrics source, like the Pooler tile below.
+    disk_category, disk_findings = compute_disk_status(target_id)
+    if disk_category is not None:
+        categories.append(disk_category)
+    findings.extend(Finding(**f) for f in disk_findings if f["id"] not in archived_ids)
+    findings.extend(Finding(**f) for f in compute_io_findings(target_id) if f["id"] not in archived_ids)
 
     # Pooler (PgBouncer) — optional, only present when configured for this target
     cur.execute("SELECT current_database()")

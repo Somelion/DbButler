@@ -4,7 +4,7 @@ import psycopg
 from fastapi import APIRouter, HTTPException
 
 from app.db.store import store_conn
-from app.hardware_detect import detect_hardware
+from app.hardware_detect import detect_hardware, detection_from_host_metrics
 from app.schemas import HardwareDetection, HardwareProfileCreate, HardwareProfileOut
 
 router = APIRouter(prefix="/api/targets", tags=["hardware-profile"])
@@ -29,9 +29,32 @@ def _row_to_profile(row) -> HardwareProfileOut:
     )
 
 
+# The latest host reading of the day, if this target has a host source.
+HOST_HARDWARE_QUERY = """
+    SELECT DISTINCT ON (metric_name) metric_name, value
+    FROM metric_points
+    WHERE target_id = %s AND metric_name IN ('host_memory_total_bytes', 'host_cpu_cores')
+      AND collected_at >= now() - interval '1 day'
+    ORDER BY metric_name, collected_at DESC
+"""
+
+
+def detect_for_target(target_id: uuid.UUID) -> dict:
+    """The database server's own hardware from its host metrics when
+    available (Sprint 14), else what the backend container sees."""
+    try:
+        with store_conn() as conn, conn.cursor() as cur:
+            cur.execute(HOST_HARDWARE_QUERY, (target_id,))
+            values = dict(cur.fetchall())
+    except psycopg.Error:
+        values = {}
+    from_host = detection_from_host_metrics(values.get("host_memory_total_bytes"), values.get("host_cpu_cores"))
+    return from_host or detect_hardware()
+
+
 @router.get("/{target_id}/hardware-profile/detect", response_model=HardwareDetection)
 def detect(target_id: uuid.UUID):
-    return HardwareDetection(**detect_hardware())
+    return HardwareDetection(**detect_for_target(target_id))
 
 
 def get_latest_profile(target_id: uuid.UUID) -> HardwareProfileOut | None:
@@ -55,7 +78,7 @@ def get_profile(target_id: uuid.UUID):
 def save_profile(target_id: uuid.UUID, payload: HardwareProfileCreate):
     # Re-detected server-side rather than trusting a client-supplied
     # "detected" value — detection stays authoritative.
-    detected = detect_hardware()
+    detected = detect_for_target(target_id)
     try:
         with store_conn() as conn, conn.cursor() as cur:
             cur.execute(

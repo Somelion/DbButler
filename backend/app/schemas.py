@@ -143,6 +143,39 @@ class PgBouncerTestResult(BaseModel):
     message: str | None = None
 
 
+class HostSourceUpdate(BaseModel):
+    """Sprint 14: a target's host metrics source (routers/host_metrics.py).
+    token: None keeps the stored one (unless the URL changes — then it's
+    cleared), "" clears it, anything else replaces it. Never returned."""
+
+    kind: str  # "node_exporter" | "prometheus"
+    url: str
+    instance: str | None = None
+    mountpoint: str | None = None
+    token: str | None = None
+
+
+class HostSourceOut(BaseModel):
+    target_id: uuid.UUID
+    kind: str
+    url: str
+    instance: str | None
+    mountpoint: str | None
+    has_token: bool
+    last_test_ok: bool | None
+    last_test_at: datetime | None
+    last_test_message: str | None
+    created_at: datetime
+
+
+class HostSourceTestResult(BaseModel):
+    ok: bool
+    # What the source reported, e.g. "8 CPUs, 31.3 GB RAM, /: 120.4 GB free of 200.0 GB".
+    summary: str | None = None
+    mountpoint: str | None = None
+    message: str | None = None
+
+
 class ActivitySession(BaseModel):
     pid: int
     usename: str | None
@@ -551,6 +584,9 @@ class HardwareDetection(BaseModel):
     detected_ram_mb: int
     detected_cpu_cores: int
     caveat: str
+    # "host_metrics" (the database server's own, Sprint 14) or "container"
+    # (what the backend container sees).
+    source: str = "container"
 
 
 class HardwareProfileCreate(BaseModel):
@@ -978,6 +1014,35 @@ class WaitEventSnapshotResponse(BaseModel):
 class WaitEventSeries(BaseModel):
     category: str
     points: list[TrendPoint]
+
+
+class NamedSeries(BaseModel):
+    name: str
+    points: list[TrendPoint]
+
+
+class IoPanel(BaseModel):
+    """One chart of the Trends "I/O" card (Sprint 14): one line per backend
+    type for reads/writes, a single line for WAL and checkpoints."""
+
+    key: str
+    label: str
+    unit: str
+    series: list[NamedSeries]
+
+
+class IoTrendsResponse(BaseModel):
+    hours: int
+    # False before PostgreSQL 16 (no pg_stat_io): reads are the current
+    # database's only, with no per-backend split and no writes.
+    per_backend: bool
+    panels: list[IoPanel]
+
+
+class HostTrendsResponse(BaseModel):
+    hours: int
+    configured: bool
+    series: list[TrendSeries]
 
 
 class WaitEventTrendResponse(BaseModel):

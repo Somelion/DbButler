@@ -10,6 +10,14 @@
       "label": "Tabelipõhised mõõdikud",
       "description": "Iga tabeli surnud ridade % ja suurus – nende peal töötab „Trendide“ tabelivalik."
     },
+    "io_stats_cycle": {
+      "label": "I/O statistika",
+      "description": "Lugemised, kirjutamised, WAL ja kontrollpunktide I/O vaatest pg_stat_io jt – nende peal töötavad „Trendide“ I/O kaart ja I/O-piiratuse leid."
+    },
+    "host_metrics_cycle": {
+      "label": "Hosti mõõdikud",
+      "description": "Ketas, protsessor ja mälu iga andmebaasi hosti mõõdikute allikast (node_exporter või Prometheus) – nende peal töötavad ketta paan ja „Trendide“ hosti kaart."
+    },
     "plan_regression_cycle": {
       "label": "Plaanide taandarengu kogumine",
       "description": "Salvestab iga jälgitava päringu EXPLAIN-plaani kuju – selle peal töötab ekraan „Plaanide taandareng“."
@@ -42,11 +50,13 @@
   },
   "ai": {
     "title": "Tehisaru päringuanalüüs",
-    "description": "Siin saad valida tehisaru teenusepakkuja, keda kasutab „Päringuanalüüsi“ nupp „Analüüsi tehisaruga“. Sinu päringu tekst ja selle EXPLAIN-plaan saadetakse sellele teenusepakkujale – kui pilveteenuse puhul on see murekoht, kasuta analüüsiaknas anonümiseerimise valikut.",
+    "description": "Tehisaru teenusepakkuja, keda kasutavad „Analüüsi tehisaruga“ (päringuanalüüs), indeksi katvuse analüüs (indeksinõustaja) ja „Selgita seda ajavahemikku“ (ajamasin). Midagi ei saadeta enne, kui keegi neist ühele klõpsab.",
     "loading": "Tehisaru seadete laadimine…",
     "provider": "Teenusepakkuja",
-    "providerGemini": "Google Gemini (pilves, tasuta pakett)",
-    "providerLocal": "Kohalik mudel (OpenAI-ühilduv otspunkt, nt Ollama)",
+    "providerGemini": "Google Gemini (pilves – vajab administraatori API-võtit)",
+    "providerLocal": "Kohalik mudel sinu võrgus (OpenAI-ühilduv otspunkt, nt Ollama)",
+    "boundaryLocal": "Jääb sinu võrku: päring, selle plaan ja faktid lähevad ainult siia sisestatud otspunkti.",
+    "boundaryCloud": "Lahkub sinu võrgust maskeerituna: Geminit kasutatakse alles pärast API-võtme sisestamist ja see saab alati ainult maskeeritud andmeid – tabelite, veergude ja rakenduste nimed ning literaalväärtused asendatakse, nii et see näeb probleemi kuju, mitte sinu andmeid ega nimesid. Selle teenusepakkujaga ei saa anonümiseerimist välja lülitada.",
     "endpointUrl": "Otspunkti URL",
     "modelName": "Mudeli nimi",
     "modelHint": "Google kaotab mudelinimesid üsna tihti ära – kui analüüs hakkab andma viga „model not found“, vaata <a>kehtivate mudelite loendit</a> ja uuenda seda välja.",

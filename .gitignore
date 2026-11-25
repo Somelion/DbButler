@@ -7,6 +7,11 @@ node_modules/
 dist/
 .env
 logs/
+# TLS certificate and key for the UI (see tls/README.md), and store backups
+# (scripts/backup-store.sh): never committed.
+tls/*
+!tls/README.md
+backups/
 databank/
 .claude/
 docs/

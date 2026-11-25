@@ -3,6 +3,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { Plus } from "lucide-react";
 import { api } from "./api";
 import PgBouncerSettings, { SSL_MODE_OPTIONS } from "./PgBouncerSettings";
+import HostMetricsSettings from "./HostMetricsSettings";
 import CollapsibleGroup from "./CollapsibleGroup";
 import SchemaPicker from "./SchemaPicker";
 import { Alert, Badge, Card, CopyButton, Field, severityMeta, useConfirm } from "./components";
@@ -633,6 +634,10 @@ function ConnectionCard({ target, isActive, onSelect, onRemoved, onUpdated }) {
 
       <CollapsibleGroup label={t("card.pgbouncerGroup")} defaultExpanded={false}>
         <PgBouncerSettings targetId={target.id} targetName={target.name} />
+      </CollapsibleGroup>
+
+      <CollapsibleGroup label={t("host.group")} defaultExpanded={false}>
+        <HostMetricsSettings targetId={target.id} />
       </CollapsibleGroup>
     </div>
   );

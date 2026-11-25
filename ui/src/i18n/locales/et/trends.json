@@ -19,6 +19,32 @@
     "title": "Andmebaasi trendid",
     "loading": "Trendide laadimine…"
   },
+  "host": {
+    "title": "Host",
+    "description": "Andmebaasiserveri enda ketas, protsessor ja mälu tema hosti mõõdikute allikast (Ühendused → Hosti mõõdikud).",
+    "metrics": {
+      "host_cpu_busy_pct": "Protsessori koormus",
+      "host_cpu_iowait_pct": "Protsessor ootab ketast (iowait)",
+      "host_memory_available_bytes": "Vaba mälu",
+      "host_disk_free_bytes": "Vaba kettaruum",
+      "host_disk_read_iops": "Ketta lugemised",
+      "host_disk_write_iops": "Ketta kirjutamised"
+    }
+  },
+  "io": {
+    "title": "I/O",
+    "description": "Mida PostgreSQL ise loeb ja kirjutab: andmefailid taustaprotsessi tüübi kaupa (pg_stat_io), WAL, kontrollpunktid ja lugemiste ootamisele kulunud aeg (vajab track_io_timing sätet).",
+    "loading": "I/O trendide laadimine…",
+    "beforePg16": "Enne PostgreSQL 16 pole taustaprotsesside kaupa I/O vaadet: lugemised on ainult selle andmebaasi omad ja kirjutamisi ei jaotata protsessi tüübi järgi.",
+    "panels": {
+      "reads": "Lugemised protsessi tüübi kaupa",
+      "writes": "Kirjutamised protsessi tüübi kaupa",
+      "wal": "Kirjutatud WAL",
+      "checkpoint_writes": "Kontrollpunktide kirjutamised",
+      "checkpoints": "Kontrollpunkte tunnis",
+      "read_wait": "Lugemiste ootamine (hõivatud seansid)"
+    }
+  },
   "waitEvents": {
     "title": "Ootesündmused",
     "description": "Aktiivsed seansid rühmitatuna selle järgi, mida nad ootasid, mõõdetud iga paari minuti järel – aitab tagantjärele näha, millal tekkis luku- või I/O-torm.",

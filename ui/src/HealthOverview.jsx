@@ -50,6 +50,8 @@ const CATEGORY_DESTINATIONS = {
   "backup advisor": { view: "advisor", advisorTab: "backup" },
   pooler: { view: "connections" },
   "query intelligence": { view: "query-intelligence" },
+  disk: { view: "trends" },
+  io: { view: "trends" },
 };
 
 // "Run Vacuum" on a table finding — except physical bloat, where VACUUM is

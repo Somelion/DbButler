@@ -103,6 +103,19 @@ export default function TrendsScreen({ targetId }) {
     placeholderData: keepPreviousData,
   });
 
+  // Sprint 14: host metrics (only with a host source) and Postgres I/O.
+  const hostQuery = useQuery({
+    queryKey: targetKey(targetId, "host-trends", hours),
+    queryFn: ({ signal }) => api.getHostTrends(targetId, hours, { signal }),
+    placeholderData: keepPreviousData,
+  });
+
+  const ioQuery = useQuery({
+    queryKey: targetKey(targetId, "io-trends", hours),
+    queryFn: ({ signal }) => api.getIoTrends(targetId, hours, { signal }),
+    placeholderData: keepPreviousData,
+  });
+
   const waitEventsQuery = useQuery({
     queryKey: targetKey(targetId, "wait-event-trend", hours),
     queryFn: ({ signal }) => api.getWaitEventTrend(targetId, hours, { signal }),
@@ -198,6 +211,57 @@ export default function TrendsScreen({ targetId }) {
                   footer={forecastFooter(s, t)}
                   windowHours={hours}
                   baseline={s.baseline}
+                />
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
+      {hostQuery.data?.series.length > 0 && (
+        <Card title={t("host.title")} description={t("host.description")}>
+          <div className={styles.chartGrid}>
+            {hostQuery.data.series.map((s) => (
+              <TrendChart
+                key={s.metric_name}
+                label={t(`host.metrics.${s.metric_name}`, { defaultValue: s.label })}
+                unit={s.unit}
+                points={s.points}
+                footer={forecastFooter(s, t)}
+                windowHours={hours}
+              />
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <Card title={t("io.title")} description={t("io.description")}>
+        {ioQuery.error && <Alert tone="critical">{ioQuery.error.message}</Alert>}
+        {ioQuery.isPending && <Skeleton lines={4} label={t("io.loading")} />}
+        {ioQuery.data && !ioQuery.data.per_backend && <p className={styles.note}>{t("io.beforePg16")}</p>}
+        {ioQuery.data && (
+          <div className={styles.chartGrid}>
+            {ioQuery.data.panels.map((panel) => {
+              const label = t(`io.panels.${panel.key}`, { defaultValue: panel.label });
+              if (panel.key === "reads" || panel.key === "writes") {
+                return (
+                  <div key={panel.key} className={styles.ioPanel}>
+                    <span className={styles.ioPanelTitle}>{label}</span>
+                    <MultiTrendChart
+                      unit={panel.unit}
+                      series={panel.series.map((s) => ({ name: s.name, points: s.points }))}
+                      windowHours={hours}
+                    />
+                  </div>
+                );
+              }
+              return (
+                <TrendChart
+                  key={panel.key}
+                  label={label}
+                  unit={panel.unit}
+                  points={panel.series[0]?.points ?? []}
+                  windowHours={hours}
                 />
               );
             })}

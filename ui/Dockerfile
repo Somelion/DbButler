@@ -14,9 +14,14 @@ FROM nginx:1.30-alpine
 
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-# Optional file logging (LOG_TO_FILE) — strip CRs in case it was checked out on Windows.
+COPY nginx/app.conf /etc/nginx/dbbutler/app.conf
+COPY nginx/http.conf /etc/nginx/dbbutler/servers/http.conf
+# HTTPS when a certificate is mounted (30-tls.sh) and optional file logging
+# (LOG_TO_FILE) — strip CRs in case they were checked out on Windows.
+COPY 30-tls.sh /docker-entrypoint.d/30-tls.sh
 COPY 40-file-logging.sh /docker-entrypoint.d/40-file-logging.sh
-RUN sed -i 's/\r$//' /docker-entrypoint.d/40-file-logging.sh && chmod +x /docker-entrypoint.d/40-file-logging.sh \
+RUN sed -i 's/\r$//' /docker-entrypoint.d/30-tls.sh /docker-entrypoint.d/40-file-logging.sh \
+    && chmod +x /docker-entrypoint.d/30-tls.sh /docker-entrypoint.d/40-file-logging.sh \
     && mkdir -p /etc/nginx/logging.d
 
-EXPOSE 80
+EXPOSE 80 443

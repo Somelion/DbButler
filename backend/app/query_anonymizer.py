@@ -239,6 +239,66 @@ class AnonymizedQuery:
         }
 
 
+# Names in finding titles that aren't catalog objects (Sprint 14): a
+# prepared transaction's GID and a replication slot's name.
+_NAMED_HOLDERS = (
+    (re.compile(r"(Prepared transaction )('(?:[^']|'')*')"), "gid"),
+    (re.compile(r"(Replication slot )(\S+)(?= is )"), "slot"),
+)
+
+
+@dataclass
+class MaskedFacts:
+    """Time Machine facts with every name masked (Sprint 14) — what a cloud
+    AI provider gets. `names` maps each placeholder back to the real name,
+    for the AI's answer."""
+
+    text: str
+    identifiers: dict[str, str]
+    names: dict[str, str] = field(default_factory=dict)  # placeholder -> original
+
+    def restore(self, text: str) -> str:
+        text = deanonymize_text(text, self.identifiers)
+        for placeholder, original in self.names.items():
+            text = re.sub(rf"\b{re.escape(placeholder)}\b", lambda _m, value=original: value, text)
+        return text
+
+
+def _not_inside_word(name: str) -> re.Pattern:
+    return re.compile(rf"(?<![\w.]){re.escape(name)}(?![\w])")
+
+
+def anonymize_facts(cur, facts: str, application_names) -> MaskedFacts:
+    """Masks the facts an AI gets for "Explain this window": application
+    names (application_N), prepared transaction GIDs and replication slot
+    names (gid_N, slot_N), then every schema/table/index/column name found
+    in the target's catalog (build_identifier_map). Counts, durations, lock
+    modes, timestamps, setting names and plan node types stay — the logic
+    of what happened, without whose data it was."""
+    names: dict[str, str] = {}
+    text = facts
+    apps = sorted({name for name in application_names if name and not name.startswith("(")}, key=len, reverse=True)
+    for number, name in enumerate(apps, start=1):
+        placeholder = f"application_{number}"
+        text = _not_inside_word(name).sub(placeholder, text)
+        names[placeholder] = name
+
+    for pattern, prefix in _NAMED_HOLDERS:
+        seen: dict[str, str] = {}
+
+        def replace(match: re.Match, seen=seen, prefix=prefix) -> str:
+            original = match.group(2)
+            if original not in seen:
+                seen[original] = f"{prefix}_{len(seen) + 1}"
+                names[seen[original]] = original
+            return match.group(1) + seen[original]
+
+        text = pattern.sub(replace, text)
+
+    identifiers = build_identifier_map(cur, text)
+    return MaskedFacts(text=anonymize_text(text, identifiers), identifiers=identifiers, names=names)
+
+
 def anonymize_query_and_plan(cur, query: str, plan_text: str) -> AnonymizedQuery:
     """Masks literals first (so a value can't be mistaken for an identifier,
     or vice versa), then identifiers, in both texts with shared maps."""

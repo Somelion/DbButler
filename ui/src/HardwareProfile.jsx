@@ -161,8 +161,10 @@ function HardwareForm({ targetId, base, detection, onSaved, onCancel }) {
         </Alert>
       )}
 
+      {/* From the database server's host metrics (Sprint 14) or, without
+          them, from the backend's own container. */}
       {detection.caveat && (
-        <Alert tone="info" compact>
+        <Alert tone={detection.source === "host_metrics" ? "healthy" : "info"} compact>
           {detection.caveat}
         </Alert>
       )}

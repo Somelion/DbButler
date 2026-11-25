@@ -87,5 +87,29 @@
     "removeTitle": "Eemaldada PgBouncer?",
     "removeMessageNamed": "Kas lõpetada „{{name}}“ jaoks PgBouncerist ({{address}}) kogumi statistika lugemine? Töölaua PgBounceri paan on siis jälle seadistamata.",
     "removeMessage": "Kas lõpetada PgBouncerist ({{address}}) kogumi statistika lugemine? Töölaua PgBounceri paan on siis jälle seadistamata."
+  },
+  "host": {
+    "group": "Hosti mõõdikud (valikuline)",
+    "title": "Hosti mõõdikud (valikuline)",
+    "description": "Selle masina ketas, protsessor ja mälu, kus andmebaas töötab – sellel olevast <b>node_exporterist</b> või sinu võrgus olevast Prometheusest, mis seda juba kogub. Töölauale tuleb ketta paan prognoosiga „ketas täis N päeva pärast“, „Trendidesse“ hosti kaart ja riistvaraprofiil täidetakse ette. Midagi väljaspool sinu võrku ei kasutata.",
+    "loading": "Hosti mõõdikute allika laadimine…",
+    "kind": "Allikas",
+    "kindNodeExporter": "node_exporter (loetakse otse)",
+    "kindPrometheus": "Prometheus sinu võrgus",
+    "urlNodeExporter": "node_exporteri URL",
+    "urlPrometheus": "Prometheuse URL",
+    "instance": "Instance-silt",
+    "instanceHint": "node_exporteri instance-silt Prometheuses, nt db1:9100.",
+    "mountpoint": "Haakepunkt (valikuline)",
+    "mountpointHint": "Failisüsteem, mille vaba ruum loeb. Tühi: see, kus asub andmekataloog (vajab pg_monitor rolli), muidu /.",
+    "token": "Bearer-tõend (valikuline)",
+    "tokenKeep": "•••• salvestatud – jäta tühjaks, et see alles jätta",
+    "test": "Testi allikat",
+    "testOk": "Kättesaadav – {{summary}}",
+    "lastReading": "Viimane lugem {{time}}",
+    "noReading": "Lugemit veel pole",
+    "edit": "Muuda",
+    "removeTitle": "Eemaldada hosti mõõdikute allikas?",
+    "removeMessage": "Kas lõpetada hosti mõõdikute lugemine aadressilt {{url}}? Töölaua ketta paan kaob; seni kogutud ajalugu jääb alles, kuni see vananeb."
   }
 }

@@ -10,6 +10,14 @@
       "label": "Per-table metrics",
       "description": "Per-table dead-tuple % and size, behind Trends' per-table picker."
     },
+    "io_stats_cycle": {
+      "label": "I/O statistics",
+      "description": "Reads, writes, WAL and checkpoint I/O from pg_stat_io and friends, behind Trends' I/O card and the I/O-bound finding."
+    },
+    "host_metrics_cycle": {
+      "label": "Host metrics",
+      "description": "Disk, CPU and memory from each database's host metrics source (node_exporter or Prometheus), behind the Disk tile and Trends' Host card."
+    },
     "plan_regression_cycle": {
       "label": "Plan regression capture",
       "description": "Captures each tracked query's EXPLAIN plan shape, behind the Plan Regressions screen."
@@ -42,11 +50,13 @@
   },
   "ai": {
     "title": "AI Query Analysis",
-    "description": "Configures the AI provider used by Query Intelligence's \"Analyze with AI\" button. Your query text and its EXPLAIN plan are sent to this provider — use the Anonymize option in the analysis window if that's a concern for a cloud provider.",
+    "description": "The AI provider behind \"Analyze with AI\" (Query Intelligence), index coverage analysis (Index Advisor) and \"Explain this window\" (Time Machine). Nothing is sent until someone clicks one of those.",
     "loading": "Loading AI settings…",
     "provider": "Provider",
-    "providerGemini": "Google Gemini (cloud, free tier)",
-    "providerLocal": "Local model (OpenAI-compatible endpoint, e.g. Ollama)",
+    "providerGemini": "Google Gemini (cloud — needs an admin's API key)",
+    "providerLocal": "Local model in your network (OpenAI-compatible endpoint, e.g. Ollama)",
+    "boundaryLocal": "Stays in your network: the query, its plan and the facts go only to the endpoint you enter here.",
+    "boundaryCloud": "Leaves your network, masked: Gemini is used only once an API key is entered, and it only ever gets masked data — table, column and application names and literal values are replaced, so it sees the shape of the problem, never your data or names. Anonymize can't be switched off with this provider.",
     "endpointUrl": "Endpoint URL",
     "modelName": "Model name",
     "modelHint": "Google retires model names fairly often — if analysis starts failing with a \"model not found\" error, check <a>the current model list</a> and update this field.",

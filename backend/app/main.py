@@ -27,6 +27,7 @@ from app.routers.extension_advisor import router as extension_advisor_router
 from app.routers.features import router as features_router
 from app.routers.finding_states import router as finding_states_router
 from app.routers.hardware_profile import router as hardware_profile_router
+from app.routers.host_metrics import router as host_metrics_router
 from app.routers.index_advisor import router as index_advisor_router
 from app.routers.index_coverage_analysis import router as index_coverage_analysis_router
 from app.routers.index_testing import router as index_testing_router
@@ -119,6 +120,7 @@ app.include_router(query_analysis_router, dependencies=_AUTH)
 app.include_router(query_history_router, dependencies=_AUTH)
 app.include_router(plan_regressions_router, dependencies=_AUTH)
 app.include_router(pgbouncer_router, dependencies=_AUTH)
+app.include_router(host_metrics_router, dependencies=_AUTH)
 app.include_router(wait_events_router, dependencies=_AUTH)
 app.include_router(workload_graph_router, dependencies=_AUTH)
 app.include_router(refactoring_advisor_router, dependencies=_AUTH)

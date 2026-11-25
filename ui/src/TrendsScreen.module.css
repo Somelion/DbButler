@@ -24,3 +24,21 @@
   font-size: var(--font-size-sm);
   color: var(--text-muted);
 }
+
+/* Sprint 14: a multi-line I/O chart in the same card frame as TrendChart. */
+.ioPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-14) var(--space-16);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  min-width: 0;
+}
+
+.ioPanelTitle {
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--text-secondary);
+}

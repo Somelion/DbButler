@@ -9,9 +9,13 @@ from app.schemas import IndexFinding, SecurityAdvisorResponse
 from app.security_advisor import (
     find_audit_logging_findings,
     find_excess_superuser_findings,
+    find_hba_findings,
+    find_non_tls_session_findings,
+    find_password_encryption_findings,
     find_public_grant_findings,
     find_rls_enabled_without_policy_findings,
     find_rls_policy_without_enforcement_findings,
+    find_role_expiry_findings,
     find_security_definer_search_path_findings,
     find_ssl_disabled_findings,
 )
@@ -69,6 +73,75 @@ SECURITY_DEFINER_SEARCH_PATH_QUERY = """
       {schema_filter}
     ORDER BY 1, 2
 """
+
+
+# --- Sprint 14 ---------------------------------------------------------------
+# pg_hba_file_rules and pg_authid are superuser-only by default; each is
+# checked for access first, so a monitoring role without it gets a notice
+# (hba) or a skipped check (md5 hashes), never a failed request.
+HBA_READABLE_QUERY = """
+    SELECT CASE WHEN to_regprocedure('pg_catalog.pg_hba_file_rules()') IS NULL THEN false
+                ELSE has_table_privilege('pg_catalog.pg_hba_file_rules', 'SELECT')
+                     AND has_function_privilege(to_regprocedure('pg_catalog.pg_hba_file_rules()'), 'EXECUTE')
+           END
+"""
+# to_jsonb keeps whatever columns this version has (file_name since PG15).
+HBA_RULES_QUERY = "SELECT to_jsonb(r) FROM pg_catalog.pg_hba_file_rules r ORDER BY r.line_number"
+AUTHID_READABLE_QUERY = "SELECT has_table_privilege('pg_catalog.pg_authid', 'SELECT')"
+# Role names only; the hash itself never leaves the server.
+MD5_ROLES_QUERY = "SELECT rolname FROM pg_authid WHERE rolcanlogin AND rolpassword LIKE 'md5%' ORDER BY 1"
+NO_EXPIRY_ROLES_WITH_PASSWORD_QUERY = """
+    SELECT rolname FROM pg_authid
+    WHERE rolcanlogin AND rolvaliduntil IS NULL AND rolpassword IS NOT NULL AND rolname !~ '^pg_'
+    ORDER BY 1
+"""
+# pg_roles hides whether a role has a password, so without pg_authid every
+# login role without an expiry is listed.
+NO_EXPIRY_ROLES_QUERY = """
+    SELECT rolname FROM pg_roles
+    WHERE rolcanlogin AND rolvaliduntil IS NULL AND rolname !~ '^pg_'
+    ORDER BY 1
+"""
+# Client sessions from another machine without TLS; DbButler's own session
+# is left out.
+NON_TLS_SESSIONS_QUERY = """
+    SELECT count(*), coalesce(array_agg(DISTINCT host(a.client_addr)), '{}')
+    FROM pg_stat_activity a
+    JOIN pg_stat_ssl s ON s.pid = a.pid
+    WHERE a.backend_type = 'client backend' AND a.pid <> pg_backend_pid()
+      AND NOT s.ssl AND a.client_addr IS NOT NULL
+      AND NOT (a.client_addr <<= '127.0.0.0/8'::inet OR a.client_addr = '::1'::inet)
+"""
+
+
+def _sprint14_findings(cur, ssl_enabled: bool) -> list[dict]:
+    cur.execute(HBA_READABLE_QUERY)
+    hba_rows = None
+    if cur.fetchone()[0]:
+        cur.execute(HBA_RULES_QUERY)
+        hba_rows = [row[0] for row in cur.fetchall()]
+
+    cur.execute("SHOW password_encryption")
+    password_encryption = cur.fetchone()[0]
+
+    cur.execute(AUTHID_READABLE_QUERY)
+    authid_readable = cur.fetchone()[0]
+    md5_roles = None
+    if authid_readable:
+        cur.execute(MD5_ROLES_QUERY)
+        md5_roles = [row[0] for row in cur.fetchall()]
+    cur.execute(NO_EXPIRY_ROLES_WITH_PASSWORD_QUERY if authid_readable else NO_EXPIRY_ROLES_QUERY)
+    no_expiry = [row[0] for row in cur.fetchall()]
+
+    cur.execute(NON_TLS_SESSIONS_QUERY)
+    plain_sessions, addresses = cur.fetchone()
+
+    return (
+        find_hba_findings(hba_rows, ssl_enabled)
+        + find_password_encryption_findings(password_encryption, md5_roles)
+        + find_role_expiry_findings(no_expiry)
+        + find_non_tls_session_findings(ssl_enabled, plain_sessions, list(addresses or []))
+    )
 
 
 @router.get("/{target_id}/security-advisor", response_model=SecurityAdvisorResponse)
@@ -136,4 +209,5 @@ def compute_security_advisor_findings(cur, allowed_schemas: list[str] | None = N
         + find_rls_policy_without_enforcement_findings(rls_policy_without_enforcement_rows)
         + find_rls_enabled_without_policy_findings(rls_enabled_without_policy_rows)
         + find_security_definer_search_path_findings(security_definer_rows)
+        + _sprint14_findings(cur, ssl_enabled)
     )

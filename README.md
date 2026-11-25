@@ -134,6 +134,23 @@ maintain. If you're hitting the backend's `BACKEND_PORT` directly from something
 UI (a script, a different frontend), `CORS_ALLOWED_ORIGINS` in `example.env` still applies to that
 path.
 
+### HTTPS, backups and staying on-prem
+
+DbButler is meant to run inside your own network. Nothing it collects leaves that network, with one
+exception that is off by default: the Gemini AI provider. Gemini is used only once an admin enters
+its API key in Settings, and even then it receives masked data only.
+
+- **HTTPS**: put `tls.crt` and `tls.key` into `tls/` (see `tls/README.md`), then run
+  `docker compose up -d pgdba-ui`. The UI is then served on `https://<host>:5443` (`UI_HTTPS_PORT`),
+  and the plain HTTP port only redirects there. For a test, `sh scripts/make-local-cert.sh <hostname>`
+  makes a self-signed certificate.
+- **Backup and restore of DbButler's own store**: `sh scripts/backup-store.sh` writes a `pg_dump`
+  file to `backups/`. `sh scripts/restore-store.sh <file> --yes` puts one back, and the backend
+  upgrades an older backup on start. Keep `APP_SECRET_KEY` from `.env` safe and separate from the
+  backup: the saved database passwords are encrypted with it.
+- **Upgrading**: back up first, update the code, then run `docker compose up -d --build`.
+  Migrations run by themselves when the backend starts.
+
 ### Optional: demo database
 
 To also start a disposable demo Postgres instance, seeded with a small dataset that has a few
@@ -170,6 +187,17 @@ Advisor's partitioning rule ignores tables under 1 GB by default. To see it on t
 To give the Time Machine something to replay, `sh demo/stage-lock-incident.sh` (from the repository
 root, while the demo is up) stages a 90-second lock incident: three sessions queue behind one row
 lock. Within a minute it shows up under Monitor → Time Machine.
+
+For host metrics (the Dashboard's Disk tile, the disk-full forecast and the Host card on Trends),
+add the `host` profile, which starts a node_exporter next to the demo target:
+
+```
+docker compose --profile demo --profile host up
+```
+
+Then open Connections → the demo database → Host metrics, choose node_exporter and enter
+`http://pgdba-node-exporter:9100/metrics`. With a real database, point it at a node_exporter running
+on that server, or at a Prometheus in your network that already scrapes one.
 
 ### Optional: TimescaleDB test target
 

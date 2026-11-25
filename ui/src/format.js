@@ -40,5 +40,9 @@ export function formatMetricValue(value, unit) {
   // DB time as "busy sessions" (Sprint 13): mostly fractions, so rounding
   // to a whole number would read 0 most of the time.
   if (unit === "sessions") return value.toFixed(value < 10 ? 2 : 1);
+  // Sprint 14 (Trends' Host and I/O cards).
+  if (unit === "bytes/s") return `${formatBytes(value)}/s`;
+  if (unit === "/s") return `${value < 10 ? value.toFixed(1) : Math.round(value).toLocaleString()}/s`;
+  if (unit === "per hour") return `${value.toFixed(1)}/h`;
   return Math.round(value).toLocaleString();
 }

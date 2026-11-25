@@ -16,8 +16,17 @@ export default function QueryAnalysisModal({ targetId, query, onClose, onCreated
   const { t } = useTranslation("aiAnalysis");
   const queryClient = useQueryClient();
   const formId = useId();
-  const [anonymize, setAnonymize] = useState(true);
+  const [anonymizeChoice, setAnonymize] = useState(true);
   const [paramValues, setParamValues] = useState({});
+
+  // A cloud provider (Gemini) only ever gets masked data: the switch is
+  // locked on, and the backend enforces the same.
+  const aiSettings = useQuery({
+    queryKey: ["settings", "ai"],
+    queryFn: ({ signal }) => api.getAiSettings({ signal }),
+  });
+  const cloudProvider = aiSettings.data?.provider === "gemini";
+  const anonymize = anonymizeChoice || cloudProvider;
 
   const placeholders = useMemo(() => extractPlaceholders(query), [query]);
   const allParamsFilled = placeholders.every((n) => (paramValues[n] ?? "").trim() !== "");
@@ -107,9 +116,10 @@ export default function QueryAnalysisModal({ targetId, query, onClose, onCreated
             onChange={(n, value) => setParamValues((prev) => ({ ...prev, [n]: value }))}
           />
 
-          <Checkbox checked={anonymize} onChange={(e) => setAnonymize(e.target.checked)}>
+          <Checkbox checked={anonymize} disabled={cloudProvider} onChange={(e) => setAnonymize(e.target.checked)}>
             {t("modal.anonymize")}
           </Checkbox>
+          {cloudProvider && <p className={styles.footnote}>{t("modal.anonymizeLocked")}</p>}
 
           {error && <Alert tone="critical">{error.message}</Alert>}
 

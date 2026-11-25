@@ -15,6 +15,8 @@ const ALERT_SETTINGS_KEY = ["settings", "alerts"];
 const KNOWN_JOBS = new Set([
   "collection_cycle",
   "table_metrics_cycle",
+  "io_stats_cycle",
+  "host_metrics_cycle",
   "plan_regression_cycle",
   "live_findings_cycle",
   "retention_cycle",
@@ -303,10 +305,15 @@ function AiProviderForm({ settings }) {
 
       <Field label={t("ai.provider")}>
         <select value={provider} onChange={(e) => setProvider(e.target.value)}>
-          <option value="gemini">{t("ai.providerGemini")}</option>
           <option value="local">{t("ai.providerLocal")}</option>
+          <option value="gemini">{t("ai.providerGemini")}</option>
         </select>
       </Field>
+
+      {/* Where the data goes (Sprint 14: on-prem, local by default). */}
+      <Alert tone={provider === "gemini" ? "attention" : "healthy"} compact>
+        {provider === "gemini" ? t("ai.boundaryCloud") : t("ai.boundaryLocal")}
+      </Alert>
 
       {provider === "local" && (
         <Field label={t("ai.endpointUrl")}>

@@ -12,6 +12,18 @@ from app.url_safety import redact_secret
 
 AI_REQUEST_TIMEOUT_SECONDS = 120
 
+# Providers outside the customer's network (Sprint 14: DbButler is on-prem).
+# They are used only after an admin enters an API key, and only ever get
+# masked data: AI Query Analysis forces Anonymize on, index coverage
+# analysis is always masked, and the Time Machine's facts have every name
+# replaced (app/query_anonymizer.py::anonymize_facts). The local provider
+# stays inside the network and needs neither.
+CLOUD_PROVIDERS = frozenset({"gemini"})
+
+
+def is_cloud_provider(provider: str | None) -> bool:
+    return provider in CLOUD_PROVIDERS
+
 GEMINI_ENDPOINT_TEMPLATE = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
 

@@ -19,6 +19,32 @@
     "title": "Database trends",
     "loading": "Loading trends…"
   },
+  "host": {
+    "title": "Host",
+    "description": "The database server's own disk, CPU and memory, from its host metrics source (Connections → Host metrics).",
+    "metrics": {
+      "host_cpu_busy_pct": "CPU Busy",
+      "host_cpu_iowait_pct": "CPU Waiting on Disk (iowait)",
+      "host_memory_available_bytes": "Memory Available",
+      "host_disk_free_bytes": "Disk Free",
+      "host_disk_read_iops": "Disk Reads",
+      "host_disk_write_iops": "Disk Writes"
+    }
+  },
+  "io": {
+    "title": "I/O",
+    "description": "What PostgreSQL itself reads and writes: data files by backend type (pg_stat_io), WAL, checkpoints, and time spent waiting on reads (needs track_io_timing).",
+    "loading": "Loading I/O trends…",
+    "beforePg16": "Before PostgreSQL 16 there's no per-backend I/O view: reads are this database's only, and writes aren't split by backend type.",
+    "panels": {
+      "reads": "Reads by Backend Type",
+      "writes": "Writes by Backend Type",
+      "wal": "WAL Written",
+      "checkpoint_writes": "Checkpoint Writes",
+      "checkpoints": "Checkpoints per Hour",
+      "read_wait": "Waiting on Reads (busy sessions)"
+    }
+  },
   "waitEvents": {
     "title": "Wait events",
     "description": "Active sessions grouped by what they were waiting on, sampled every few minutes — useful for spotting when a lock or I/O storm happened, after the fact.",

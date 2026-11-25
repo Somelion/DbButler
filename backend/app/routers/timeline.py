@@ -4,7 +4,8 @@ what the store already keeps — metric lines, lock incidents
 server events (restarts, stats resets, configuration changes) — plus "what
 was going on at this moment" and an optional AI post-mortem of a window.
 
-Store reads only; the target is never contacted here.
+Store reads only; the target is never contacted here — except to mask the
+facts (its catalog names) before a cloud AI provider gets them (Sprint 14).
 """
 
 import logging
@@ -15,10 +16,12 @@ from datetime import datetime, timedelta, timezone
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 
-from app.ai_providers import AiProviderError, call_ai
+from app.ai_providers import CLOUD_PROVIDERS, AiProviderError, call_ai
 from app.crypto import decrypt
 from app.db.store import store_conn
+from app.query_anonymizer import MaskedFacts, anonymize_facts
 from app.schemas import TimelineExplainRequest, TimelineExplainResponse, TimelineMomentResponse, TimelineResponse
+from app.target_conn import connect_to_target
 from app.time_machine import (
     EXPLAIN_PROMPT,
     Heartbeat,
@@ -465,18 +468,44 @@ def _finish_job(job_id: str, **fields) -> None:
             _explain_jobs[job_id].update(fields)
 
 
+def mask_facts_for_cloud(target_id, facts: str, application_names: set[str]) -> MaskedFacts:
+    """Sprint 14: Gemini only ever gets masked data. Masking needs the
+    target's catalog (which words in the facts are its table names), so
+    this connects to it; if that fails the caller sends nothing."""
+    with connect_to_target(target_id) as conn, conn.cursor() as cur:
+        return anonymize_facts(cur, facts, application_names)
+
+
 def _run_explain(job_id: str, target_id, start: datetime, end: datetime, settings_row) -> None:
+    application_names: set[str] = set()
     try:
-        facts = build_window_facts(target_id, start, end)
+        facts = build_window_facts(target_id, start, end, application_names)
     except Exception as exc:  # noqa: BLE001 — any failure is reported to the waiting dialog
         # Store reads only, so this is unexpected — keep the traceback.
         logger.exception("time machine explain %s: gathering facts for target %s failed", job_id, target_id)
         _finish_job(job_id, status="error", error=f"Couldn't gather the facts: {exc}")
         return
     provider, endpoint_url, model_name, encrypted_api_key = settings_row
+    masked = None
+    if provider in CLOUD_PROVIDERS:
+        try:
+            masked = mask_facts_for_cloud(target_id, facts, application_names)
+        except Exception as exc:  # noqa: BLE001 — unmasked facts must never be sent instead
+            _finish_job(
+                job_id,
+                status="error",
+                error=(
+                    "Gemini only gets masked data, and masking needs this database's table names — it couldn't "
+                    f"be reached ({exc}). Nothing was sent."
+                ),
+            )
+            return
+        facts = masked.text
     try:
         api_key = decrypt(encrypted_api_key) if encrypted_api_key else None
         narrative = call_ai(provider, api_key, endpoint_url, model_name, EXPLAIN_PROMPT.format(facts=facts))
+        if masked is not None:
+            narrative = masked.restore(narrative)
     except InvalidToken:
         _finish_job(
             job_id,
@@ -495,7 +524,9 @@ def _run_explain(job_id: str, target_id, start: datetime, end: datetime, setting
     _finish_job(job_id, status="done", narrative=narrative.strip(), facts=facts)
 
 
-def build_window_facts(target_id, start: datetime, end: datetime) -> str:
+def build_window_facts(target_id, start: datetime, end: datetime, application_names: set | None = None) -> str:
+    """application_names, if given, collects the blocking applications
+    named in the facts (for masking before a cloud provider sees them)."""
     with store_conn() as conn, conn.cursor() as cur:
         incidents = _load_incidents(cur, target_id, start, end)
         cur.execute(LOCK_FACTS_SQL, {"target_id": target_id, "start": start, "end": end})
@@ -507,6 +538,8 @@ def build_window_facts(target_id, start: datetime, end: datetime) -> str:
         events = [{"at": at, "kind": kind, "detail": detail or {}} for at, kind, detail in cur.fetchall()]
     events += [{"at": o["start"], "kind": o["kind"], "detail": {"until": o["end"]}} for o in outages]
     events.sort(key=lambda e: e["at"], reverse=True)  # newest first, like EVENTS_SQL
+    if application_names is not None and session_rows:
+        application_names.update(blocker_apps or [])
 
     lock_details = (
         [

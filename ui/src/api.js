@@ -153,6 +153,15 @@ export const api = {
   retestPgBouncerConnection: (targetId) =>
     request(`/api/targets/${targetId}/pgbouncer/retest`, { method: "POST" }),
   deletePgBouncerConnection: (targetId) => request(`/api/targets/${targetId}/pgbouncer`, { method: "DELETE" }),
+  // Sprint 14: host metrics source (node_exporter / Prometheus in your network).
+  getHostSource: (targetId, opts) => request(`/api/targets/${targetId}/host-source`, opts),
+  testHostSource: (targetId, payload) =>
+    request(`/api/targets/${targetId}/host-source/test`, { method: "POST", body: JSON.stringify(payload) }),
+  saveHostSource: (targetId, payload) =>
+    request(`/api/targets/${targetId}/host-source`, { method: "PUT", body: JSON.stringify(payload) }),
+  deleteHostSource: (targetId) => request(`/api/targets/${targetId}/host-source`, { method: "DELETE" }),
+  getHostTrends: (targetId, hours, opts) => request(`/api/targets/${targetId}/host-trends?hours=${hours}`, opts),
+  getIoTrends: (targetId, hours, opts) => request(`/api/targets/${targetId}/io-trends?hours=${hours}`, opts),
   getIndexTesting: (targetId, opts) => request(`/api/targets/${targetId}/index-testing`, opts),
   getAppliedActions: (targetId, opts) => request(`/api/targets/${targetId}/applied-actions`, opts),
   undoAppliedAction: (targetId, actionId) =>

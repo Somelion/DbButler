@@ -1,6 +1,7 @@
 import json
 import logging
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -10,6 +11,7 @@ import psycopg
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+from cryptography.fernet import InvalidToken
 from psycopg.types.json import Jsonb
 
 from app.alerting import maybe_send_alert, send_report_summary
@@ -19,7 +21,15 @@ from app.config import settings
 from app.crypto import decrypt
 from app.db.store import store_conn
 from app.health_report import report_summary_lines
+from app.host_metrics import (
+    HostSourceError,
+    choose_filesystem,
+    fetch_samples,
+    host_metric_values,
+    reading_from_samples,
+)
 from app.index_usage_history import INDEX_USAGE_RETENTION_DAYS, scan_delta
+from app.io_stats import io_metric_values, read_io_sample
 from app.live_tuples import DEAD_PCT_SQL, LIVE_TUPLES_SQL
 from app.logging_setup import ProblemLog
 from app.logging_setup import first_line as _first_line
@@ -325,6 +335,8 @@ RETENTION_EXEMPT_TABLES = frozenset(
     {
         "targets",
         "pgbouncer_connections",
+        # One row per target: where its host metrics come from (Sprint 14).
+        "host_metric_sources",
         "archived_findings",
         # Snooze, acknowledgement, owner and note per finding: a person's
         # decision, kept like an archive entry until the target is removed.
@@ -392,6 +404,8 @@ IMMEDIATE_ON_FIRST_SCHEDULE = {
     "query_history_cycle",
     "plan_regression_cycle",
     "live_findings_cycle",
+    "io_stats_cycle",
+    "host_metrics_cycle",
 }
 
 # Every category routers/dashboard.py::compute_health can emit a Finding
@@ -430,6 +444,10 @@ DASHBOARD_FINDING_CATEGORIES = [
     "backup advisor",
     "pooler",
     "query intelligence",
+    # Sprint 14, from DbButler's own host and I/O history
+    # (app/host_io_findings.py): "disk" only for a target with a host source.
+    "disk",
+    "io",
 ]
 
 # "table health" is deliberately absent here — compute_all_table_health_findings
@@ -1104,6 +1122,143 @@ def _for_each_target(
             pool.submit(_run_guarded, fn, target_row)
 
 
+# --- Sprint 14: Postgres I/O counters and host metrics -----------------------
+
+# The previous I/O sample and host reading per target, for per-second rates
+# (app/io_stats.py, app/host_metrics.py). In memory only: after a restart the
+# first sample just starts a new interval.
+_io_baselines: dict = {}
+_host_readings: dict = {}
+_host_baselines_lock = threading.Lock()
+
+# SHOW data_directory per target, for picking the filesystem whose free
+# space matters when no mountpoint is configured: (read at, path or None).
+_data_directories: dict = {}
+DATA_DIRECTORY_CACHE_SECONDS = 3600
+DATA_DIRECTORY_RETRY_SECONDS = 300
+
+METRIC_INSERT_WITH_LABELS = "INSERT INTO metric_points (target_id, metric_name, value, labels) VALUES (%s, %s, %s, %s)"
+
+
+def _metric_rows(target_id, values: list[tuple[str, float, dict | None]]) -> list[tuple]:
+    return [(target_id, name, value, Jsonb(labels) if labels else None) for name, value, labels in values]
+
+
+def _collect_io_stats(target_row):
+    """pg_stat_io, WAL position and checkpointer counters as per-second
+    rates since the previous sample (app/io_stats.py), into metric_points."""
+    target_id = target_row[0]
+    started_at = datetime.now(timezone.utc)
+    errors: list[str] = []
+    sample = None
+    try:
+        with _target_session(target_row) as target_conn, target_conn.cursor() as cur:
+            sample = read_io_sample(cur, time.time())
+    except Exception as exc:
+        errors.append(str(exc))
+        _job_failed("I/O stats collection", target_id, exc)
+    else:
+        _job_ok("I/O stats collection", target_id)
+
+    values = []
+    if sample is not None:
+        with _host_baselines_lock:
+            previous = _io_baselines.get(target_id)
+            _io_baselines[target_id] = sample
+        values = io_metric_values(previous, sample)
+
+    with store_conn() as conn, conn.cursor() as cur:
+        if values:
+            cur.executemany(METRIC_INSERT_WITH_LABELS, _metric_rows(target_id, values))
+        _record_collector_run(cur, target_id, "io_stats", started_at, errors)
+        conn.commit()
+
+
+def _data_directory(target_row) -> str | None:
+    """The server's data directory, cached; None when the monitoring role
+    may not read it (it needs pg_read_all_settings, part of pg_monitor) or
+    the target is down — the host collector then falls back to "/"."""
+    target_id = target_row[0]
+    now = time.time()
+    cached = _data_directories.get(target_id)
+    if cached is not None:
+        read_at, path = cached
+        if now - read_at < (DATA_DIRECTORY_CACHE_SECONDS if path else DATA_DIRECTORY_RETRY_SECONDS):
+            return path
+    path = None
+    try:
+        with _target_session(target_row) as target_conn, target_conn.cursor() as cur:
+            cur.execute("SHOW data_directory")
+            path = cur.fetchone()[0]
+    except Exception as exc:  # noqa: BLE001 — a fallback, never a reason to skip the reading
+        logger.debug("data_directory for target %s not readable: %s", target_id, _first_line(exc))
+    _data_directories[target_id] = (now, path)
+    return path
+
+
+HOST_SOURCE_QUERY = (
+    "SELECT kind, url, instance, mountpoint, encrypted_token FROM host_metric_sources WHERE target_id = %s"
+)
+
+
+def _collect_host_metrics(target_row):
+    """One reading from the target's host metrics source, if it has one
+    (app/host_metrics.py), into metric_points; the source's last status is
+    kept on its row for the Connections screen."""
+    target_id = target_row[0]
+    with store_conn() as conn, conn.cursor() as cur:
+        cur.execute(HOST_SOURCE_QUERY, (target_id,))
+        source = cur.fetchone()
+    if source is None:
+        return
+
+    kind, url, instance, mountpoint, encrypted_token = source
+    started_at = datetime.now(timezone.utc)
+    errors: list[str] = []
+    values = []
+    try:
+        token = decrypt(encrypted_token) if encrypted_token else None
+        reading = reading_from_samples(fetch_samples(kind, url, instance, token), time.time())
+        data_directory = None if mountpoint else _data_directory(target_row)
+        filesystem = choose_filesystem(reading.filesystems, mountpoint, data_directory)
+        with _host_baselines_lock:
+            previous = _host_readings.get(target_id)
+            _host_readings[target_id] = reading
+        values = host_metric_values(previous, reading, filesystem)
+    except InvalidToken:
+        errors.append("The stored token can no longer be decrypted (SECRET_KEY changed?) — enter it again.")
+    except HostSourceError as exc:
+        errors.append(str(exc))
+
+    if errors:
+        _problems.problem((target_id, "host metrics"), "host metrics for target %s: %s", target_id, errors[0])
+    else:
+        _problems.resolved((target_id, "host metrics"), "host metrics work again for target %s", target_id)
+
+    with store_conn() as conn, conn.cursor() as cur:
+        if values:
+            cur.executemany(METRIC_INSERT_WITH_LABELS, _metric_rows(target_id, values))
+        cur.execute(
+            """
+            UPDATE host_metric_sources SET last_test_ok = %s, last_test_at = now(), last_test_message = %s
+            WHERE target_id = %s
+            """,
+            (not errors, errors[0] if errors else None, target_id),
+        )
+        _record_collector_run(cur, target_id, "host_metrics", started_at, errors)
+        conn.commit()
+
+
+def run_io_stats_cycle():
+    _for_each_target(_collect_io_stats)
+
+
+def run_host_metrics_cycle():
+    # The host is asked, not the database, so a target in connect backoff
+    # still gets its host readings — that's when they matter most.
+    _for_each_target(_collect_host_metrics, respect_backoff=False)
+
+
 def run_collection_cycle():
     _for_each_target(_collect_point_metrics, on_skipped=_record_skipped_heartbeat)
 
@@ -1579,6 +1734,8 @@ _JOB_FUNCS = {
     "live_findings_cycle": run_live_findings_cycle,
     "lock_snapshot_cycle": run_lock_snapshot_cycle,
     "events_cycle": run_events_cycle,
+    "io_stats_cycle": run_io_stats_cycle,
+    "host_metrics_cycle": run_host_metrics_cycle,
     "retention_cycle": run_retention_cycle,
     "deep_scan": run_deep_scan_cycle,
     "weekly_report": run_weekly_report_cycle,

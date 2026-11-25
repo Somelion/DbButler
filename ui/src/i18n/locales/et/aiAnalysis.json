@@ -24,6 +24,7 @@
     "leadExact": "See on täpselt see päringu tekst, mis saadetakse muutmata kujul tehisaru teenusepakkujale.",
     "anonymizing": "Anonümiseerimine…",
     "anonymize": "Anonümiseeri tabelite/veergude nimed",
+    "anonymizeLocked": "Geminiga alati sees: pilveteenus saab alati ainult maskeeritud andmeid.",
     "footnote": "Käivitab sinu andmebaasis EXPLAIN (ANALYZE, BUFFERS) ja saadab siis päringu ning plaani „Seadetes“ määratud tehisaru teenusepakkujale. Juba varjatud on ainult literaalsed väärtused (pg_stat_statements asendab need kujul $1/$2/... enne, kui see rakendus päringut üldse näeb) – anonümiseerimine peidab lisaks tegelikud tabelite/veergude nimed.",
     "started": "Analüüs käivitati. See töötab taustal – kui see valmis saab, näed teadet ekraanil „Tehisaru analüüs“. Võid sinna ka igal ajal ise vaadata."
   }

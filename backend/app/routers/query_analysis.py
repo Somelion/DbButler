@@ -5,7 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException
 from psycopg import Error as PsycopgError
 from psycopg.types.json import Jsonb
 
-from app.ai_providers import AiProviderError, call_ai
+from app.ai_providers import AiProviderError, call_ai, is_cloud_provider
 from app.crypto import decrypt
 from app.db.store import store_conn
 from app.query_anonymizer import anonymize_query_and_plan
@@ -99,13 +99,19 @@ def create_query_analysis(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     with store_conn() as conn, conn.cursor() as cur:
+        # Sprint 14: a cloud provider only ever gets masked data, whatever
+        # the switch said. (_run_analysis checks again, in case the provider
+        # changes in between.)
+        cur.execute("SELECT provider FROM ai_settings WHERE id = 1")
+        settings_row = cur.fetchone()
+        anonymize = payload.anonymize or is_cloud_provider(settings_row[0] if settings_row else None)
         cur.execute(
             f"""
             INSERT INTO query_analyses (target_id, original_query, anonymize)
             VALUES (%s, %s, %s)
             RETURNING {_COLUMNS}
             """,
-            (target_id, payload.query, payload.anonymize),
+            (target_id, payload.query, anonymize),
         )
         row = cur.fetchone()
         conn.commit()
@@ -164,6 +170,7 @@ def _run_analysis(analysis_id: uuid.UUID) -> None:
     if provider == "gemini" and not api_key:
         _record_error(analysis_id, "No Gemini API key is configured. Add one in Settings.")
         return
+    anonymize = anonymize or is_cloud_provider(provider)
     if provider == "local" and not endpoint_url:
         _record_error(analysis_id, "No local model endpoint URL is configured. Add one in Settings.")
         return
@@ -214,11 +221,12 @@ def _run_analysis(analysis_id: uuid.UUID) -> None:
         cur.execute(
             """
             UPDATE query_analyses
-            SET anonymized_query = %s, anonymization_map = %s, explain_plan = %s, prompt = %s,
+            SET anonymize = %s, anonymized_query = %s, anonymization_map = %s, explain_plan = %s, prompt = %s,
                 provider = %s, model_name = %s, status = 'done', ai_response = %s, completed_at = now()
             WHERE id = %s
             """,
             (
+                anonymize,
                 query_for_ai if anonymize else None,
                 Jsonb(anonymized.stored_map()) if anonymized else None,
                 plan_text,
