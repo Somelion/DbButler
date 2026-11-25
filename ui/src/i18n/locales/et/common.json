@@ -150,7 +150,6 @@
     "checkingAccess": "Ligipääsu kontrollimine…",
     "retry": "Proovi uuesti",
     "loginIntro": "Logi sisse kasutajaga, mille administraator sulle lõi.",
-    "defaultAdmin": "Esimene käivitus: logi sisse kasutajana <code>admin</code>, parool <code>admin</code>. Parooli saad hiljem muuta ekraanil „Kasutajad“ või lingiga „Muuda parooli“.",
     "username": "Kasutajanimi",
     "password": "Parool",
     "login": "Logi sisse",

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import styles from "./AuthGate.module.css";
 import { api, onUnauthorized } from "./api";
 import { Alert, Dialog, Field, Skeleton, useToast } from "./components";
@@ -16,13 +16,11 @@ export default function AuthGate({ children }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [status, setStatus] = useState("checking"); // checking | login | change | ok | error
-  const [info, setInfo] = useState(null); // /api/auth/status
   const [user, setUser] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [passwordDialog, setPasswordDialog] = useState(false);
 
   const applyStatus = useCallback((next) => {
-    setInfo(next);
     setUser(next.user);
     if (next.user) setStatus(next.user.must_change_password ? "change" : "ok");
     else setStatus("login");
@@ -89,7 +87,7 @@ export default function AuthGate({ children }) {
       </main>
     );
   }
-  if (status === "login") return <LoginForm defaultAdmin={info?.default_admin_pending} onDone={signedIn} />;
+  if (status === "login") return <LoginForm onDone={signedIn} />;
   if (status === "change") {
     return (
       <main className={styles.page}>
@@ -126,7 +124,7 @@ export default function AuthGate({ children }) {
   );
 }
 
-function LoginForm({ defaultAdmin, onDone }) {
+function LoginForm({ onDone }) {
   const { t } = useTranslation();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -156,11 +154,6 @@ function LoginForm({ defaultAdmin, onDone }) {
           <h1 className={styles.title}>DbButler</h1>
           <p className={styles.description}>{t("auth.loginIntro")}</p>
         </div>
-        {defaultAdmin && (
-          <Alert tone="info" compact>
-            <Trans i18nKey="auth.defaultAdmin" components={{ code: <code /> }} />
-          </Alert>
-        )}
         <Field label={t("auth.username")}>
           <input ref={firstRef} autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
         </Field>

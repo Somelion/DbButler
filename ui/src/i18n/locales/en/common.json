@@ -150,7 +150,6 @@
     "checkingAccess": "Checking access…",
     "retry": "Try again",
     "loginIntro": "Log in with the user an admin created for you.",
-    "defaultAdmin": "First start: log in as <code>admin</code> with password <code>admin</code>. You can change the password later under Users or Change password.",
     "username": "Username",
     "password": "Password",
     "login": "Log in",

@@ -1766,8 +1766,6 @@ class CurrentUserOut(BaseModel):
 
 
 class AuthStatus(BaseModel):
-    # The default admin / admin exists and has never logged in.
-    default_admin_pending: bool = False
     user: CurrentUserOut | None = None
     session_idle_minutes: int
 

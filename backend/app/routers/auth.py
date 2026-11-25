@@ -20,7 +20,6 @@ from app.schemas import (
     PasswordChangeRequest,
 )
 from app.users import (
-    DEFAULT_ADMIN_USERNAME,
     Actor,
     actor_for_session,
     clear_login_failures,
@@ -77,32 +76,17 @@ def _user_out(actor: Actor) -> CurrentUserOut:
     )
 
 
-def _default_admin_pending() -> bool:
-    """Makes sure an admin exists (admin / admin on a fresh store), then
-    tells whether that default admin has never logged in, so the login
-    screen can say how to get in the first time."""
-    ensure_admin_exists()
-    with store_conn() as conn, conn.cursor() as cur:
-        cur.execute(
-            "SELECT EXISTS (SELECT 1 FROM users WHERE lower(username) = %s "
-            "AND last_login_at IS NULL AND NOT disabled)",
-            (DEFAULT_ADMIN_USERNAME,),
-        )
-        return bool(cur.fetchone()[0])
-
-
 @router.get("/status", response_model=AuthStatus)
 async def auth_status(request: Request):
-    """What the login screen needs: who is logged in (null when nobody) and
-    whether the default admin is still waiting for its first login. Never
-    a 401."""
-    default_pending = await run_in_threadpool(_default_admin_pending)
+    """Who is logged in (null when nobody). Never a 401. Also makes sure an
+    admin exists (admin / admin on a fresh store), so the login always
+    works."""
+    await run_in_threadpool(ensure_admin_exists)
     actor = None
     token = request.cookies.get(SESSION_COOKIE)
     if token:
         actor = await run_in_threadpool(actor_for_session, token)
     return AuthStatus(
-        default_admin_pending=default_pending,
         user=_user_out(actor) if actor else None,
         session_idle_minutes=settings.session_idle_minutes,
     )
