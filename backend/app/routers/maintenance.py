@@ -9,7 +9,7 @@ from psycopg import sql
 
 from app.logging_setup import audit, first_line
 from app.pg_stat_statements import is_enabled as pg_stat_statements_enabled
-from app.pg_stat_statements import unavailable_message
+from app.pg_stat_statements import reset_statistics, unavailable_message
 from app.read_only import ensure_writable
 from app.schema_filter import get_allowed_schemas
 from app.schemas import (
@@ -106,7 +106,7 @@ def reset_query_stats(target_id: uuid.UUID):
             # was installed somewhere else (app/pg_stat_statements.py).
             if not pg_stat_statements_enabled(cur):
                 raise HTTPException(status_code=409, detail=unavailable_message(cur))
-            cur.execute("SELECT pg_stat_statements_reset()")
+            reset_statistics(cur)
     except psycopg.Error as exc:
         audit("reset query statistics", target_id, error=exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc

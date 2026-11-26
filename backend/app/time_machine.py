@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from app.query_anonymizer import LiteralMasker
+from app.setting_secrets import same_snapshot_value, shown_value
 
 QUERY_TEXT_LIMIT = 1000
 # Snapshots are taken every 15s while anyone is blocked. A gap longer than
@@ -263,14 +264,16 @@ def collector_outages(beats: list[Heartbeat], start: datetime, end: datetime, no
 def diff_settings(previous: dict[str, str] | None, current: dict[str, str]) -> list[dict]:
     """Changed, added and removed settings between two pg_settings reads.
     None for `previous` (first read of this target) means no changes — a
-    baseline, not "everything was just set"."""
+    baseline, not "everything was just set". A setting that can carry a
+    credential is compared by its fingerprint and recorded as "(set)"
+    (app/setting_secrets.py)."""
     if previous is None:
         return []
     changes = []
     for name in sorted(set(previous) | set(current)):
         old, new = previous.get(name), current.get(name)
-        if old != new:
-            changes.append({"name": name, "old": old, "new": new})
+        if not same_snapshot_value(name, old, new):
+            changes.append({"name": name, "old": shown_value(name, old), "new": shown_value(name, new)})
     return changes
 
 

@@ -40,11 +40,14 @@ function meanAndStddev(values) {
   return { mean, stddev: Math.sqrt(variance) };
 }
 
-// queryids are pg_stat_statements bigints. The API sends them as JSON
-// numbers, so a URL token is parsed back with Number() — the same rounding
-// JSON.parse applied — and only all-digit tokens are accepted.
+// queryids are pg_stat_statements bigints. The API sends them as decimal
+// text and they stay strings here — as JS numbers anything past 2**53 is
+// rounded, and a rounded id asked of the API matches no stored query. Only
+// all-digit URL tokens are accepted, normalised so "007" and "7" are one id.
 function parseQueryId(token) {
-  return /^-?\d+$/.test(token) ? Number(token) : null;
+  const match = /^(-?)0*(\d+)$/.exec(token);
+  if (!match) return null;
+  return match[2] === "0" ? "0" : match[1] + match[2];
 }
 
 function parseQueryIdList(param) {
@@ -114,7 +117,7 @@ export default function QueryHistoryScreen({ targetId }) {
   const requestedIds = useMemo(() => {
     const ids = new Set(selectedIds);
     if (focusedQueryId != null) ids.add(focusedQueryId);
-    return [...ids].sort((a, b) => a - b);
+    return [...ids].sort(); // stable cache key; order doesn't matter to the API
   }, [selectedIds, focusedQueryId]);
 
   const historyQuery = useQuery({
@@ -132,7 +135,7 @@ export default function QueryHistoryScreen({ targetId }) {
     if (selectedQueryIds.has(queryid)) next = selectedIds.filter((id) => id !== queryid);
     else if (selectedIds.length < MAX_SELECTED) next = [...selectedIds, queryid];
     else return;
-    updateParams({ q: next.map(String).join(",") });
+    updateParams({ q: next.join(",") });
   };
   const clearSelection = () => updateParams({ q: null });
   const toggleFocus = (queryid) => updateParams({ focus: focusedQueryId === queryid ? null : queryid });

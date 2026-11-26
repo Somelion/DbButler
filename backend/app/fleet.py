@@ -7,6 +7,11 @@ from datetime import date, datetime, timedelta
 
 from app.config_advisor import PG_MAJOR_VERSION_EOL, VERSION_EOL_WARNING_WINDOW_DAYS
 
+# HIDDEN_SETTINGS: settings that can carry a password or a command with
+# credentials — their values are compared but never sent to the browser
+# (one list, shared with the Time Machine).
+from app.setting_secrets import HIDDEN_SETTINGS
+
 # A target whose newest collector heartbeat is older than this is shown as
 # "no recent data" rather than with a health it may no longer have.
 STALE_AFTER = timedelta(minutes=15)
@@ -89,19 +94,6 @@ IGNORED_SETTINGS = frozenset(
         "transaction_isolation",
         "transaction_read_only",
         "transaction_deferrable",
-    }
-)
-
-# Settings that can carry a password or a command with credentials: their
-# values are compared but never sent to the browser.
-HIDDEN_SETTINGS = frozenset(
-    {
-        "archive_command",
-        "archive_cleanup_command",
-        "primary_conninfo",
-        "recovery_end_command",
-        "restore_command",
-        "ssl_passphrase_command",
     }
 )
 

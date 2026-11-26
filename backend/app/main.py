@@ -90,7 +90,16 @@ async def lifespan(app: FastAPI):
     close_store_pool()
 
 
-app = FastAPI(title="DbButler API", version=APP_VERSION, lifespan=lifespan)
+# No /docs, /redoc or /openapi.json (security audit 2026-11-25, M1): they're
+# unauthenticated and map every route. docs/API_SPEC.md describes the API.
+app = FastAPI(
+    title="DbButler API",
+    version=APP_VERSION,
+    lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 
 # Every /api/* route requires a logged-in user or the API token, and the
 # route's role (app/auth.py) — /health and /health/store stay open since

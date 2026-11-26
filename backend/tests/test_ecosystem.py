@@ -605,18 +605,35 @@ def test_backup_tile_explains_the_wal_ratio_when_archiving_is_on():
 # --- pg_stat_statements in a schema off the search_path -------------------------
 
 
-def test_pg_stat_statements_in_its_own_schema_is_put_on_the_search_path():
+def test_pg_stat_statements_in_its_own_schema_is_put_first_on_the_search_path():
     from app import pg_stat_statements as pss
 
-    cursor = FakeStoreCursor([[("extensions", False, True)], [("$user, public, extensions",)], [("170000",)]])
+    cursor = FakeStoreCursor([[("extensions", False, True)], [("extensions, $user, public",)], [("170000",)]])
     assert pss.is_enabled(cursor) is True
     sql, params = cursor.executed[1]
     assert "set_config( 'search_path'" in sql and params == {"schema": "extensions"}
+    # In front of the existing path, not after it (security audit M3): a
+    # same-named object planted in public must not win.
+    assert "quote_ident(%(schema)s) || ', ' || current_setting('search_path')" in sql
 
-    # Already visible: nothing to change.
+    # Already first: nothing to change.
     cursor = FakeStoreCursor([[("public", True, True)], [("170000",)]])
     assert pss.is_enabled(cursor) is True
     assert not any("set_config" in sql for sql, _p in cursor.executed)
+
+
+def test_pg_stat_statements_counts_as_placed_only_when_first_on_the_search_path():
+    from app import pg_stat_statements as pss
+
+    assert "= (current_schemas(false))[1]" in " ".join(pss.EXTENSION_LOCATION_QUERY.split())
+
+
+def test_pg_stat_statements_reset_is_schema_qualified():
+    from app import pg_stat_statements as pss
+
+    cursor = FakeStoreCursor([[("Ext Schema", True, True)]])
+    pss.reset_statistics(cursor)
+    assert cursor.executed[-1][0] == 'SELECT "Ext Schema".pg_stat_statements_reset()'
 
 
 def test_pg_stat_statements_schema_without_usage_explains_the_grant():

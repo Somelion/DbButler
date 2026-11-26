@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, PlainSerializer, model_validator
 
 from app.priority import score_finding
 
@@ -18,6 +19,12 @@ class FindingPriority(BaseModel):
     risk_class: str  # "durability" | "availability" | "security" | "performance" | "hygiene"
     impact_bytes: int | None = None
     db_time_pct: float | None = None
+
+
+# A pg_stat_statements queryid is a 64-bit integer; as a JSON number the
+# browser rounds it (anything past 2**53), and a rounded id sent back to the
+# API matches nothing. Kept an int on the Python side, written out as text.
+QueryIdText = Annotated[int, PlainSerializer(str, return_type=str)]
 
 
 class _Prioritised(BaseModel):
@@ -865,7 +872,7 @@ class TableTrendSummaryResponse(BaseModel):
 
 
 class QueryHistorySummaryItem(BaseModel):
-    queryid: int
+    queryid: QueryIdText
     query: str
     calls: int
     mean_exec_ms: float
@@ -887,7 +894,7 @@ class QueryHistoryPoint(BaseModel):
 
 
 class QueryHistorySeries(BaseModel):
-    queryid: int
+    queryid: QueryIdText
     query: str
     points: list[QueryHistoryPoint]
 
@@ -1184,7 +1191,7 @@ class TableHealthDeepScanStatus(BaseModel):
 
 
 class WorkloadTopQuery(BaseModel):
-    queryid: int
+    queryid: QueryIdText
     query: str
     db_time_ms: float
     calls: int
@@ -1296,7 +1303,7 @@ class WorkloadGraphResponse(BaseModel):
 
 
 class WorkloadTableQuery(BaseModel):
-    queryid: int
+    queryid: QueryIdText
     query: str
     db_time_ms: float
     calls: int

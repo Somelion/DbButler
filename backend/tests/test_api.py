@@ -82,3 +82,30 @@ def test_every_api_route_is_protected():
 def test_openapi_reports_the_app_version():
     assert app.version == APP_VERSION
     assert app.title == "DbButler API"
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"])
+def test_api_docs_are_not_served(path):
+    # Security audit 2026-11-25, M1: unauthenticated, they mapped every route.
+    assert client.get(path).status_code == 404
+
+
+def _request(scheme: str, headers: dict[str, str]):
+    from starlette.requests import Request
+
+    raw = [(k.lower().encode(), v.encode()) for k, v in headers.items()]
+    scope = {"type": "http", "scheme": scheme, "server": ("testserver", 80), "headers": raw, "method": "GET"}
+    return Request({**scope, "path": "/", "query_string": b""})
+
+
+def test_session_cookie_secure_flag_ignores_a_client_sent_forwarded_proto(monkeypatch):
+    # uvicorn applies X-Forwarded-Proto to the scheme only from a trusted
+    # proxy (FORWARDED_ALLOW_IPS); a header that reaches the app untouched
+    # came from somewhere else and mustn't decide (audit M1).
+    from app.routers import auth as auth_router
+
+    monkeypatch.setattr(auth_router.settings, "session_cookie_always_secure", False)
+    assert auth_router._is_https(_request("http", {"X-Forwarded-Proto": "https"})) is False
+    assert auth_router._is_https(_request("https", {})) is True
+    monkeypatch.setattr(auth_router.settings, "session_cookie_always_secure", True)
+    assert auth_router._is_https(_request("http", {})) is True

@@ -2,26 +2,37 @@
 by the dashboard's findings check, so the enable-it message stays one string.
 """
 
-# Where the extension lives, whether that schema is on this session's
-# search_path, and whether the role may use it. Managed PostgreSQL services
-# (and careful DBAs) often install extensions into their own schema
+from app.sql_ident import quote_ident
+
+# Where the extension lives, whether that schema is the FIRST one on this
+# session's search_path, and whether the role may use it. Managed PostgreSQL
+# services (and careful DBAs) often install extensions into their own schema
 # (CREATE EXTENSION pg_stat_statements SCHEMA extensions) — then the
 # unqualified name every query here uses doesn't resolve.
+#
+# First, not just "on it" (security audit 2026-11-25, M3): with a path like
+# "$user", public, extensions, a database user allowed to create objects in
+# public (everyone, before PostgreSQL 15) could plant a public
+# .pg_stat_statements view or function, and DbButler would run it with its
+# own role on every collection cycle. Only pg_catalog (always searched
+# first, and nobody can create objects there) comes before the extension's
+# schema once it is first.
 EXTENSION_LOCATION_QUERY = """
     SELECT n.nspname,
-           n.nspname = ANY(current_schemas(false)),
+           coalesce(n.nspname = (current_schemas(false))[1], false),
            has_schema_privilege(n.oid, 'USAGE')
     FROM pg_extension e
     JOIN pg_namespace n ON n.oid = e.extnamespace
     WHERE e.extname = 'pg_stat_statements'
 """
 
-# Appends a schema to this session's search_path (after whatever it has).
-APPEND_SEARCH_PATH_QUERY = """
+# Puts a schema at the front of this session's search_path (before whatever
+# it has; a later duplicate entry is harmless).
+PREPEND_SEARCH_PATH_QUERY = """
     SELECT set_config(
         'search_path',
         CASE WHEN current_setting('search_path') = '' THEN quote_ident(%(schema)s)
-             ELSE current_setting('search_path') || ', ' || quote_ident(%(schema)s) END,
+             ELSE quote_ident(%(schema)s) || ', ' || current_setting('search_path') END,
         false
     )
 """
@@ -200,7 +211,7 @@ def combined_stddev(calls: int, total_ms: float, sumsq: float | None) -> float |
 
 
 def _extension_location(cur) -> tuple[str, bool, bool] | None:
-    """(schema, on search_path, usable) or None when not installed."""
+    """(schema, first on search_path, usable) or None when not installed."""
     cur.execute(EXTENSION_LOCATION_QUERY)
     return cur.fetchone()
 
@@ -220,22 +231,35 @@ def is_enabled(cur) -> bool:
     the two reasons need completely different fixes (create the extension
     vs. upgrade Postgres).
 
-    When the extension sits in a schema that isn't on the session's
-    search_path, that schema is appended to it (for this session only), so
-    the unqualified pg_stat_statements in every caller's SQL resolves. Every
-    caller runs this check before its first pg_stat_statements query on the
-    same connection. A schema the role may not use reads as "not enabled"
-    (unavailable_message says how to grant it)."""
+    Unless the extension's schema is already the first on the session's
+    search_path, it is put in front (for this session only), so the
+    unqualified pg_stat_statements in every caller's SQL resolves — and
+    resolves to the extension, never to a same-named object someone created
+    in a schema earlier on the path (audit M3). Every caller runs this check
+    before its first pg_stat_statements query on the same connection. A
+    schema the role may not use reads as "not enabled" (unavailable_message
+    says how to grant it)."""
     location = _extension_location(cur)
     if location is None:
         return False
-    schema, on_search_path, usable = location
+    schema, first_on_search_path, usable = location
     if not usable:
         return False
-    if not on_search_path:
-        cur.execute(APPEND_SEARCH_PATH_QUERY, {"schema": schema})
+    if not first_on_search_path:
+        cur.execute(PREPEND_SEARCH_PATH_QUERY, {"schema": schema})
     cur.execute("SHOW server_version_num")
     return int(cur.fetchone()[0]) >= MIN_SERVER_VERSION_NUM
+
+
+def reset_statistics(cur) -> None:
+    """pg_stat_statements_reset(), called by its schema-qualified name: a
+    function call also matches same-named overloads in other schemas, so
+    the search_path alone doesn't settle which one runs (audit M3). Only
+    after is_enabled(cur) returned True."""
+    location = _extension_location(cur)
+    if location is None:
+        raise RuntimeError("pg_stat_statements isn't installed")
+    cur.execute(f"SELECT {quote_ident(location[0])}.pg_stat_statements_reset()")
 
 
 def installed_but_too_old(cur) -> bool:

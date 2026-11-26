@@ -102,6 +102,82 @@ def test_settings_diff_has_a_baseline_and_reports_changes():
     ]
 
 
+# --- Settings that can carry a credential (security audit 2026-11-25, M2) -------
+
+
+def test_secret_settings_are_snapshotted_as_a_fingerprint_only():
+    from app.setting_secrets import snapshot_value
+
+    conninfo = "host=primary user=repl password=hunter2-secret"
+    stored = snapshot_value("primary_conninfo", conninfo)
+    assert stored.startswith("hidden:") and "hunter2" not in stored
+    assert stored == snapshot_value("primary_conninfo", conninfo)  # stable: unchanged reads as unchanged
+    assert stored != snapshot_value("primary_conninfo", conninfo + "x")
+    assert snapshot_value("work_mem", "4096 kB") == "4096 kB"  # everything else is kept as is
+
+
+def test_secret_settings_changes_are_reported_without_values():
+    from app.setting_secrets import snapshot_value
+
+    old = {"archive_command": snapshot_value("archive_command", "aws s3 cp %p s3://b --key=AKIAOLD")}
+    new = {
+        "archive_command": snapshot_value("archive_command", "aws s3 cp %p s3://b --key=AKIANEW"),
+        "restore_command": snapshot_value("restore_command", "cp /a/%f %p"),
+    }
+    assert diff_settings(old, new) == [
+        {"name": "archive_command", "old": "(set)", "new": "(set)"},
+        {"name": "restore_command", "old": None, "new": "(set)"},
+    ]
+    assert diff_settings(new, {}) == [
+        {"name": "archive_command", "old": "(set)", "new": None},
+        {"name": "restore_command", "old": "(set)", "new": None},
+    ]
+    assert diff_settings(new, new) == []
+
+
+def test_migrated_snapshot_marker_does_not_report_the_upgrade_as_a_change():
+    from app.setting_secrets import FINGERPRINT_MIGRATED, snapshot_value
+
+    current = {"primary_conninfo": snapshot_value("primary_conninfo", "host=p password=x")}
+    assert diff_settings({"primary_conninfo": FINGERPRINT_MIGRATED}, current) == []
+    # The marker only stands for "was set": a setting removed since then is still a change.
+    assert diff_settings({"primary_conninfo": FINGERPRINT_MIGRATED}, {}) == [
+        {"name": "primary_conninfo", "old": "(set)", "new": None}
+    ]
+
+
+def test_timeline_never_shows_a_secret_setting_value_even_from_an_old_event():
+    from app.routers.timeline import _event_marker
+
+    detail = {
+        "changes": [
+            {"name": "primary_conninfo", "old": "host=a password=old-secret", "new": "host=a password=new-secret"},
+            {"name": "work_mem", "old": "4096 kB", "new": "8192 kB"},
+        ]
+    }
+    marker = _event_marker(T0, "config_change", detail)
+    assert "secret" not in marker["detail"]
+    assert marker["detail"] == "primary_conninfo: (set) → (set); work_mem: 4096 kB → 8192 kB"
+
+
+def test_one_list_of_secret_settings_for_fleet_time_machine_and_migration():
+    import re
+    from pathlib import Path
+
+    from app import fleet
+    from app.setting_secrets import HIDDEN_SETTINGS
+
+    assert fleet.HIDDEN_SETTINGS is HIDDEN_SETTINGS
+    sql = (Path(fleet.__file__).parent / "db" / "migrations" / "016_hide_secret_settings.sql").read_text(
+        encoding="utf-8"
+    )
+    code = re.sub(r"--[^\n]*", "", sql)
+    lists = re.findall(r"(?:IN \(|ARRAY\[)([^)\]]*)[)\]]", code)
+    assert len(lists) == 4
+    for names in lists:
+        assert set(re.findall(r"'(\w+)'", names)) == HIDDEN_SETTINGS
+
+
 def test_ai_facts_carry_no_query_text():
     incidents = group_incidents([SnapshotSummary(T0, 4, 90)])
     facts = incident_facts(

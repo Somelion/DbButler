@@ -107,7 +107,9 @@ function Chart({ unit, series, fullMin, fullMax, windowHours, showCoverage }) {
   const vMin = Math.min(...visibleValues);
   const vMax = Math.max(...visibleValues);
   const vPad = (vMax - vMin) * 0.1 || Math.abs(vMax) * 0.1 || 1;
-  const yMin = Math.min(0, vMin - vPad);
+  // Anchor non-negative data at 0; padding below it would draw a meaningless
+  // negative axis label (e.g. "-180,230 calls").
+  const yMin = vMin >= 0 ? 0 : vMin - vPad;
   const yMax = vMax + vPad;
   const yAt = (v) => BOTTOM_Y - ((v - yMin) / Math.max(yMax - yMin, 0.0001)) * (BOTTOM_Y - PAD_TOP);
 

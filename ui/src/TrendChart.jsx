@@ -152,7 +152,8 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, ba
   const dataMin = Math.min(...values, hasBand ? thresholdMin : Infinity, ...baselineValues);
   const dataMax = Math.max(...values, hasBand ? thresholdMax : -Infinity, ...baselineValues);
   const pad = (dataMax - dataMin) * 0.1 || Math.abs(dataMax) * 0.1 || 1;
-  const yMin = dataMin - pad;
+  // Never pad non-negative data below 0 (calls, ms, %), so no negative axis label.
+  const yMin = dataMin >= 0 ? Math.max(0, dataMin - pad) : dataMin - pad;
   const yMax = dataMax + pad;
   const yAt = (v) => BOTTOM_Y - ((v - yMin) / Math.max(yMax - yMin, 0.0001)) * (BOTTOM_Y - PAD_TOP);
 

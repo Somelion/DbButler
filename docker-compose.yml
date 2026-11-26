@@ -61,6 +61,10 @@ services:
       STORE_POOL_MAX_SIZE: ${STORE_POOL_MAX_SIZE:-20}
       SERVER_LOG_ROOT: /pglogs
       MAX_LOG_UPLOAD_MB: ${MAX_LOG_UPLOAD_MB:-50}
+      # uvicorn takes X-Forwarded-For / -Proto only from these addresses:
+      # the private ranges Docker networks use, i.e. the UI's nginx. The
+      # client IP and https scheme the backend sees are then the real ones.
+      FORWARDED_ALLOW_IPS: ${APP_FORWARDED_ALLOW_IPS:-172.16.0.0/12,192.168.0.0/16,10.0.0.0/8}
     volumes:
       - ${LOG_HOST_DIR:-./logs}:/logs
       # Server logs to analyse (Sprint 15), read-only, one folder per
@@ -69,8 +73,13 @@ services:
       # docker-compose.override.yml, e.g.
       #   - /var/log/postgresql/db1:/pglogs/db1:ro
       - pgdba_demo_logs:/pglogs/demo:ro
+    # Published on this host only (security audit 2026-11-25, M1): people
+    # reach the API through the UI's nginx (TLS, headers, rate limits), which
+    # talks to the backend over the compose network. Set BACKEND_BIND=0.0.0.0
+    # only if a Prometheus on another machine scrapes /metrics here directly
+    # — and then firewall the port to that machine (docs/HARDENING.md).
     ports:
-      - "${BACKEND_PORT:-8000}:8000"
+      - "${BACKEND_BIND:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
     depends_on:
       pgdba-store:
         condition: service_healthy

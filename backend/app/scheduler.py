@@ -67,6 +67,7 @@ from app.routers.table_health import compute_all_table_health_findings
 from app.routers.wait_events import WAIT_EVENT_SNAPSHOT_QUERY
 from app.schemas import IndexFinding
 from app.server_logs import parse_log
+from app.setting_secrets import snapshot_value
 from app.target_backoff import TargetBackoff
 from app.target_conn import open_target_connection
 from app.time_machine import build_lock_snapshot, diff_settings, setting_value
@@ -1848,7 +1849,11 @@ def _capture_target_events(target_row):
                     (target_id, kind, at),
                 )
         if settings_rows is not None:
-            current = {name: setting_value(setting, unit) for name, setting, unit in settings_rows}
+            # A value that can carry a credential is kept only as a keyed
+            # fingerprint (app/setting_secrets.py, audit M2).
+            current = {
+                name: snapshot_value(name, setting_value(setting, unit)) for name, setting, unit in settings_rows
+            }
             cur.execute("SELECT settings FROM settings_snapshots WHERE target_id = %s", (target_id,))
             row = cur.fetchone()
             changes = diff_settings(row[0] if row else None, current)

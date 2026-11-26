@@ -5,13 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>DbButler</title>
-    <script>
-      // Apply a pinned light/dark theme before first paint (see src/theme.jsx).
-      try {
-        var theme = localStorage.getItem("pgdba.theme");
-        if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
-      } catch (e) {}
-    </script>
+    <!-- Applies a pinned light/dark theme before first paint (see src/theme.jsx). -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

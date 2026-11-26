@@ -15,6 +15,7 @@ FROM nginx:1.30-alpine
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY nginx/app.conf /etc/nginx/dbbutler/app.conf
+COPY nginx/security-headers.conf /etc/nginx/dbbutler/security-headers.conf
 COPY nginx/http.conf /etc/nginx/dbbutler/servers/http.conf
 # HTTPS when a certificate is mounted (30-tls.sh) and optional file logging
 # (LOG_TO_FILE) — strip CRs in case they were checked out on Windows.

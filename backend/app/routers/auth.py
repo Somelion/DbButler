@@ -46,9 +46,10 @@ def _check_header(request: Request) -> None:
 
 
 def _is_https(request: Request) -> bool:
-    if settings.session_cookie_always_secure or request.url.scheme == "https":
-        return True
-    return request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower() == "https"
+    # uvicorn has already applied X-Forwarded-Proto to the scheme, but only
+    # when it came from a trusted proxy (FORWARDED_ALLOW_IPS: the UI's nginx)
+    # — reading the header here would let any client decide (audit M1).
+    return settings.session_cookie_always_secure or request.url.scheme == "https"
 
 
 def _set_cookie(response: Response, request: Request, token: str) -> None:
@@ -92,7 +93,15 @@ async def auth_status(request: Request):
     )
 
 
-def _login(username: str, password: str) -> tuple[Actor, str]:
+def _client_detail(request: Request) -> str:
+    """Where a login came from, for its audit line (audit M4). The real
+    client: uvicorn takes X-Forwarded-For only from the UI's nginx
+    (FORWARDED_ALLOW_IPS)."""
+    host = request.client.host if request.client else None
+    return f"from {host}" if host else ""
+
+
+def _login(username: str, password: str, client: str = "") -> tuple[Actor, str]:
     locked = login_locked_for(username)
     if locked:
         raise HTTPException(
@@ -105,7 +114,12 @@ def _login(username: str, password: str) -> tuple[Actor, str]:
         if row is None or not password_ok or row[4]:
             record_login_failure(username)
             set_current_actor(Actor(username=username.strip()[:64] or "?", role="viewer"))
-            audit("log in", None, error="wrong username or password" if row is None or not password_ok else "disabled")
+            audit(
+                "log in",
+                None,
+                client,
+                error="wrong username or password" if row is None or not password_ok else "disabled",
+            )
             # Same message for a disabled user, so the screen doesn't confirm
             # which accounts exist.
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=WRONG_LOGIN)
@@ -115,14 +129,14 @@ def _login(username: str, password: str) -> tuple[Actor, str]:
     clear_login_failures(username)
     actor = Actor(username=real_name, role=role, user_id=user_id, must_change_password=must_change)
     set_current_actor(actor)
-    audit("log in", None)
+    audit("log in", None, client)
     return actor, token
 
 
 @router.post("/login", response_model=CurrentUserOut)
 async def login(payload: LoginRequest, request: Request, response: Response):
     _check_header(request)
-    actor, token = await run_in_threadpool(_login, payload.username, payload.password)
+    actor, token = await run_in_threadpool(_login, payload.username, payload.password, _client_detail(request))
     _set_cookie(response, request, token)
     return _user_out(actor)
 

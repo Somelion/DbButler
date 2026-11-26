@@ -22,6 +22,7 @@ from app.db.store import store_conn
 from app.query_anonymizer import MaskedFacts, anonymize_facts
 from app.schemas import TimelineExplainRequest, TimelineExplainResponse, TimelineMomentResponse, TimelineResponse
 from app.server_logs import log_event_facts
+from app.setting_secrets import shown_value
 from app.target_conn import connect_to_target
 from app.time_machine import (
     EXPLAIN_PROMPT,
@@ -290,7 +291,11 @@ def _load_markers(cur, target_id, start, end, outages: list[dict] | None = None)
 def _event_marker(at, kind: str, detail: dict) -> dict:
     if kind == "config_change":
         changes = detail.get("changes", [])
-        text = "; ".join(f"{c['name']}: {c['old']} → {c['new']}" for c in changes[:12])
+        # shown_value again here: an event stored before audit M2's fix (and
+        # missed by migration 016) still never shows a credential.
+        text = "; ".join(
+            f"{c['name']}: {shown_value(c['name'], c['old'])} → {shown_value(c['name'], c['new'])}" for c in changes[:12]
+        )
         return {"at": at, "kind": kind, "title": f"Configuration changed ({len(changes)})", "detail": text, "severity": None, "ref": None}
     titles = {"restart": "Server restarted", "stats_reset": "Statistics reset"}
     return {"at": at, "kind": kind, "title": titles.get(kind, kind), "detail": None, "severity": None, "ref": None}
