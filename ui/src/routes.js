@@ -2,6 +2,7 @@ import { useMatch } from "react-router";
 import {
   Activity,
   Archive,
+  CalendarClock,
   Calculator,
   ChartLine,
   Database,
@@ -26,16 +27,21 @@ import {
 
 // Every screen, in nav order. `scope: "target"` screens live under
 // /t/:targetId/<key> and need a connected database; "global" ones are
-// /<key>. `showMode` shows the Simple/Advanced toggle in the header.
-// `role` (Sprint 16) hides a screen from users below that role.
+// /<key>. `showMode` marks a screen that has both a Simple and an Advanced
+// view. `role` (Sprint 16) hides a screen from users below that role.
+// `section` (UX3) puts the screen under one navigation entry with its
+// siblings, shown as tabs at the top of the page (SECTIONS below). The
+// "configure" group isn't in the navigation rail: it lives in the account
+// menu (UserMenu.jsx). URLs don't change with either, so bookmarks keep
+// working.
 export const SCREENS = [
-  { key: "fleet", label: "Fleet", group: "monitor", icon: Server, scope: "global", showMode: false },
+  { key: "fleet", label: "Fleet", group: "monitor", icon: Server, scope: "global" },
   { key: "dashboard", label: "Dashboard", group: "monitor", icon: LayoutDashboard, scope: "target", showMode: true },
   { key: "activity", label: "Activity", group: "monitor", icon: Activity, scope: "target", showMode: true },
-  { key: "trends", label: "Trends", group: "monitor", icon: ChartLine, scope: "target", showMode: false },
-  { key: "time-machine", label: "Time Machine", group: "monitor", icon: Rewind, scope: "target", showMode: false },
-  { key: "reports", label: "Weekly Reports", group: "monitor", icon: FileText, scope: "target", showMode: false },
-  { key: "workload-map", label: "Workload Map", group: "analyze", icon: Network, scope: "target", showMode: false },
+  { key: "trends", label: "Trends", group: "monitor", icon: ChartLine, scope: "target", section: "history" },
+  { key: "time-machine", label: "Time Machine", group: "monitor", icon: Rewind, scope: "target", section: "history" },
+  { key: "reports", label: "Weekly Reports", group: "monitor", icon: FileText, scope: "target", section: "history" },
+  { key: "workload-map", label: "Workload Map", group: "analyze", icon: Network, scope: "target" },
   { key: "table-health", label: "Table Health", group: "analyze", icon: HeartPulse, scope: "target", showMode: true },
   {
     key: "query-intelligence",
@@ -44,8 +50,9 @@ export const SCREENS = [
     icon: SearchCode,
     scope: "target",
     showMode: true,
+    section: "queries",
   },
-  { key: "query-history", label: "Query History", group: "analyze", icon: History, scope: "target", showMode: false },
+  { key: "query-history", label: "Query History", group: "analyze", icon: History, scope: "target", section: "queries" },
   {
     key: "plan-regressions",
     label: "Plan Regressions",
@@ -53,18 +60,12 @@ export const SCREENS = [
     icon: GitCompare,
     scope: "target",
     showMode: true,
+    section: "queries",
   },
-  { key: "ai-analysis", label: "AI Analysis", group: "analyze", icon: Sparkles, scope: "target", showMode: false },
+  { key: "ai-analysis", label: "AI Analysis", group: "analyze", icon: Sparkles, scope: "target" },
   { key: "advisor", label: "Advisor", group: "advise", icon: Lightbulb, scope: "target", showMode: true },
-  { key: "what-if", label: "What-if Indexes", group: "advise", icon: Calculator, scope: "target", showMode: false },
-  {
-    key: "migration-lint",
-    label: "Migration Linter",
-    group: "advise",
-    icon: FileCode,
-    scope: "target",
-    showMode: false,
-  },
+  { key: "what-if", label: "What-if Indexes", group: "advise", icon: Calculator, scope: "target", section: "indexes" },
+  { key: "migration-lint", label: "Migration Linter", group: "advise", icon: FileCode, scope: "target" },
   {
     key: "config-tuning",
     label: "Config Tuning",
@@ -73,20 +74,54 @@ export const SCREENS = [
     scope: "target",
     showMode: true,
   },
-  { key: "index-testing", label: "Index Testing", group: "advise", icon: FlaskConical, scope: "target", showMode: false },
+  {
+    key: "index-testing",
+    label: "Index Testing",
+    group: "advise",
+    icon: FlaskConical,
+    scope: "target",
+    section: "indexes",
+  },
   { key: "archive", label: "Archive", group: "advise", icon: Archive, scope: "target", showMode: true },
-  { key: "connections", label: "Connections", group: "configure", icon: Database, scope: "global", showMode: false },
-  { key: "settings", label: "Settings", group: "configure", icon: Settings, scope: "global", showMode: false },
-  { key: "users", label: "Users", group: "configure", icon: Users, scope: "global", showMode: false, role: "admin" },
-  { key: "audit-log", label: "Audit log", group: "configure", icon: ScrollText, scope: "global", showMode: false },
+  { key: "connections", label: "Connections", group: "configure", icon: Database, scope: "global" },
+  { key: "settings", label: "Settings", group: "configure", icon: Settings, scope: "global" },
+  { key: "users", label: "Users", group: "configure", icon: Users, scope: "global", role: "admin" },
+  { key: "audit-log", label: "Audit log", group: "configure", icon: ScrollText, scope: "global" },
 ];
 
+// Navigation entries that stand for several screens (UX3). The entry links
+// to the first of them; each of those pages shows all of them as tabs
+// (SectionTabs.jsx).
+export const SECTIONS = {
+  history: { key: "history", icon: CalendarClock },
+  queries: { key: "queries", icon: SearchCode },
+  indexes: { key: "indexes", icon: FlaskConical },
+};
+
+export const sectionScreens = (sectionKey) => SCREENS.filter((s) => s.section === sectionKey);
+
+// The groups in the navigation rail. "configure" (Connections, Settings,
+// Users, Audit log) is in the account menu instead.
 export const NAV_GROUPS = [
   { key: "monitor", label: "Monitor" },
   { key: "analyze", label: "Analyze" },
   { key: "advise", label: "Advise" },
-  { key: "configure", label: "Configure" },
 ];
+
+// One group's rail entries, in order: a plain screen, or a section in the
+// place of its first screen. Each entry: { key, icon, section?, screens }.
+export function navEntries(groupKey) {
+  const entries = [];
+  for (const screen of SCREENS.filter((s) => s.group === groupKey)) {
+    if (!screen.section) {
+      entries.push({ key: screen.key, icon: screen.icon, screens: [screen] });
+    } else if (!entries.some((e) => e.section === screen.section)) {
+      const { key, icon } = SECTIONS[screen.section];
+      entries.push({ key, icon, section: key, screens: sectionScreens(key) });
+    }
+  }
+  return entries;
+}
 
 export const SCREEN_BY_KEY = Object.fromEntries(SCREENS.map((s) => [s.key, s]));
 

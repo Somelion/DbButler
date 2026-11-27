@@ -66,6 +66,40 @@
   color: var(--text-secondary);
 }
 
+.settingBlock {
+  display: flex;
+  flex-direction: column;
+}
+
+.settingNote {
+  max-width: 300px;
+  padding: 0 var(--space-sm) var(--space-xs);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.links {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.links a {
+  text-decoration: none;
+}
+
+.kbd {
+  margin-left: auto;
+  padding: 0 var(--space-xs);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
 /* Narrow windows: icon + chevron only; the name stays as the aria-label. */
 @media (max-width: 900px) {
   .triggerName {

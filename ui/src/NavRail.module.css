@@ -2,6 +2,9 @@
    laptop screen; on a very short window it scrolls, with the scrollbar only
    shown while the pointer is over the rail. */
 .rail {
+  /* The icon-only layout below keys off the rail's own width, so it
+     follows both a narrow window and the user's "Collapse" choice. */
+  container: rail / inline-size;
   position: sticky;
   top: 0;
   display: flex;
@@ -176,14 +179,48 @@
   border-radius: var(--radius-pill);
 }
 
-/* Narrow windows: icon-only rail. Labels stay in the DOM for screen
-   readers; the link title shows them on hover. (Who is logged in moved to
-   the account menu in the top bar — UserMenu.jsx.) */
+/* "Collapse navigation" (UX3): pinned to the bottom of the rail. */
+.collapse {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin-top: auto;
+  padding: var(--space-xs) var(--space-md);
+  min-height: var(--control-height-sm);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  border-radius: var(--radius-control);
+}
+
+.collapse:hover {
+  color: var(--text);
+  background: var(--surface-sunken);
+}
+
+/* The container can't restyle itself, so the rail's own padding follows
+   the two conditions (collapsed, narrow window) directly. */
+:global(html[data-nav="collapsed"]) .rail {
+  padding: var(--space-14) var(--space-8);
+}
+
 @media (max-width: 900px) {
   .rail {
     padding: var(--space-14) var(--space-8);
   }
 
+  /* Always icon-only here; the toggle would change nothing. */
+  .collapse {
+    display: none;
+  }
+}
+
+/* Icon-only rail (60px wide): a narrow window or a collapsed rail. Labels
+   stay in the DOM for screen readers; the link title shows them on hover.
+   (Who is logged in is in the account menu — UserMenu.jsx.) */
+@container rail (max-width: 100px) {
   .brand {
     justify-content: center;
     padding: 0 0 var(--space-6);
@@ -210,7 +247,8 @@
     border-top: 1px solid var(--border);
   }
 
-  .item {
+  .item,
+  .collapse {
     justify-content: center;
     padding: var(--space-8);
   }

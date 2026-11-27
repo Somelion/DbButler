@@ -1,0 +1,126 @@
+/* "Go to" palette (UX3). Sits high on the screen like a search box, not
+   centred like a confirmation. */
+.dialog {
+  margin-top: 12vh;
+}
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.searchIcon {
+  position: absolute;
+  left: var(--space-md);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.input {
+  width: 100%;
+  padding-left: calc(var(--space-md) + 16px + var(--space-sm));
+  font-size: var(--font-size-lg);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: min(380px, 50vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: var(--control-height);
+  padding: 0 var(--space-md);
+  font-size: var(--font-size-md);
+  color: var(--text);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.option[aria-selected="true"] {
+  background: var(--accent-tint);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.optionIcon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.optionLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kind {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.empty {
+  padding: var(--space-md);
+  color: var(--text-secondary);
+}
+
+.hint {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+}
+
+.shortcutRow {
+  display: grid;
+  grid-template-columns: 7.5em minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-md);
+}
+
+.shortcutRow dt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.shortcutRow dd {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.kbd {
+  display: inline-block;
+  min-width: 1.8em;
+  padding: 0 var(--space-xs);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  text-align: center;
+  color: var(--text);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+}
+
+@media (forced-colors: active) {
+  .option[aria-selected="true"] {
+    outline: 2px solid Highlight;
+  }
+}

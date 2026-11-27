@@ -1,10 +1,4 @@
 {
-  "range": {
-    "label": "Time range",
-    "h24": "24 hours",
-    "d7": "7 days",
-    "d30": "30 days"
-  },
   "tableMetric": {
     "label": "Table metric",
     "deadPct": "Dead tuple %",

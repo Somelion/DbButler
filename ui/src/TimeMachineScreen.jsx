@@ -11,19 +11,25 @@ import { formatDuration as formatSpan } from "./chartGaps";
 import { targetKey } from "./queryClient";
 import { useIsDemoTarget } from "./queries";
 import { screenPath } from "./routes";
-import { Alert, Badge, Card, Dialog, EmptyState, Field, SegmentedControl, SeverityBadge, Skeleton } from "./components";
+import {
+  Alert,
+  Badge,
+  Card,
+  Dialog,
+  EmptyState,
+  Field,
+  SeverityBadge,
+  Skeleton,
+  TimeRangePicker,
+  pickTimeRange,
+  rememberTimeRange,
+} from "./components";
 import LockTreeView from "./LockTreeView";
 import AssistantPanel from "./AssistantPanel";
 import { useCan } from "./CurrentUser";
 import TimelineChart, { LOG_KINDS, MARKER_KINDS, OUTAGE_KINDS } from "./TimelineChart";
 
-// labelKey is a key in the timeMachine namespace, translated at render.
-const RANGE_OPTIONS = [
-  { value: 1, labelKey: "ranges.1h" },
-  { value: 6, labelKey: "ranges.6h" },
-  { value: 24, labelKey: "ranges.24h" },
-  { value: 168, labelKey: "ranges.7d" },
-];
+const RANGE_HOURS = [1, 6, 24, 168];
 const DEFAULT_HOURS = 24;
 const LIVE_REFRESH_MS = 60_000;
 const REPLAY_STEP_MS = 1200;
@@ -82,10 +88,9 @@ function validDate(value) {
 //   ?hours=1|6|24|168   window length (24 by default)
 //   ?until=<ISO>        window end (absent = now, refreshing live)
 //   ?at=<ISO>           the moment being inspected
-function useTimeParams() {
+function useTimeParams(targetId) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const hoursParam = Number(searchParams.get("hours"));
-  const hours = RANGE_OPTIONS.some((o) => o.value === hoursParam) ? hoursParam : DEFAULT_HOURS;
+  const hours = pickTimeRange(searchParams.get("hours"), targetId, RANGE_HOURS, DEFAULT_HOURS);
   const until = validDate(searchParams.get("until"));
   const at = validDate(searchParams.get("at"));
   // Functional update: the replay timer calls this from an earlier render,
@@ -459,8 +464,7 @@ function MomentPanel({ targetId, at, moment, replay }) {
 export default function TimeMachineScreen({ targetId }) {
   const { t } = useTranslation("timeMachine");
   const formatDateTime = useFormatDateTime();
-  const rangeOptions = RANGE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }));
-  const { hours, until, at, update } = useTimeParams();
+  const { hours, until, at, update } = useTimeParams(targetId);
   const [playing, setPlaying] = useState(false);
   const [explainOpen, setExplainOpen] = useState(false);
   const [explainJobId, setExplainJobId] = useState(null);
@@ -552,10 +556,11 @@ export default function TimeMachineScreen({ targetId }) {
     const first = new Date(firstIso).getTime();
     const last = new Date(lastIso).getTime();
     const needed = (last - first) / 3_600_000;
-    const range = RANGE_OPTIONS.find((o) => o.value >= needed * 1.1) ?? RANGE_OPTIONS.at(-1);
-    const end = Math.min(last + (range.value * 3_600_000) / 10, Date.now());
+    const range = RANGE_HOURS.find((h) => h >= needed * 1.1) ?? RANGE_HOURS.at(-1);
+    const end = Math.min(last + (range * 3_600_000) / 10, Date.now());
+    // Always explicit: an absent ?hours means "the range last used here".
     update({
-      hours: range.value === DEFAULT_HOURS ? null : range.value,
+      hours: range,
       until: end >= Date.now() - 60_000 ? null : new Date(end),
       at: new Date(last),
     });
@@ -571,11 +576,14 @@ export default function TimeMachineScreen({ targetId }) {
     <div className={styles.screen}>
       <Card>
         <div className={styles.toolbar}>
-          <SegmentedControl
+          <TimeRangePicker
             label={t("toolbar.windowLength")}
-            options={rangeOptions}
+            options={RANGE_HOURS}
             value={hours}
-            onChange={(value) => update({ hours: value === DEFAULT_HOURS ? null : value })}
+            onChange={(value) => {
+              rememberTimeRange(targetId, value);
+              update({ hours: value === DEFAULT_HOURS ? null : value });
+            }}
           />
           <div className={styles.pan} role="group" aria-label={t("toolbar.moveWindow")}>
             <button type="button" className="button-secondary button-sm" onClick={() => pan(-1)}>

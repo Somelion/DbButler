@@ -84,11 +84,6 @@
     "rowsPerCall": "Rows/call",
     "history": "History",
     "notTracked": "Query History tracks the 50 statements that take the most time; this one isn't among them, so there's no history.",
-    "range": {
-      "label": "Range",
-      "h24": "24 h",
-      "d7": "7 days"
-    },
     "chart": {
       "mean": "Mean latency",
       "spread": "Latency spread (std. deviation)",
@@ -98,18 +93,12 @@
     }
   },
   "history": {
-    "range": {
-      "24h": "24 hours",
-      "7d": "7 days",
-      "30d": "30 days"
-    },
     "metric": {
       "meanExecMs": "Avg latency",
       "calls": "Calls",
       "rowsPerCall": "Rows / call"
     },
     "trackedTitle": "Tracked queries",
-    "timeRange": "Time range",
     "loadingTracked": "Loading tracked queries…",
     "emptyTitle": "No query history yet",
     "emptyBody": "This fills in once the query history collector has run a few cycles (every 5 minutes) against queries with recent activity in pg_stat_statements.",

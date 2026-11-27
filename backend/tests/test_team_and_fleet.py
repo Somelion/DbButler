@@ -193,8 +193,14 @@ ADMIN_ONLY = {
     ("PATCH", "/api/users/{user_id}"),
     ("POST", "/api/users/{user_id}/reset-password"),
 }
-# The only non-GET routes a viewer may call: they read, never change.
-VIEWER_POSTS = {("POST", "/api/migration-lint"), ("POST", "/api/targets/{target_id}/what-if")}
+# The only non-GET routes a viewer may call: they read, or change only what
+# that person sees (UX3: putting off a warning for themselves).
+VIEWER_POSTS = {
+    ("POST", "/api/migration-lint"),
+    ("POST", "/api/targets/{target_id}/what-if"),
+    ("PUT", "/api/targets/{target_id}/notices/{notice}/snooze"),
+    ("DELETE", "/api/targets/{target_id}/notices/{notice}/snooze"),
+}
 
 
 def test_every_route_has_the_intended_role():

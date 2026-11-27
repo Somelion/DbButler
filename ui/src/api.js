@@ -87,6 +87,12 @@ export const api = {
     return request(`/api/audit-log${query ? `?${query}` : ""}`, opts);
   },
   getFleet: (opts) => request("/api/fleet", opts),
+  // UX3: "Remind me in 7 days" on a standing warning, per user (audited).
+  getNoticeSnoozes: (opts) => request("/api/notices/snoozes", opts),
+  snoozeNotice: (targetId, notice, days = 7) =>
+    request(`/api/targets/${targetId}/notices/${notice}/snooze`, { method: "PUT", body: JSON.stringify({ days }) }),
+  unsnoozeNotice: (targetId, notice) =>
+    request(`/api/targets/${targetId}/notices/${notice}/snooze`, { method: "DELETE" }),
   getConfigDiff: (left, right, opts) =>
     request(`/api/fleet/config-diff?left=${encodeURIComponent(left)}&right=${encodeURIComponent(right)}`, opts),
   // The safe-action pipeline's preview: the statements Apply would run, the

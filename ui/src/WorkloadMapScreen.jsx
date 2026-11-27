@@ -8,7 +8,19 @@ import styles from "./WorkloadMapScreen.module.css";
 import { api } from "./api";
 import { formatRelativeTime } from "./format";
 import { targetKey } from "./queryClient";
-import { Alert, Card, Checkbox, EmptyState, SegmentedControl, Skeleton, Tabs, TabPanel } from "./components";
+import {
+  Alert,
+  Card,
+  Checkbox,
+  EmptyState,
+  SegmentedControl,
+  Skeleton,
+  Tabs,
+  TabPanel,
+  TimeRangePicker,
+  pickTimeRange,
+  rememberTimeRange,
+} from "./components";
 import WorkloadGraph from "./WorkloadGraph";
 
 // three.js is big; it loads only when someone switches to 3D.
@@ -17,8 +29,8 @@ import WorkloadRelationsTable from "./WorkloadRelationsTable";
 import WorkloadSidePanel from "./WorkloadSidePanel";
 import { COLOR_MODES, COLOR_MODE_DESCRIPTIONS, EDGE_KINDS, EDGE_KIND_KEYS } from "./workloadKinds";
 
-// Labels are translation keys (workloadMap:ranges.* / views.*), read at render.
-const RANGE_OPTIONS = [{ value: 24 }, { value: 168 }, { value: 720 }];
+// Labels are translation keys (workloadMap:views.*), read at render.
+const RANGE_HOURS = [24, 168, 720];
 const DEFAULT_HOURS = 168;
 const VIEW_ITEMS = [{ key: "map" }, { key: "3d" }, { key: "list" }];
 const MAX_HISTORY_HOURS = 720; // the store keeps 30 days
@@ -34,8 +46,8 @@ const MAX_HISTORY_HOURS = 720; // the store keeps 30 days
 // re-runs its selection effect (which recentres the view) whenever the
 // selection object changes, and a fresh object every render would snap the
 // view back on each hover.
-function useMapParams(searchParams) {
-  const hours = Number(searchParams.get("hours"));
+function useMapParams(searchParams, targetId) {
+  const hours = searchParams.get("hours");
   const color = searchParams.get("color");
   const hideParam = searchParams.get("hide") ?? "";
   const table = searchParams.get("table");
@@ -52,7 +64,7 @@ function useMapParams(searchParams) {
   const untilParam = searchParams.get("until");
   const untilDate = untilParam ? new Date(untilParam) : null;
   return {
-    hours: RANGE_OPTIONS.some((o) => o.value === hours) ? hours : DEFAULT_HOURS,
+    hours: pickTimeRange(hours, targetId, RANGE_HOURS, DEFAULT_HOURS),
     until: untilDate && !Number.isNaN(untilDate.getTime()) ? untilDate : null,
     view: viewParam === "list" || viewParam === "3d" ? viewParam : "map",
     colorBy: COLOR_MODES.some((m) => m.value === color) ? color : "health",
@@ -269,7 +281,7 @@ function useFullScreen() {
 export default function WorkloadMapScreen({ targetId }) {
   const { t } = useTranslation("workloadMap");
   const [searchParams, setSearchParams] = useSearchParams();
-  const { hours, until, view: requestedView, colorBy, visibleKinds, selection } = useMapParams(searchParams);
+  const { hours, until, view: requestedView, colorBy, visibleKinds, selection } = useMapParams(searchParams, targetId);
   // The 3D map is behind a feature flag (APP_FEATURE_WORKLOAD_3D in .env):
   // while it's off — or not known yet — the tab is hidden and a ?view=3d
   // link shows the 2D map.
@@ -284,7 +296,6 @@ export default function WorkloadMapScreen({ targetId }) {
     ...item,
     label: t(`views.${item.key}`),
   }));
-  const rangeOptions = RANGE_OPTIONS.map((option) => ({ ...option, label: t(`ranges.${option.value}`) }));
   const [search, setSearch] = useState("");
   const [searchMiss, setSearchMiss] = useState(null);
   const fullScreen = useFullScreen();
@@ -341,11 +352,13 @@ export default function WorkloadMapScreen({ targetId }) {
 
   const toolbar = (
     <div className={styles.toolbar}>
-      <SegmentedControl
-        label={t("toolbar.timeRange")}
-        options={rangeOptions}
+      <TimeRangePicker
+        options={RANGE_HOURS}
         value={hours}
-        onChange={(value) => updateParams({ hours: value === DEFAULT_HOURS ? null : value })}
+        onChange={(value) => {
+          rememberTimeRange(targetId, value);
+          updateParams({ hours: value === DEFAULT_HOURS ? null : value });
+        }}
       />
       <Tabs
         label={t("toolbar.view")}

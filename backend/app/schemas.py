@@ -1848,6 +1848,23 @@ class AuditLogResponse(BaseModel):
     has_more: bool
 
 
+# --- UX3: "remind me later" on a standing warning --------------------------------
+
+
+class NoticeSnoozeIn(BaseModel):
+    days: int = Field(default=7, ge=1, le=30)
+
+
+class NoticeSnoozeOut(BaseModel):
+    target_id: uuid.UUID
+    notice: str  # superuser
+    until: datetime
+
+
+class NoticeSnoozesResponse(BaseModel):
+    snoozes: list[NoticeSnoozeOut]
+
+
 # --- Sprint 16: fleet ------------------------------------------------------------
 
 

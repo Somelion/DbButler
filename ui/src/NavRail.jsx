@@ -1,19 +1,27 @@
-import { NavLink } from "react-router";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import styles from "./NavRail.module.css";
 import { StatusDot } from "./components";
 import { roleAtLeast, useCurrentUser } from "./CurrentUser";
-import { NAV_GROUPS, SCREENS, screenPath } from "./routes";
+import { NAV_GROUPS, navEntries, screenPath, useCurrentScreen } from "./routes";
+import { useTheme } from "./theme";
 
 // Per-database screens link to the selected database and are disabled
-// until it is connected; Connections and Settings are always reachable.
-// Sticky beside the scrolling page; the database switcher and the account
-// menu (user, language, theme, density, log out) live in the top bar
-// (ScreenHeader / UserMenu).
+// until it is connected. Sticky beside the scrolling page.
+//
+// UX3: 13 entries instead of 22. Related screens share one entry (a
+// section: History, Queries, Indexes) and show each other as tabs at the
+// top of the page; Connections, Settings, Users and Audit log are in the
+// account menu (UserMenu). The rail can be collapsed to icons at any
+// width (remembered per browser, like the theme); below 900px it always is.
 export default function NavRail({ connected, activeTarget, badges = {} }) {
   const { t } = useTranslation();
   const session = useCurrentUser();
   const user = session?.user;
+  const { screenKey } = useCurrentScreen();
+  const { navCollapsed, setNavCollapsed } = useTheme();
+
   return (
     <nav className={styles.rail} aria-label={t("nav.main")}>
       <div className={styles.brand}>
@@ -54,43 +62,65 @@ export default function NavRail({ connected, activeTarget, badges = {} }) {
             {t(`navGroups.${group.key}`)}
           </h2>
           <ul className={styles.list} aria-labelledby={`nav-group-${group.key}`}>
-            {SCREENS.filter((s) => s.group === group.key && (!s.role || roleAtLeast(user?.role, s.role))).map((screen) => {
-              const disabled = screen.scope === "target" && !connected;
-              const badge = badges[screen.key] > 0 ? badges[screen.key] : null;
-              const content = (
-                <>
-                  <screen.icon size={16} className={styles.icon} aria-hidden="true" />
-                  <span className={styles.label}>{t(`screens.${screen.key}`)}</span>
-                  {badge && (
-                    <span className={styles.badge}>
-                      {badge}
-                      <span className="sr-only"> {t("nav.new")}</span>
-                    </span>
-                  )}
-                </>
-              );
-              return (
-                <li key={screen.key}>
-                  {disabled ? (
-                    <span className={`${styles.item} ${styles.disabled}`} aria-disabled="true" title={t("nav.connectFirst")}>
-                      {content}
-                    </span>
-                  ) : (
-                    <NavLink
-                      to={screenPath(screen.key, activeTarget?.id)}
-                      className={({ isActive }) => `${styles.item} ${isActive ? styles.active : ""}`}
-                      title={t(`screens.${screen.key}`)}
-                    >
-                      {content}
-                    </NavLink>
-                  )}
-                </li>
-              );
-            })}
+            {navEntries(group.key)
+              .map((entry) => ({
+                ...entry,
+                screens: entry.screens.filter((s) => !s.role || roleAtLeast(user?.role, s.role)),
+              }))
+              .filter((entry) => entry.screens.length > 0)
+              .map((entry) => {
+                const first = entry.screens[0];
+                const label = entry.section ? t(`sections.${entry.section}`) : t(`screens.${first.key}`);
+                const disabled = first.scope === "target" && !connected;
+                const badge = badges[entry.key] > 0 ? badges[entry.key] : null;
+                // A section is current on any of its screens, not only the
+                // one its link points to.
+                const current = entry.screens.some((s) => s.key === screenKey);
+                const content = (
+                  <>
+                    <entry.icon size={16} className={styles.icon} aria-hidden="true" />
+                    <span className={styles.label}>{label}</span>
+                    {badge && (
+                      <span className={styles.badge}>
+                        {badge}
+                        <span className="sr-only"> {t("nav.new")}</span>
+                      </span>
+                    )}
+                  </>
+                );
+                return (
+                  <li key={entry.key}>
+                    {disabled ? (
+                      <span className={`${styles.item} ${styles.disabled}`} aria-disabled="true" title={t("nav.connectFirst")}>
+                        {content}
+                      </span>
+                    ) : (
+                      <Link
+                        to={screenPath(first.key, activeTarget?.id)}
+                        className={`${styles.item} ${current ? styles.active : ""}`}
+                        aria-current={current ? "page" : undefined}
+                        title={entry.section ? `${label}: ${entry.screens.map((s) => t(`screens.${s.key}`)).join(", ")}` : label}
+                      >
+                        {content}
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
           </ul>
         </div>
       ))}
 
+      <button
+        type="button"
+        className={styles.collapse}
+        onClick={() => setNavCollapsed(!navCollapsed)}
+        aria-pressed={navCollapsed}
+        title={navCollapsed ? t("nav.expand") : t("nav.collapse")}
+      >
+        {navCollapsed ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />}
+        <span className={styles.label}>{t("nav.collapse")}</span>
+      </button>
     </nav>
   );
 }

@@ -8,15 +8,20 @@ import { targetKey } from "./queryClient";
 import TrendChart from "./TrendChart";
 import MultiTrendChart, { MULTI_TREND_PALETTE } from "./MultiTrendChart";
 import QueryPicker from "./QueryPicker";
-import { Alert, Card, EmptyState, SegmentedControl, Skeleton } from "./components";
+import {
+  Alert,
+  Card,
+  EmptyState,
+  SegmentedControl,
+  Skeleton,
+  TimeRangePicker,
+  pickTimeRange,
+  rememberTimeRange,
+} from "./components";
 import styles from "./QueryHistoryScreen.module.css";
 
 // Labels are translation keys, translated at render.
-const RANGE_OPTIONS = [
-  { value: 24, label: "history.range.24h" },
-  { value: 24 * 7, label: "history.range.7d" },
-  { value: 24 * 30, label: "history.range.30d" },
-];
+const RANGE_HOURS = [24, 24 * 7, 24 * 30];
 const DEFAULT_HOURS = 24;
 
 const COMPARE_METRIC_OPTIONS = [
@@ -60,7 +65,8 @@ function parseQueryIdList(param) {
 }
 
 // View state lives in the URL so a comparison can be shared or reloaded:
-//   ?hours=168        time range (24 / 168 / 720; 24 is the default)
+//   ?hours=168        time range (24 / 168 / 720; absent = the range last
+//                     used for this database, else 24)
 //   ?q=<id>,<id>      queries overlaid in Compare, in selection order
 //   ?focus=<id>       the query in Deep-Dive
 //   ?metric=calls     Compare metric (mean_exec_ms is the default)
@@ -71,11 +77,9 @@ function parseQueryIdList(param) {
 export default function QueryHistoryScreen({ targetId }) {
   const { t } = useTranslation("queries");
   const [searchParams, setSearchParams] = useSearchParams();
-  const rangeOptions = RANGE_OPTIONS.map((o) => ({ ...o, label: t(o.label) }));
   const compareMetricOptions = COMPARE_METRIC_OPTIONS.map((o) => ({ ...o, label: t(o.label) }));
 
-  const hoursParam = Number(searchParams.get("hours"));
-  const hours = RANGE_OPTIONS.some((o) => o.value === hoursParam) ? hoursParam : DEFAULT_HOURS;
+  const hours = pickTimeRange(searchParams.get("hours"), targetId, RANGE_HOURS, DEFAULT_HOURS);
   const metricParam = searchParams.get("metric");
   const compareMetric = COMPARE_METRIC_OPTIONS.some((o) => o.value === metricParam) ? metricParam : DEFAULT_METRIC;
 
@@ -173,11 +177,13 @@ export default function QueryHistoryScreen({ targetId }) {
       <Card
         title={t("history.trackedTitle")}
         actions={
-          <SegmentedControl
-            label={t("history.timeRange")}
-            options={rangeOptions}
+          <TimeRangePicker
+            options={RANGE_HOURS}
             value={hours}
-            onChange={(value) => updateParams({ hours: value === DEFAULT_HOURS ? null : value })}
+            onChange={(value) => {
+              rememberTimeRange(targetId, value);
+              updateParams({ hours: value === DEFAULT_HOURS ? null : value });
+            }}
           />
         }
       >

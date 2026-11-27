@@ -4,18 +4,13 @@ import { useTranslation } from "react-i18next";
 import styles from "./TrendsScreen.module.css";
 import { api } from "./api";
 import { targetKey } from "./queryClient";
-import { Alert, Card, EmptyState, SegmentedControl, Skeleton } from "./components";
+import { Alert, Card, EmptyState, SegmentedControl, Skeleton, TimeRangePicker, pickTimeRange, rememberTimeRange } from "./components";
 import TrendChart from "./TrendChart";
 import MultiTrendChart, { MULTI_TREND_PALETTE } from "./MultiTrendChart";
 import TablePicker from "./TablePicker";
 import { formatMetricValue } from "./format";
 
-// `labelKey`s are translation keys (trends namespace), resolved at render time.
-const RANGE_OPTIONS = [
-  { value: 24, labelKey: "range.h24" },
-  { value: 24 * 7, labelKey: "range.d7" },
-  { value: 24 * 30, labelKey: "range.d30" },
-];
+const RANGE_HOURS = [24, 24 * 7, 24 * 30];
 const DEFAULT_HOURS = 24;
 
 // Matches the severity thresholds used elsewhere (severity.py) — only shown
@@ -58,17 +53,18 @@ function forecastFooter(series, t) {
 }
 
 // View state lives in the URL so a Trends view can be reloaded or shared:
-//   ?hours=168            time range (one of RANGE_OPTIONS, else 24)
+//   ?hours=168            time range (one of RANGE_HOURS; absent = the range
+//                         last used for this database, else 24)
 //   ?metric=table_size_bytes  table metric (one of TABLE_METRIC_OPTIONS)
 //   ?tables=a.b,c.d       the tables being compared. Absent = the default
 //                         (worst DEFAULT_TABLE_SELECTION for the metric);
 //                         present but empty = the user cleared the list.
-function readView(searchParams) {
+function readView(searchParams, targetId) {
   const hours = Number(searchParams.get("hours"));
   const metric = searchParams.get("metric");
   const tables = searchParams.get("tables");
   return {
-    hours: RANGE_OPTIONS.some((o) => o.value === hours) ? hours : DEFAULT_HOURS,
+    hours: pickTimeRange(hours, targetId, RANGE_HOURS, DEFAULT_HOURS),
     tableMetric: TABLE_METRIC_OPTIONS.some((o) => o.value === metric) ? metric : DEFAULT_TABLE_METRIC,
     pickedTables:
       tables == null
@@ -82,7 +78,7 @@ const tableKey = (t) => `${t.schema_name}.${t.table_name}`;
 export default function TrendsScreen({ targetId }) {
   const { t } = useTranslation("trends");
   const [searchParams, setSearchParams] = useSearchParams();
-  const { hours, tableMetric, pickedTables } = readView(searchParams);
+  const { hours, tableMetric, pickedTables } = readView(searchParams, targetId);
 
   const updateParams = (changes) =>
     setSearchParams(
@@ -185,11 +181,13 @@ export default function TrendsScreen({ targetId }) {
   return (
     <div className={styles.screen}>
       <div className={styles.toolbar}>
-        <SegmentedControl
-          label={t("range.label")}
-          options={translateOptions(RANGE_OPTIONS, t)}
+        <TimeRangePicker
+          options={RANGE_HOURS}
           value={hours}
-          onChange={(value) => updateParams({ hours: value === DEFAULT_HOURS ? null : value })}
+          onChange={(value) => {
+            rememberTimeRange(targetId, value);
+            updateParams({ hours: value === DEFAULT_HOURS ? null : value });
+          }}
         />
       </div>
 

@@ -84,11 +84,6 @@
     "rowsPerCall": "Ridu/käivitus",
     "history": "Ajalugu",
     "notTracked": "Päringute ajalugu jälgib 50 kõige rohkem aega võtvat päringut; see päring pole nende hulgas, seega ajalugu pole.",
-    "range": {
-      "label": "Ajavahemik",
-      "h24": "24 h",
-      "d7": "7 päeva"
-    },
     "chart": {
       "mean": "Keskmine kestus",
       "spread": "Kestuse hajuvus (standardhälve)",
@@ -98,18 +93,12 @@
     }
   },
   "history": {
-    "range": {
-      "24h": "24 tundi",
-      "7d": "7 päeva",
-      "30d": "30 päeva"
-    },
     "metric": {
       "meanExecMs": "Keskm. latentsus",
       "calls": "Käivitused",
       "rowsPerCall": "Ridu / käivitus"
     },
     "trackedTitle": "Jälgitavad päringud",
-    "timeRange": "Ajavahemik",
     "loadingTracked": "Jälgitavate päringute laadimine…",
     "emptyTitle": "Päringuajalugu veel pole",
     "emptyBody": "See täitub, kui päringuajaloo koguja on teinud paar tsüklit (iga 5 minuti järel) ja pg_stat_statements näitab hiljutise tegevusega päringuid.",

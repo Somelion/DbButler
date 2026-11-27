@@ -125,7 +125,23 @@
     "connected": "Connected",
     "notConnected": "Not connected",
     "noDatabase": "No database",
-    "skipToContent": "Skip to content"
+    "skipToContent": "Skip to content",
+    "collapse": "Collapse navigation",
+    "expand": "Expand navigation"
+  },
+  "sections": {
+    "history": "History",
+    "queries": "Queries",
+    "indexes": "Indexes",
+    "tabsLabel": "{{section}} screens"
+  },
+  "timeRange": {
+    "label": "Time range",
+    "h1": "1 hour",
+    "h6": "6 hours",
+    "h24": "24 hours",
+    "h168": "7 days",
+    "h720": "30 days"
   },
   "header": {
     "detailLevel": "Detail level",
@@ -140,7 +156,49 @@
     "densityComfortable": "Comfortable",
     "densityCompact": "Compact",
     "account": "Account",
-    "accountAria": "Account: {{name}}. Language, theme, text size, log out"
+    "accountAria": "Account: {{name}}. Settings, connections, language, theme, log out",
+    "detailAll": "Applies to every screen.",
+    "detailNoSimple": "This screen looks the same in both.",
+    "setup": "Setup",
+    "shortcuts": "Keyboard shortcuts"
+  },
+  "superuser": {
+    "badge": "Superuser login",
+    "badgeAria": "Warning: DbButler logs in to {{name}} as a superuser. Show details",
+    "fix": "Open Connections",
+    "snooze": "Remind me in 7 days",
+    "snoozed": "Hidden until {{date}}.",
+    "showAgain": "Show again",
+    "snoozeFailed": "Couldn't save that: {{message}}",
+    "fleetTitle_one": "{{count}} connection logs in as a superuser",
+    "fleetTitle_other": "{{count}} connections log in as a superuser",
+    "fleetBody": "{{names}}. If DbButler's stored password ever leaked, it would give full control of those servers. Use a role with pg_monitor instead — Connections shows how."
+  },
+  "palette": {
+    "title": "Go to",
+    "placeholder": "Screen, database, table or query…",
+    "inputLabel": "Search screens, databases, tables and queries",
+    "empty": "Nothing matches “{{term}}”.",
+    "groupScreens": "Screens",
+    "groupDatabases": "Databases",
+    "groupTables": "Tables",
+    "groupQueries": "Queries",
+    "groupActions": "Actions",
+    "toggleMode": "Switch to the {{mode}} view",
+    "toggleTheme": "Switch to the {{theme}} theme",
+    "themeLight": "light",
+    "themeDark": "dark",
+    "showShortcuts": "Show keyboard shortcuts",
+    "hint": "↑ ↓ move · Enter opens · Esc closes"
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "palette": "Go to a screen, database, table or query",
+    "help": "Show this list",
+    "close": "Close a dialog, menu or popup",
+    "skip": "First Tab on a page: skip to the content",
+    "arrows": "Move inside tabs, option groups and the Go to list",
+    "note": "Shortcuts don't fire while you type in a field, except {{palette}}."
   },
   "shell": {
     "loadingConnections": "Loading connections…",

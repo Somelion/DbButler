@@ -125,7 +125,23 @@
     "connected": "Ühendatud",
     "notConnected": "Ühendamata",
     "noDatabase": "Andmebaas puudub",
-    "skipToContent": "Mine sisu juurde"
+    "skipToContent": "Mine sisu juurde",
+    "collapse": "Ahenda menüü",
+    "expand": "Laienda menüü"
+  },
+  "sections": {
+    "history": "Ajalugu",
+    "queries": "Päringud",
+    "indexes": "Indeksid",
+    "tabsLabel": "{{section}}: ekraanid"
+  },
+  "timeRange": {
+    "label": "Ajavahemik",
+    "h1": "1 tund",
+    "h6": "6 tundi",
+    "h24": "24 tundi",
+    "h168": "7 päeva",
+    "h720": "30 päeva"
   },
   "header": {
     "detailLevel": "Detailsus",
@@ -140,7 +156,49 @@
     "densityComfortable": "Mugav",
     "densityCompact": "Kompaktne",
     "account": "Konto",
-    "accountAria": "Konto: {{name}}. Keel, teema, teksti suurus, väljalogimine"
+    "accountAria": "Konto: {{name}}. Seaded, ühendused, keel, teema, väljalogimine",
+    "detailAll": "Kehtib kõigil ekraanidel.",
+    "detailNoSimple": "See ekraan näeb mõlemas ühesugune välja.",
+    "setup": "Seadistus",
+    "shortcuts": "Kiirklahvid"
+  },
+  "superuser": {
+    "badge": "Superkasutaja",
+    "badgeAria": "Hoiatus: DbButler logib andmebaasi {{name}} sisse superkasutajana. Näita üksikasju",
+    "fix": "Ava „Ühendused“",
+    "snooze": "Tuleta meelde 7 päeva pärast",
+    "snoozed": "Peidetud kuni {{date}}.",
+    "showAgain": "Näita uuesti",
+    "snoozeFailed": "Salvestamine ei õnnestunud: {{message}}",
+    "fleetTitle_one": "{{count}} ühendus logib sisse superkasutajana",
+    "fleetTitle_other": "{{count}} ühendust logivad sisse superkasutajana",
+    "fleetBody": "{{names}}. Kui DbButleri salvestatud parool kunagi lekiks, annaks see täieliku kontrolli nende serverite üle. Kasuta selle asemel pg_monitor-õigusega rolli – ekraan „Ühendused“ näitab, kuidas."
+  },
+  "palette": {
+    "title": "Mine",
+    "placeholder": "Ekraan, andmebaas, tabel või päring…",
+    "inputLabel": "Otsi ekraane, andmebaase, tabeleid ja päringuid",
+    "empty": "„{{term}}“ ei leidnud midagi.",
+    "groupScreens": "Ekraanid",
+    "groupDatabases": "Andmebaasid",
+    "groupTables": "Tabelid",
+    "groupQueries": "Päringud",
+    "groupActions": "Toimingud",
+    "toggleMode": "Lülitu vaatele „{{mode}}“",
+    "toggleTheme": "Lülitu teemale „{{theme}}“",
+    "themeLight": "hele",
+    "themeDark": "tume",
+    "showShortcuts": "Näita kiirklahve",
+    "hint": "↑ ↓ liigu · Enter avab · Esc sulgeb"
+  },
+  "shortcuts": {
+    "title": "Kiirklahvid",
+    "palette": "Mine ekraanile, andmebaasi, tabeli või päringu juurde",
+    "help": "Näita seda loendit",
+    "close": "Sulge dialoog, menüü või hüpikaken",
+    "skip": "Lehe esimene Tab: mine sisu juurde",
+    "arrows": "Liigu sakkides, valikurühmades ja „Mine“ loendis",
+    "note": "Kiirklahvid ei tööta väljale kirjutamise ajal, välja arvatud {{palette}}."
   },
   "shell": {
     "loadingConnections": "Ühenduste laadimine…",

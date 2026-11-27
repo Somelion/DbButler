@@ -5,6 +5,9 @@ import styles from "./App.module.css";
 import i18n from "./i18n";
 import NavRail from "./NavRail";
 import ScreenHeader from "./ScreenHeader";
+import SectionTabs from "./SectionTabs";
+import SuperuserBadge from "./SuperuserBadge";
+import CommandPalette, { ShortcutsDialog, useGlobalShortcuts } from "./CommandPalette";
 import TargetSwitcher from "./TargetSwitcher";
 import { ModeContext, MODE_STORAGE_KEY } from "./ModeContext";
 import { Alert, ErrorBoundary, Skeleton, usePageTitle, useToast } from "./components";
@@ -159,6 +162,11 @@ function Shell({ targets, loadError }) {
     writeStored(MODE_STORAGE_KEY, next);
   };
 
+  // UX3: "Go to" (Ctrl/⌘+K) and the "?" shortcut list.
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  useGlobalShortcuts({ paletteOpen, setPaletteOpen, setShortcutsOpen });
+
   // "Your AI analysis is ready", surfaced on whatever screen the user is on.
   // Polls the same cached query the AI Analysis screen reads, and watches
   // the cache for pending -> done transitions (a cache subscription, so the
@@ -222,6 +230,11 @@ function Shell({ targets, loadError }) {
 
   const outletContext = { targets, selectedTargetId: target?.id ?? null, setSelectedTargetId };
 
+  // The full superuser warning stays on Fleet (all of them, here) and
+  // Connections (per card); database screens get the compact header badge.
+  const superuserTargets = targets.filter((t) => t.role_is_superuser);
+  const onTargetScreen = screen.scope === "target" && target;
+
   return (
     <div className={styles.app}>
       <a href="#main-content" className={styles.skipLink}>
@@ -235,7 +248,10 @@ function Shell({ targets, loadError }) {
               title={screenTitle}
               subtitle={subtitle}
               mode={mode}
-              onModeChange={screen.showMode ? setMode : null}
+              onModeChange={setMode}
+              screenHasModes={Boolean(screen.showMode)}
+              notice={onTargetScreen && target.role_is_superuser ? <SuperuserBadge target={target} /> : null}
+              onShowShortcuts={() => setShortcutsOpen(true)}
               targetSwitcher={
                 <TargetSwitcher
                   targets={targets}
@@ -250,12 +266,13 @@ function Shell({ targets, loadError }) {
         {/* Keyed by screen, so each screen fades in on navigation. */}
         <div className={styles.content} key={screenKey ?? "none"}>
           {loadError && <Alert tone="critical">{loadError}</Alert>}
+          {onTargetScreen && screen.section && (
+            <SectionTabs section={screen.section} screenKey={screen.key} targetId={target.id} />
+          )}
           {extensionWarning && screen.scope === "target" && <Alert tone="attention">{extensionWarning}</Alert>}
-          {/* Persistent until the login changes: a superuser login is a risk
-              on every screen, not just Connections. */}
-          {screen.scope === "target" && target?.role_is_superuser && (
-            <Alert tone="attention" title={i18n.t("common:shell.superuserTitle")}>
-              {i18n.t("common:shell.superuserBody", { name: target.name, user: target.username })}
+          {screen.key === "fleet" && superuserTargets.length > 0 && (
+            <Alert tone="attention" title={i18n.t("common:superuser.fleetTitle", { count: superuserTargets.length })}>
+              {i18n.t("common:superuser.fleetBody", { names: superuserTargets.map((t) => t.name).join(", ") })}
             </Alert>
           )}
           {screen.scope === "target" && target?.read_only && (
@@ -272,6 +289,19 @@ function Shell({ targets, loadError }) {
           </ModeContext.Provider>
         </div>
       </main>
+      {paletteOpen && (
+        <CommandPalette
+          onClose={() => setPaletteOpen(false)}
+          targets={targets}
+          activeTarget={target}
+          connected={connected}
+          onSelectTarget={handleSelectTarget}
+          mode={mode}
+          setMode={setMode}
+          onShowShortcuts={() => setShortcutsOpen(true)}
+        />
+      )}
+      {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
     </div>
   );
 }

@@ -1,0 +1,50 @@
+/* Section tabs (UX3): an underlined tab row under the top bar. Scrolls
+   sideways inside itself on a narrow window instead of widening the page. */
+.tabs {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--border);
+}
+
+.list {
+  display: flex;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: var(--control-height);
+  padding: 0 var(--space-md);
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+}
+
+.tab:hover {
+  color: var(--text);
+  background: var(--surface-sunken);
+}
+
+.current,
+.current:hover {
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+  border-bottom-color: var(--accent);
+  background: none;
+}
+
+@media (forced-colors: active) {
+  .current {
+    border-bottom-color: Highlight;
+  }
+}

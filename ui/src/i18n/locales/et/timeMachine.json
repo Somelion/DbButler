@@ -21,12 +21,6 @@
       "error": "Kontroll ebaõnnestus"
     }
   },
-  "ranges": {
-    "1h": "1 t",
-    "6h": "6 t",
-    "24h": "24 t",
-    "7d": "7 p"
-  },
   "duration": {
     "seconds": "{{s}} s",
     "minutes": "{{m}} min {{s}} s",

@@ -5,13 +5,20 @@ import { api } from "./api";
 import { formatBytes, formatMs } from "./format";
 import { targetKey } from "./queryClient";
 import TrendChart from "./TrendChart";
-import { Alert, CopyButton, Dialog, PlanViewerFrame, SegmentedControl, Skeleton, Stat } from "./components";
+import {
+  Alert,
+  CopyButton,
+  Dialog,
+  PlanViewerFrame,
+  Skeleton,
+  Stat,
+  TimeRangePicker,
+  pickTimeRange,
+  rememberTimeRange,
+} from "./components";
 import styles from "./QueryDetail.module.css";
 
-const RANGE_OPTIONS = [
-  { value: 24, labelKey: "detail.range.h24" },
-  { value: 24 * 7, labelKey: "detail.range.d7" },
-];
+const RANGE_HOURS = [24, 24 * 7];
 const DEFAULT_HOURS = 24 * 7;
 
 const blocksToBytes = (blocks, blockSize) => (blocks == null ? null : blocks * (blockSize || 8192));
@@ -78,7 +85,8 @@ function LogPlans({ targetId, queryid }) {
 // the view can be shared.
 export default function QueryDetail({ targetId, queryid, onClose, onExplain, onAnalyzeWithAi }) {
   const { t } = useTranslation("queries");
-  const [hours, setHours] = useState(DEFAULT_HOURS);
+  // Starts on the range last used for this database (UX3), within 24 h / 7 days.
+  const [hours, setHours] = useState(() => pickTimeRange(null, targetId, RANGE_HOURS, DEFAULT_HOURS));
 
   const { data, error, isPending } = useQuery({
     queryKey: targetKey(targetId, "query-detail", queryid, hours),
@@ -180,12 +188,14 @@ export default function QueryDetail({ targetId, queryid, onClose, onExplain, onA
               <h3 id="query-detail-history" className={styles.groupTitle}>
                 {t("detail.history")}
               </h3>
-              <SegmentedControl
-                label={t("detail.range.label")}
+              <TimeRangePicker
                 size="sm"
-                options={RANGE_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
+                options={RANGE_HOURS}
                 value={hours}
-                onChange={setHours}
+                onChange={(value) => {
+                  rememberTimeRange(targetId, value);
+                  setHours(value);
+                }}
               />
             </div>
             {!data.tracked ? (

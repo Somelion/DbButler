@@ -1,10 +1,4 @@
 {
-  "range": {
-    "label": "Ajavahemik",
-    "h24": "24 tundi",
-    "d7": "7 päeva",
-    "d30": "30 päeva"
-  },
   "tableMetric": {
     "label": "Tabeli mõõdik",
     "deadPct": "Surnud ridu %",

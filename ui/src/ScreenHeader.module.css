@@ -35,10 +35,14 @@
   }
 }
 
+/* Wraps onto a second line rather than pushing the page sideways on a
+   narrow window or at 200% zoom (UX3, F17). */
 .controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-10);
-  flex-shrink: 0;
+  min-width: 0;
   margin-left: auto;
 }

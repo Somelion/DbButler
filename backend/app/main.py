@@ -41,6 +41,7 @@ from app.routers.maintenance import router as maintenance_router
 from app.routers.maintenance_windows import router as maintenance_windows_router
 from app.routers.mcp import router as mcp_router
 from app.routers.metrics import router as metrics_router
+from app.routers.notices import router as notices_router
 from app.routers.pgbouncer import router as pgbouncer_router
 from app.routers.plan_regressions import router as plan_regressions_router
 from app.routers.pre_upgrade_advisor import router as pre_upgrade_advisor_router
@@ -156,6 +157,7 @@ app.include_router(ddl_lint_router, dependencies=_AUTH)
 app.include_router(reports_router, dependencies=_AUTH)
 app.include_router(integrations_router, dependencies=_AUTH)
 app.include_router(features_router, dependencies=_AUTH)
+app.include_router(notices_router, dependencies=_AUTH)
 
 # The machine integrations carry their own, narrower tokens instead of
 # AUTH_TOKEN (app/auth.py): MCP_TOKEN for the AI agent endpoint,

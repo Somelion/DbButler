@@ -357,6 +357,12 @@ RETENTION_RULES: list[tuple[str, str, int]] = [
         "OR last_seen_at < now() - (%(days)s * interval '1 day')",
         SESSION_RETENTION_DAYS,
     ),
+    # "Remind me later" on a warning (UX3): useless once it has run out.
+    (
+        "notice_snoozes",
+        "DELETE FROM notice_snoozes WHERE until < now() - (%(days)s * interval '1 day')",
+        RETENTION_DAYS,
+    ),
     (
         "hardware_profiles",
         "DELETE FROM hardware_profiles WHERE id IN ("

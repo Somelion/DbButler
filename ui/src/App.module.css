@@ -84,6 +84,12 @@
   transform: none;
 }
 
+/* Icon-only navigation rail, chosen by the user (UX3, theme.jsx). A narrow
+   window forces it below. */
+:global(html[data-nav="collapsed"]) .app {
+  grid-template-columns: 60px minmax(0, 1fr);
+}
+
 @media (max-width: 900px) {
   .app {
     grid-template-columns: 60px minmax(0, 1fr);

@@ -50,6 +50,11 @@ EXPLAIN, NOT VALID, lock_timeout …); setting, column, role and function names
 | Settings | Seaded |
 | Diagnose now | Diagnoosi kohe |
 | Monitor / Analyze / Advise / Configure (nav groups) | Jälgi / Analüüsi / Soovita / Seadista |
+| History / Queries / Indexes (nav sections, UX3) | Ajalugu / Päringud / Indeksid |
+| Setup (account menu: Connections, Settings, Users, Audit log) | Seadistus |
+| Go to (Ctrl+K palette) | Mine |
+| Keyboard shortcuts | Kiirklahvid |
+| Time range: 1 hour · 6 hours · 24 hours · 7 days · 30 days (one wording on every screen, never "24h"/"7d") | Ajavahemik: 1 tund · 6 tundi · 24 tundi · 7 päeva · 30 päeva |
 
 ## Terms
 | English | Eesti |

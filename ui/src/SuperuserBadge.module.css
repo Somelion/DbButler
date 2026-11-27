@@ -1,0 +1,68 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: var(--control-height-sm);
+  min-width: var(--control-height-sm);
+  justify-content: center;
+  padding: 0 var(--space-sm);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--tone-text);
+  background: var(--tone-bg);
+  border: 1px solid var(--tone-border);
+  border-radius: var(--radius-pill);
+}
+
+.badge:hover {
+  border-color: var(--tone-solid);
+}
+
+/* Put off by this user: icon only, muted, but still reachable. */
+.quiet {
+  color: var(--text-muted);
+  background: transparent;
+  border-color: var(--border);
+}
+
+.text {
+  white-space: nowrap;
+}
+
+.panel {
+  width: min(360px, calc(100vw - 32px));
+  gap: var(--space-sm);
+  padding: var(--space-md);
+}
+
+.title {
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+}
+
+.body {
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-normal, 1.5);
+  color: var(--text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  padding-top: var(--space-xs);
+}
+
+/* Narrow windows: the icon carries it; the aria-label keeps the words. */
+@media (max-width: 900px) {
+  .text {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .badge {
+    border-color: CanvasText;
+  }
+}

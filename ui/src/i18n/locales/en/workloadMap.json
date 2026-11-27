@@ -28,11 +28,6 @@
     "attention": "Needs attention",
     "none": "No open findings"
   },
-  "ranges": {
-    "24": "24h",
-    "168": "7d",
-    "720": "30d"
-  },
   "rangeLabels": {
     "24": "24 hours",
     "168": "7 days",
@@ -86,7 +81,6 @@
     "placeholder": "Find a table…"
   },
   "toolbar": {
-    "timeRange": "Time range",
     "view": "View",
     "colorBy": "Colour tables by",
     "fullScreen": "Full screen",

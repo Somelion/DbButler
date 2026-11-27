@@ -28,11 +28,6 @@
     "attention": "Vajab tähelepanu",
     "none": "Avatud leide pole"
   },
-  "ranges": {
-    "24": "24 t",
-    "168": "7 p",
-    "720": "30 p"
-  },
   "rangeLabels": {
     "24": "24 tundi",
     "168": "7 päeva",
@@ -86,7 +81,6 @@
     "placeholder": "Otsi tabelit…"
   },
   "toolbar": {
-    "timeRange": "Ajavahemik",
     "view": "Vaade",
     "colorBy": "Tabelite värv",
     "fullScreen": "Täisekraan",

@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-// UX smoke test (UX2). Read-only: it logs in, follows every link in the
-// navigation rail and measures each screen — it never clicks an action.
+// UX smoke test (UX2, UX3). Read-only: it logs in, visits every screen (the
+// navigation rail, section tabs and the account menu's Setup links) and
+// measures each one — it never clicks an action. UX3 adds the keyboard
+// (Ctrl+K, ?) and layout (rail height, narrow windows) checks.
 //
 // Per screen:
 //   - the browser tab title is screen-specific (UX1, WCAG 2.4.2)
@@ -90,33 +92,46 @@ function probe() {
   };
 }
 
-test("every screen: title, no crash, UX thresholds", async ({ page }) => {
-  // English UI and the default (comfortable) density, whatever the browser says.
+// English UI, default density and an expanded rail, whatever the browser says.
+async function login(page) {
   await page.addInitScript(() => {
     try {
       localStorage.setItem("dbbutler.language", "en");
       localStorage.removeItem("dbbutler.density");
+      localStorage.removeItem("dbbutler.nav");
     } catch {
       /* storage blocked */
     }
   });
-
   await page.goto("/");
   await page.getByLabel("Username").fill(USER);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("navigation", { name: /./ })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+}
 
-  const hrefs = await page.locator("nav a[href]").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
-  expect(hrefs.length).toBeGreaterThan(5);
+test("every screen: title, no crash, UX thresholds", async ({ page }) => {
+  await login(page);
+
+  // Every screen: the rail's entries, the section tabs found on the way
+  // (History, Queries, Indexes — UX3) and the Setup links in the account
+  // menu.
+  const hrefsIn = (locator) => locator.evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+  const queue = await hrefsIn(page.getByRole("navigation", { name: "Main" }).locator("a[href]"));
+  expect(queue.length).toBeGreaterThan(5);
+  await page.getByRole("button", { name: /^Account:/ }).click();
+  queue.push(...(await hrefsIn(page.getByRole("group", { name: "Account" }).locator("a[href]"))));
+  await page.keyboard.press("Escape");
 
   const titles = new Map();
-  for (const href of hrefs) {
+  for (let i = 0; i < queue.length; i += 1) {
+    const href = queue[i];
+    if (queue.indexOf(href) !== i) continue;
     const screen = href.replace(/^\/t\/[^/]+/, "");
     await test.step(screen, async () => {
-      await page.locator(`nav a[href="${href}"]`).click();
-      await expect(page).toHaveURL(new RegExp(`${href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+      await page.goto(href);
       await expect(page.locator("main h1")).toBeVisible();
+      for (const tab of await hrefsIn(page.locator("main nav a[href]"))) if (!queue.includes(tab)) queue.push(tab);
       await page.waitForLoadState("networkidle").catch(() => {});
 
       const heading = (await page.locator("main h1").first().textContent()).trim();
@@ -139,4 +154,46 @@ test("every screen: title, no crash, UX thresholds", async ({ page }) => {
       }
     });
   }
+});
+
+// UX3: Ctrl+K reaches a screen in a few keys; "?" lists the shortcuts.
+test("keyboard: Go to palette and shortcut list", async ({ page }) => {
+  await login(page);
+  await page.locator("main h1").click(); // focus the page, not a field
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Go to" });
+  await expect(palette).toBeVisible();
+  await page.keyboard.type("tr");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/trends/);
+  await expect(palette).toHaveCount(0);
+
+  await page.locator("main h1").click();
+  await page.keyboard.press("Shift+?");
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toHaveCount(0);
+});
+
+// UX3 (F10, F17): the rail fits a 768px-high window without scrolling, and
+// the page chrome never scrolls sideways at 1024px or at 200% zoom on a
+// 1280px screen (640 CSS px). Tables may scroll inside their own box.
+test("layout: rail height and narrow windows", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await login(page);
+  const rail = page.getByRole("navigation", { name: "Main" });
+  const overflow = await rail.evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(overflow, "navigation rail scrolls at 768px height").toBeLessThanOrEqual(0);
+
+  for (const width of [1280, 1024, 640]) {
+    await page.setViewportSize({ width, height: 800 });
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect.soft(sideways, `horizontal page scroll at ${width}px`).toBeLessThanOrEqual(0);
+  }
+
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByRole("button", { name: "Collapse navigation" }).click();
+  await expect(page.getByRole("button", { name: "Collapse navigation" })).toHaveAttribute("aria-pressed", "true");
+  const railWidth = await rail.evaluate((el) => el.getBoundingClientRect().width);
+  expect(railWidth).toBeLessThanOrEqual(64);
 });
