@@ -4,7 +4,7 @@ import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import styles from "./NavRail.module.css";
 import { StatusDot } from "./components";
 import { roleAtLeast, useCurrentUser } from "./CurrentUser";
-import { NAV_GROUPS, navEntries, screenPath, useCurrentScreen } from "./routes";
+import { NAV_GROUPS, navEntries, screenAvailable, screenPath, useCurrentScreen } from "./routes";
 import { useTheme } from "./theme";
 
 // Per-database screens link to the selected database and are disabled
@@ -69,9 +69,13 @@ export default function NavRail({ connected, activeTarget, badges = {} }) {
               }))
               .filter((entry) => entry.screens.length > 0)
               .map((entry) => {
-                const first = entry.screens[0];
+                // While the database can't be reached, a section opens on
+                // its first screen that works from collected history.
+                const first = entry.screens.find((s) => screenAvailable(s, activeTarget)) ?? entry.screens[0];
                 const label = entry.section ? t(`sections.${entry.section}`) : t(`screens.${first.key}`);
-                const disabled = first.scope === "target" && !connected;
+                const disabled = first.scope === "target" && !activeTarget;
+                // Reachable, but shows "needs a live connection" for now.
+                const offline = !disabled && !screenAvailable(first, activeTarget);
                 const badge = badges[entry.key] > 0 ? badges[entry.key] : null;
                 // A section is current on any of its screens, not only the
                 // one its link points to.
@@ -80,6 +84,7 @@ export default function NavRail({ connected, activeTarget, badges = {} }) {
                   <>
                     <entry.icon size={16} className={styles.icon} aria-hidden="true" />
                     <span className={styles.label}>{label}</span>
+                    {offline && <span className="sr-only">, {t("nav.needsConnection")}</span>}
                     {badge && (
                       <span className={styles.badge}>
                         {badge}
@@ -97,9 +102,14 @@ export default function NavRail({ connected, activeTarget, badges = {} }) {
                     ) : (
                       <Link
                         to={screenPath(first.key, activeTarget?.id)}
-                        className={`${styles.item} ${current ? styles.active : ""}`}
+                        className={`${styles.item} ${current ? styles.active : ""} ${offline ? styles.offline : ""}`}
                         aria-current={current ? "page" : undefined}
-                        title={entry.section ? `${label}: ${entry.screens.map((s) => t(`screens.${s.key}`)).join(", ")}` : label}
+                        title={[
+                          entry.section ? `${label}: ${entry.screens.map((s) => t(`screens.${s.key}`)).join(", ")}` : label,
+                          offline && t("nav.needsConnection"),
+                        ]
+                          .filter(Boolean)
+                          .join(" — ")}
                       >
                         {content}
                       </Link>

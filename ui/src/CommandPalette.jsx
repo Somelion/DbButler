@@ -8,7 +8,7 @@ import { api } from "./api";
 import { Dialog } from "./components";
 import { roleAtLeast, useCurrentUser } from "./CurrentUser";
 import { targetKey } from "./queryClient";
-import { SCREENS, screenPath } from "./routes";
+import { SCREENS, screenAvailable, screenPath } from "./routes";
 import { useTheme } from "./theme";
 
 // UX3 (F10, F19): "Go to" — Ctrl+K (⌘K on a Mac) from anywhere, a few
@@ -99,7 +99,8 @@ export default function CommandPalette({ onClose, targets, activeTarget, connect
   const queriesQuery = useQuery({
     queryKey: targetKey(targetId, "query-history-summary"),
     queryFn: ({ signal }) => api.getQueryHistorySummary(targetId, { signal }),
-    enabled: connected && searching,
+    // Collected history: available while the database can't be reached too.
+    enabled: Boolean(targetId) && searching,
     staleTime: 60_000,
   });
 
@@ -108,7 +109,7 @@ export default function CommandPalette({ onClose, targets, activeTarget, connect
     const list = [];
     for (const screen of SCREENS) {
       if (screen.role && !roleAtLeast(role, screen.role)) continue;
-      if (screen.scope === "target" && !connected) continue;
+      if (!screenAvailable(screen, activeTarget)) continue;
       list.push({
         id: `screen:${screen.key}`,
         kind: t("palette.groupScreens"),
@@ -179,7 +180,7 @@ export default function CommandPalette({ onClose, targets, activeTarget, connect
       });
     }
     return list;
-  }, [session, connected, targets, targetId, mode, theme, tablesQuery.data, queriesQuery.data, t, navigate, onSelectTarget, setMode, setTheme, onShowShortcuts]);
+  }, [session, activeTarget, targets, targetId, mode, theme, tablesQuery.data, queriesQuery.data, t, navigate, onSelectTarget, setMode, setTheme, onShowShortcuts]);
 
   const results = useMemo(() => {
     const needle = term.trim().toLowerCase();
@@ -227,7 +228,7 @@ export default function CommandPalette({ onClose, targets, activeTarget, connect
   };
 
   const optionId = (item) => `${listId}-${item.id.replace(/[^A-Za-z0-9_-]/g, "_")}`;
-  const loading = searching && connected && (tablesQuery.isFetching || queriesQuery.isFetching);
+  const loading = searching && (tablesQuery.isFetching || queriesQuery.isFetching);
 
   return (
     <Dialog open onClose={onClose} title={t("palette.title")} initialFocusRef={inputRef} className={styles.dialog}>

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams } from "react-router";
+import { Link, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import styles from "./App.module.css";
 import i18n from "./i18n";
@@ -10,9 +10,10 @@ import SuperuserBadge from "./SuperuserBadge";
 import CommandPalette, { ShortcutsDialog, useGlobalShortcuts } from "./CommandPalette";
 import TargetSwitcher from "./TargetSwitcher";
 import { ModeContext, MODE_STORAGE_KEY } from "./ModeContext";
-import { Alert, ErrorBoundary, Skeleton, usePageTitle, useToast } from "./components";
+import { Unplug } from "lucide-react";
+import { Alert, EmptyState, ErrorBoundary, Skeleton, usePageTitle, useToast } from "./components";
 import { TARGETS_KEY, extensionStatusQuery, queryAnalysesQuery, useTargets } from "./queries";
-import { SCREEN_BY_KEY, screenPath, useCurrentScreen } from "./routes";
+import { HISTORY_SCREENS, SCREEN_BY_KEY, screenAvailable, screenPath, useCurrentScreen } from "./routes";
 import ConnectionsScreen from "./ConnectionsScreen";
 import DashboardScreen from "./DashboardScreen";
 import ActivityScreen from "./ActivityScreen";
@@ -214,13 +215,12 @@ function Shell({ targets, loadError }) {
       : null;
 
   // Switching database keeps you on the same screen when you're on a
-  // per-database one; a database that isn't connected goes to Connections,
-  // where its card shows the failure and a Retest button.
+  // per-database one — also for a database DbButler can't reach right now:
+  // its history screens still work, and the others say they need a live
+  // connection (NeedsConnection below).
   const handleSelectTarget = (id) => {
     setSelectedTargetId(id);
-    const next = targets.find((t) => t.id === id);
-    if (!next?.last_test_ok) navigate("/connections");
-    else if (screen.scope === "target") navigate(screenPath(screen.key, id));
+    if (screen.scope === "target") navigate(screenPath(screen.key, id));
   };
 
   const subtitle =
@@ -277,6 +277,7 @@ function Shell({ targets, loadError }) {
           {onTargetScreen && screen.section && (
             <SectionTabs section={screen.section} screenKey={screen.key} targetId={target.id} />
           )}
+          {onTargetScreen && !connected && <OfflineBanner target={target} />}
           {extensionWarning && screen.scope === "target" && <Alert tone="attention">{extensionWarning}</Alert>}
           {screen.key === "fleet" && superuserTargets.length > 0 && (
             <Alert tone="attention" title={i18n.t("common:superuser.fleetTitle", { count: superuserTargets.length })}>
@@ -327,19 +328,72 @@ function HomeRedirect() {
   const targets = useTargets().data ?? [];
   const stored = readStored(ACTIVE_TARGET_STORAGE_KEY);
   const landing = targets.find((t) => t.id === stored) ?? targets[0];
-  if (landing?.last_test_ok) return <Navigate to={screenPath("dashboard", landing.id)} replace />;
-  return <Navigate to="/connections" replace />;
+  if (!landing) return <Navigate to="/connections" replace />;
+  // A database DbButler can't reach opens on its collected history.
+  const first = landing.last_test_ok ? "dashboard" : HISTORY_SCREENS[0].key;
+  return <Navigate to={screenPath(first, landing.id)} replace />;
 }
 
-// /t/:targetId — guards the per-database screens: an unknown id or a
-// database that isn't connected goes to Connections instead.
+// /t/:targetId — guards the per-database screens: an unknown id goes to
+// Connections. A database that can't be reached right now is still let in:
+// its history screens work, and TargetScreen explains the rest.
 function TargetRoute() {
   const { targetId } = useParams();
   const parent = useOutletContext();
   const targets = useTargets().data ?? [];
   const target = targets.find((t) => t.id === targetId);
-  if (!target || !target.last_test_ok) return <Navigate to="/connections" replace />;
+  if (!target) return <Navigate to="/connections" replace />;
   return <Outlet context={{ ...parent, target }} />;
+}
+
+// Above every per-database screen while DbButler can't reach the database:
+// what's wrong, that what you see is collected history, and where to fix it.
+function OfflineBanner({ target }) {
+  const navigate = useNavigate();
+  const neverConnected = target.last_test_ok == null;
+  const checked = target.last_test_at ? new Date(target.last_test_at).toLocaleString(i18n.language) : null;
+  return (
+    <Alert
+      tone="attention"
+      title={i18n.t(neverConnected ? "common:offline.titleNever" : "common:offline.title", { name: target.name })}
+    >
+      <p>{i18n.t("common:offline.body")}</p>
+      {!neverConnected && (target.last_test_message || checked) && (
+        <p>
+          {checked && i18n.t("common:offline.lastCheck", { time: checked })} {target.last_test_message}
+        </p>
+      )}
+      <button type="button" className="button-link" onClick={() => navigate("/connections")}>
+        {i18n.t("common:offline.openConnections")}
+      </button>
+    </Alert>
+  );
+}
+
+// In place of a screen that needs live data while the database can't be
+// reached: says so and offers the screens that work from history.
+function NeedsConnection({ target, screen }) {
+  const screenName = i18n.t(`common:screens.${screen.key}`);
+  return (
+    <EmptyState
+      icon={Unplug}
+      title={i18n.t("common:offline.screenTitle", { screen: screenName, name: target.name })}
+      action={
+        <ul className={styles.historyLinks}>
+          {HISTORY_SCREENS.map((s) => (
+            <li key={s.key}>
+              <Link to={screenPath(s.key, target.id)} className="button-secondary button-sm">
+                <s.icon size={14} aria-hidden="true" />
+                {i18n.t(`common:screens.${s.key}`)}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      }
+    >
+      {i18n.t("common:offline.screenBody")}
+    </EmptyState>
+  );
 }
 
 // Unknown screen under /t/:targetId (typo, old bookmark). Absolute target:
@@ -354,6 +408,9 @@ function TargetFallback() {
 // database remounts it with fresh local state.
 function TargetScreen({ component: Screen }) {
   const { target } = useOutletContext();
+  const { screenKey } = useCurrentScreen();
+  const screen = SCREEN_BY_KEY[screenKey];
+  if (screen && !screenAvailable(screen, target)) return <NeedsConnection target={target} screen={screen} />;
   return <Screen key={target.id} targetId={target.id} target={target} />;
 }
 

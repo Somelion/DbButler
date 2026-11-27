@@ -26,8 +26,11 @@ import {
 } from "lucide-react";
 
 // Every screen, in nav order. `scope: "target"` screens live under
-// /t/:targetId/<key> and need a connected database; "global" ones are
-// /<key>. `showMode` marks a screen that has both a Simple and an Advanced
+// /t/:targetId/<key>; "global" ones are /<key>. `history: true` marks a
+// per-database screen that reads only what DbButler has already collected
+// (its own store), so it still works while the database can't be reached;
+// the others need a live connection and say so instead (NeedsConnection in
+// App.jsx). `showMode` marks a screen that has both a Simple and an Advanced
 // view. `role` (Sprint 16) hides a screen from users below that role.
 // `section` (UX3) puts the screen under one navigation entry with its
 // siblings, shown as tabs at the top of the page (SECTIONS below). The
@@ -38,10 +41,34 @@ export const SCREENS = [
   { key: "fleet", label: "Fleet", group: "monitor", icon: Server, scope: "global" },
   { key: "dashboard", label: "Dashboard", group: "monitor", icon: LayoutDashboard, scope: "target", showMode: true },
   { key: "activity", label: "Activity", group: "monitor", icon: Activity, scope: "target", showMode: true },
-  { key: "trends", label: "Trends", group: "monitor", icon: ChartLine, scope: "target", section: "history" },
-  { key: "time-machine", label: "Time Machine", group: "monitor", icon: Rewind, scope: "target", section: "history" },
-  { key: "reports", label: "Weekly Reports", group: "monitor", icon: FileText, scope: "target", section: "history" },
-  { key: "workload-map", label: "Workload Map", group: "analyze", icon: Network, scope: "target" },
+  {
+    key: "trends",
+    label: "Trends",
+    group: "monitor",
+    icon: ChartLine,
+    scope: "target",
+    section: "history",
+    history: true,
+  },
+  {
+    key: "time-machine",
+    label: "Time Machine",
+    group: "monitor",
+    icon: Rewind,
+    scope: "target",
+    section: "history",
+    history: true,
+  },
+  {
+    key: "reports",
+    label: "Weekly Reports",
+    group: "monitor",
+    icon: FileText,
+    scope: "target",
+    section: "history",
+    history: true,
+  },
+  { key: "workload-map", label: "Workload Map", group: "analyze", icon: Network, scope: "target", history: true },
   { key: "table-health", label: "Table Health", group: "analyze", icon: HeartPulse, scope: "target", showMode: true },
   {
     key: "query-intelligence",
@@ -52,7 +79,15 @@ export const SCREENS = [
     showMode: true,
     section: "queries",
   },
-  { key: "query-history", label: "Query History", group: "analyze", icon: History, scope: "target", section: "queries" },
+  {
+    key: "query-history",
+    label: "Query History",
+    group: "analyze",
+    icon: History,
+    scope: "target",
+    section: "queries",
+    history: true,
+  },
   {
     key: "plan-regressions",
     label: "Plan Regressions",
@@ -61,8 +96,9 @@ export const SCREENS = [
     scope: "target",
     showMode: true,
     section: "queries",
+    history: true,
   },
-  { key: "ai-analysis", label: "AI Analysis", group: "analyze", icon: Sparkles, scope: "target" },
+  { key: "ai-analysis", label: "AI Analysis", group: "analyze", icon: Sparkles, scope: "target", history: true },
   { key: "advisor", label: "Advisor", group: "advise", icon: Lightbulb, scope: "target", showMode: true },
   { key: "what-if", label: "What-if Indexes", group: "advise", icon: Calculator, scope: "target", section: "indexes" },
   { key: "migration-lint", label: "Migration Linter", group: "advise", icon: FileCode, scope: "target" },
@@ -82,7 +118,7 @@ export const SCREENS = [
     scope: "target",
     section: "indexes",
   },
-  { key: "archive", label: "Archive", group: "advise", icon: Archive, scope: "target", showMode: true },
+  { key: "archive", label: "Archive", group: "advise", icon: Archive, scope: "target", showMode: true, history: true },
   { key: "connections", label: "Connections", group: "configure", icon: Database, scope: "global" },
   { key: "settings", label: "Settings", group: "configure", icon: Settings, scope: "global" },
   { key: "users", label: "Users", group: "configure", icon: Users, scope: "global", role: "admin" },
@@ -124,6 +160,15 @@ export function navEntries(groupKey) {
 }
 
 export const SCREEN_BY_KEY = Object.fromEntries(SCREENS.map((s) => [s.key, s]));
+
+// The per-database screens that work from collected history alone.
+export const HISTORY_SCREENS = SCREENS.filter((s) => s.history);
+
+// Can this screen show something for this database right now? Global
+// screens always; history screens whenever the database exists; the rest
+// only while DbButler can reach it.
+export const screenAvailable = (screen, target) =>
+  screen.scope !== "target" || (Boolean(target) && (Boolean(target.last_test_ok) || Boolean(screen.history)));
 
 // URL of a screen. `sub` is an optional extra path segment (the Advisor
 // tab); `search` an optional query string object.

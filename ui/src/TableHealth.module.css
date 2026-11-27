@@ -88,26 +88,27 @@
   vertical-align: bottom;
 }
 
-/* The name's "_"-parts each on their own line (TableName in the .jsx). */
-/* One line per name (Sprint 10), cut with an ellipsis past ~32 characters;
-   the full schema.name is in the tooltip. */
+/* The name's "_"-parts each on their own line (TableName in the .jsx), so
+   the name column stays narrow. The chevron lines up with the first line. */
 .nameButton {
-  align-items: center;
+  align-items: flex-start;
   max-width: 100%;
+  text-align: left;
 }
 
 .nameChevron {
-  margin-top: 0;
+  margin-top: 0.2em;
 }
 
+/* min-content: as wide as the longest "_"-part, breaking only at the <wbr>
+   after each "_". white-space: normal undoes the table cell's nowrap, which
+   would otherwise ignore the break points. No overflow-wrap: "anywhere"
+   counts every letter as a break point when sizing min-content, which put
+   one letter per line. */
 .tableName {
   display: inline-block;
-  min-width: 12ch;
-  max-width: 32ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: bottom;
+  width: min-content;
+  white-space: normal;
 }
 
 .nowrap {

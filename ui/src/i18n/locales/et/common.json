@@ -127,7 +127,17 @@
     "noDatabase": "Andmebaas puudub",
     "skipToContent": "Mine sisu juurde",
     "collapse": "Ahenda menüü",
-    "expand": "Laienda menüü"
+    "expand": "Laienda menüü",
+    "needsConnection": "vajab andmebaasiühendust"
+  },
+  "offline": {
+    "title": "DbButler ei saa praegu andmebaasiga {{name}} ühendust",
+    "titleNever": "DbButler pole andmebaasiga {{name}} veel ühendust saanud",
+    "body": "Näed ajalugu, mille DbButler kogus ajal, kui andmebaas oli kättesaadav. Ekraanid, mis vajavad reaalajas andmeid, pole kättesaadavad enne, kui ühendus taastub; see leht uueneb siis ise.",
+    "lastCheck": "Viimane kontroll {{time}}:",
+    "openConnections": "Kontrolli ühendust",
+    "screenTitle": "Ekraan „{{screen}}“ vajab ühendust andmebaasiga {{name}}",
+    "screenBody": "See loeb andmeid otse andmebaasist, aga DbButler ei saa sellega praegu ühendust. Need ekraanid näitavad seni kogutud ajalugu:"
   },
   "sections": {
     "history": "Ajalugu",

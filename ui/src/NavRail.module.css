@@ -143,6 +143,12 @@
   cursor: default;
 }
 
+/* Needs a live connection the database doesn't have right now: still a
+   link (the screen explains and points to the history screens), but quiet. */
+.offline:not(.active) {
+  color: var(--text-muted);
+}
+
 .icon {
   flex-shrink: 0;
   color: var(--text-muted);

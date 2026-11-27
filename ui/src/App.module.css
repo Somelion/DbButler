@@ -65,6 +65,24 @@
   }
 }
 
+/* NeedsConnection: links to the screens that work from history. */
+.historyLinks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.historyLinks a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  text-decoration: none;
+}
+
 /* First Tab stop on every page; jumps past the nav rail. */
 .skipLink {
   position: absolute;

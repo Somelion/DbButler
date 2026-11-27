@@ -127,7 +127,17 @@
     "noDatabase": "No database",
     "skipToContent": "Skip to content",
     "collapse": "Collapse navigation",
-    "expand": "Expand navigation"
+    "expand": "Expand navigation",
+    "needsConnection": "needs a live connection"
+  },
+  "offline": {
+    "title": "DbButler can't reach {{name}} right now",
+    "titleNever": "DbButler hasn't connected to {{name}} yet",
+    "body": "You're seeing the history DbButler collected while the database was reachable. Screens that need live data are unavailable until the connection is back; this page updates by itself when it is.",
+    "lastCheck": "Last check {{time}}:",
+    "openConnections": "Check the connection",
+    "screenTitle": "{{screen}} needs a live connection to {{name}}",
+    "screenBody": "It reads the database directly, and DbButler can't reach it right now. These screens show the history collected so far:"
   },
   "sections": {
     "history": "History",

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -646,13 +646,25 @@ const ROW_ACTIONS = [
 // in the cell's tooltip.
 const COMPACT_NUMBER = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 
-// A table name on one line (Sprint 10: breaking at every "_" wrapped names
-// onto three lines). A name longer than the column is cut with an ellipsis;
-// the full schema.name is in the tooltip and the copied text.
+// A table name with one line per "_"-separated part (order_line_items →
+// order_ / line_ / items), so the name column stays narrow and the other
+// columns fit on screen. The breaks are only break opportunities (<wbr>):
+// copying the name gives it back whole. The full schema.name is in the
+// tooltip.
 function TableName({ name, fullName }) {
+  const parts = name.split("_");
   return (
     <span className={styles.tableName} title={fullName}>
-      {name}
+      {parts.map((part, index) => (
+        <Fragment key={index}>
+          {part}
+          {index < parts.length - 1 && (
+            <>
+              _<wbr />
+            </>
+          )}
+        </Fragment>
+      ))}
     </span>
   );
 }
