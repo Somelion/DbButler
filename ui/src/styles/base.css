@@ -73,11 +73,18 @@ textarea {
   font-family: var(--font-mono);
   font-size: var(--font-size-md);
   color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: var(--space-8) var(--space-10);
+  /* --border-control, not --border: the outline is what shows an empty
+     field is there, so it needs 3:1 (WCAG 1.4.11). */
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  padding: var(--space-sm) var(--space-md);
+  min-height: var(--control-height);
   background: var(--input-bg);
   width: 100%;
+}
+
+textarea {
+  min-height: calc(var(--control-height) * 2);
 }
 
 select {
@@ -93,8 +100,8 @@ button {
   font-family: inherit;
   font-size: var(--font-size-md);
   font-weight: var(--weight-semibold);
-  border-radius: var(--radius-md);
-  padding: var(--space-10) var(--space-18);
+  border-radius: var(--radius-control);
+  padding: var(--space-sm) var(--space-lg);
   cursor: pointer;
   border: none;
   color: inherit;
@@ -140,10 +147,17 @@ button:disabled {
   background: var(--critical-bg);
 }
 
-/* Text-only action ("Select all", "Show more"). */
+/* Text-only action ("Select all", "Show more"). Looks like a link, but its
+   hit area is at least --hit-min tall (WCAG 2.5.8) without growing visually:
+   the padding is cancelled by an equal negative margin. */
 .button-link {
-  padding: 0;
-  border-radius: var(--radius-xs);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: var(--hit-min);
+  padding: 0 var(--space-hair);
+  margin: calc((1lh - var(--hit-min)) / 2) calc(-1 * var(--space-hair));
+  border-radius: var(--radius-control);
   font-size: var(--font-size-xs);
   font-weight: var(--weight-semibold);
   color: var(--accent);
@@ -156,9 +170,10 @@ button:disabled {
 
 /* Size modifier, combines with any of the above. */
 .button-sm {
-  padding: var(--space-4) var(--space-10);
+  padding: var(--space-xs) var(--space-md);
+  min-height: var(--control-height-sm);
   font-size: var(--font-size-xs);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
 }
 
 /* Square icon-only button; always give it an aria-label. */
@@ -166,10 +181,12 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: var(--space-6);
+  min-width: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+  padding: var(--space-xs);
   color: var(--text-secondary);
   background: transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
 }
 
 .button-icon:hover:not(:disabled) {
@@ -183,7 +200,15 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-6);
+  gap: var(--space-sm);
+  min-height: var(--control-height);
+}
+
+/* .button-sm is declared above, so re-assert its smaller minimum here. */
+.button-primary.button-sm,
+.button-secondary.button-sm,
+.button-danger.button-sm {
+  min-height: var(--control-height-sm);
 }
 
 /* The same classes on a <Link>/<a> (navigation styled as a button): match
@@ -191,19 +216,33 @@ button:disabled {
 a.button-primary,
 a.button-secondary,
 a.button-danger {
-  padding: var(--space-10) var(--space-18);
+  padding: var(--space-sm) var(--space-lg);
   font-size: var(--font-size-md);
   font-weight: var(--weight-semibold);
   text-decoration: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
 }
 
 a.button-primary.button-sm,
 a.button-secondary.button-sm,
 a.button-danger.button-sm {
-  padding: var(--space-4) var(--space-10);
+  padding: var(--space-xs) var(--space-md);
   font-size: var(--font-size-xs);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
+}
+
+/* Forced colours (Windows High Contrast): fills disappear, so filled
+   buttons get a border to remain recognisable as buttons. */
+@media (forced-colors: active) {
+  .button-primary,
+  .button-icon {
+    border: 1px solid ButtonText;
+  }
+
+  button:disabled {
+    color: GrayText;
+    border-color: GrayText;
+  }
 }
 
 /* Visually hidden, still read by screen readers. */

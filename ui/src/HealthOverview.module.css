@@ -111,11 +111,16 @@
   color: var(--text-muted);
 }
 
+/* "View →": a comfortable hit area (UX2) without making the tile taller —
+   the extra height and width are taken back with negative margins. */
 .tileLink {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-xs);
   flex-shrink: 0;
+  min-height: var(--hit-min);
+  padding: 0 var(--space-sm);
+  margin: calc((1lh - var(--hit-min)) / 2) calc(-1 * var(--space-sm));
   font-size: var(--font-size-xs);
   font-weight: var(--weight-semibold);
   color: var(--accent);

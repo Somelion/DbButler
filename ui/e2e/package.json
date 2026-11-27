@@ -1,0 +1,12 @@
+{
+  "name": "dbbutler-ui-e2e",
+  "private": true,
+  "type": "module",
+  "description": "UX smoke test: logs in, visits every screen, checks titles, error boundaries and the UX probe thresholds. Runs in Docker — see README.md.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.52.0"
+  }
+}

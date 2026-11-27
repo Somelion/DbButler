@@ -13,6 +13,9 @@ const PAD_R = 12;
 const PAD_TOP = 12;
 const PAD_BOTTOM = 28;
 const BOTTOM_Y = H - PAD_BOTTOM;
+// Axis text, in viewBox units (≈ px at the chart's usual width). 11 is the
+// app's type floor (UX2); it was 9.5 / 10.
+const TICK_FONT = 11;
 
 // Fixed categorical order, never cycled — matches the app's severity
 // vocabulary in spirit (identity, not magnitude), assigned by selection
@@ -152,7 +155,7 @@ function Chart({ unit, series, fullMin, fullMax, windowHours, showCoverage }) {
           {yTicks.map((v, i) => (
             <g key={i}>
               <line x1={PAD_L} y1={yAt(v)} x2={W - PAD_R} y2={yAt(v)} stroke="var(--chart-grid)" strokeWidth="1" />
-              <text x={PAD_L - 6} y={yAt(v) + 3} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">
+              <text x={PAD_L - 6} y={yAt(v) + 3} textAnchor="end" fontSize={TICK_FONT} fill="var(--text-muted)">
                 {formatMetricValue(v, unit)}
               </text>
             </g>
@@ -237,10 +240,10 @@ function Chart({ unit, series, fullMin, fullMax, windowHours, showCoverage }) {
             />
           )}
 
-          <text x={PAD_L} y={H - 6} fontSize="10" fill="var(--text-muted)">
+          <text x={PAD_L} y={H - 6} fontSize={TICK_FONT} fill="var(--text-muted)">
             {formatTick(min)}
           </text>
-          <text x={W - PAD_R} y={H - 6} textAnchor="end" fontSize="10" fill="var(--text-muted)">
+          <text x={W - PAD_R} y={H - 6} textAnchor="end" fontSize={TICK_FONT} fill="var(--text-muted)">
             {formatTick(max)}
           </text>
         </svg>

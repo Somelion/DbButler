@@ -135,7 +135,12 @@
     "themeSystem": "Süsteemi teema järgi",
     "themeLight": "Hele teema",
     "themeDark": "Tume teema",
-    "language": "Keel"
+    "language": "Keel",
+    "density": "Teksti suurus",
+    "densityComfortable": "Mugav",
+    "densityCompact": "Kompaktne",
+    "account": "Konto",
+    "accountAria": "Konto: {{name}}. Keel, teema, teksti suurus, väljalogimine"
   },
   "shell": {
     "loadingConnections": "Ühenduste laadimine…",

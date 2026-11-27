@@ -1,6 +1,5 @@
 import { NavLink } from "react-router";
 import { useTranslation } from "react-i18next";
-import { KeyRound, LogOut } from "lucide-react";
 import styles from "./NavRail.module.css";
 import { StatusDot } from "./components";
 import { roleAtLeast, useCurrentUser } from "./CurrentUser";
@@ -8,8 +7,9 @@ import { NAV_GROUPS, SCREENS, screenPath } from "./routes";
 
 // Per-database screens link to the selected database and are disabled
 // until it is connected; Connections and Settings are always reachable.
-// Sticky beside the scrolling page; the theme toggle and the database
-// switcher live in the top bar (ScreenHeader).
+// Sticky beside the scrolling page; the database switcher and the account
+// menu (user, language, theme, density, log out) live in the top bar
+// (ScreenHeader / UserMenu).
 export default function NavRail({ connected, activeTarget, badges = {} }) {
   const { t } = useTranslation();
   const session = useCurrentUser();
@@ -91,26 +91,6 @@ export default function NavRail({ connected, activeTarget, badges = {} }) {
         </div>
       ))}
 
-      {user && (
-        <div className={styles.user}>
-          <span className={styles.userName} title={user.username}>
-            {user.username}
-          </span>
-          <span className={styles.userRole}>{t(`roles.${user.role}`)}</span>
-          <div className={styles.userActions}>
-            {user.kind === "user" && (
-              <button type="button" className="button-link" onClick={session.changePassword}>
-                <KeyRound size={13} aria-hidden="true" />
-                {t("auth.changePassword")}
-              </button>
-            )}
-            <button type="button" className="button-link" onClick={session.logout}>
-              <LogOut size={13} aria-hidden="true" />
-              {t("auth.logout")}
-            </button>
-          </div>
-        </div>
-      )}
     </nav>
   );
 }

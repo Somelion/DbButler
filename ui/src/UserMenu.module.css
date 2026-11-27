@@ -1,0 +1,74 @@
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  max-width: 200px;
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-md);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+  background: var(--row-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.trigger:hover {
+  border-color: var(--border-strong);
+}
+
+.triggerName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.panel {
+  min-width: 280px;
+  gap: var(--space-xs);
+}
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-xs) var(--space-sm) var(--space-sm);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--space-xs);
+}
+
+.userName {
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.userRole {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.settingLabel {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+/* Narrow windows: icon + chevron only; the name stays as the aria-label. */
+@media (max-width: 900px) {
+  .triggerName {
+    display: none;
+  }
+}

@@ -22,7 +22,7 @@
 
 .laneLabel {
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--font-size-2xs);
   font-weight: var(--weight-semibold);
   fill: var(--text-secondary);
 }
@@ -134,7 +134,7 @@
 
 .tick {
   font-family: var(--font-sans);
-  font-size: 10px;
+  font-size: var(--font-size-2xs); /* the 11px floor (was 10px) */
   fill: var(--text-muted);
 }
 

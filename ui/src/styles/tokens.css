@@ -5,8 +5,17 @@
    "light" in the theme toggle) or when the user pinned "dark" — see
    theme.jsx, which sets data-theme on <html>.
 
-   Space tokens are named by their pixel value (--space-12 = 12px) so a
-   migrated inline value maps onto a token without rounding the layout. */
+   UX2 (docs/ux_review/UX_AUDIT_REPORT.md):
+   - Type scale raised to a comfortable desktop reading size: body 14px,
+     data/table text 13px, captions 12px, hard floor 11px (axis ticks).
+   - Density: "comfortable" (default) or "compact", set as data-density on
+     <html> by theme.jsx. Compact restores the previous, denser sizes
+     (still never below 11px) and smaller controls.
+   - Controls have a minimum height (--control-height*), so buttons stay
+     comfortable click targets (Apple: 28pt desktop default; WCAG 2.5.8).
+   - Space and radius consolidated to a 4px grid and three radii. The old
+     pixel-named tokens (--space-14, --radius-md …) remain as aliases that
+     snap to the grid; new code uses the named steps (--space-md …). */
 
 :root {
   color-scheme: light;
@@ -16,13 +25,18 @@
   --font-display: "Manrope", "Public Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
-  --font-size-2xs: 10.5px;
-  --font-size-xs: 11.5px;
-  --font-size-sm: 12.5px;
-  --font-size-md: 13.5px;
-  --font-size-lg: 15px;
-  --font-size-xl: 18px;
-  --font-size-2xl: 22px;
+  --font-size-2xs: 11px; /* floor: axis ticks, tiny badges */
+  --font-size-xs: 12px; /* captions, secondary text */
+  --font-size-sm: 13px; /* table/data text */
+  --font-size-md: 14px; /* body */
+  --font-size-lg: 16px;
+  --font-size-xl: 19px;
+  --font-size-2xl: 24px;
+
+  /* Control heights (minimums; content may grow them) */
+  --control-height: 34px; /* default button, input */
+  --control-height-sm: 28px; /* .button-sm, segmented items, icon buttons */
+  --hit-min: 24px; /* text links / inline actions: invisible minimum target */
 
   --weight-regular: 400;
   --weight-medium: 500;
@@ -33,30 +47,45 @@
   --leading-normal: 1.5;
   --tracking-display: -0.01em;
 
-  /* Space (suffix = px) */
-  --space-2: 2px;
-  --space-3: 3px;
-  --space-4: 4px;
-  --space-5: 5px;
-  --space-6: 6px;
-  --space-8: 8px;
-  --space-10: 10px;
-  --space-12: 12px;
-  --space-14: 14px;
-  --space-16: 16px;
-  --space-18: 18px;
-  --space-20: 20px;
-  --space-24: 24px;
-  --space-28: 28px;
-  --space-36: 36px;
+  /* Space — the 4px grid. Use these in new code. */
+  --space-hair: 2px; /* only for hairline gaps inside a control */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --space-2xl: 32px;
+  --space-3xl: 48px;
 
-  /* Radius */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 9px;
-  --radius-lg: 12px;
-  --radius-xl: 14px;
+  /* Legacy pixel-named space tokens: aliases snapped to the grid (ties
+     round up, towards the roomier value). Don't use in new code. */
+  --space-2: var(--space-hair);
+  --space-3: var(--space-xs);
+  --space-4: var(--space-xs);
+  --space-5: var(--space-xs);
+  --space-6: var(--space-sm);
+  --space-8: var(--space-sm);
+  --space-10: var(--space-md);
+  --space-12: var(--space-md);
+  --space-14: var(--space-lg);
+  --space-16: var(--space-lg);
+  --space-18: var(--space-lg);
+  --space-20: var(--space-xl);
+  --space-24: var(--space-xl);
+  --space-28: var(--space-2xl);
+  --space-36: var(--space-2xl);
+
+  /* Radius — three values: controls, surfaces, pills. */
+  --radius-control: 6px; /* buttons, inputs, chips, segmented items */
+  --radius-surface: 10px; /* cards, panels, dialogs, popovers */
   --radius-pill: 999px;
+
+  /* Legacy radius names, aliased. Don't use in new code. */
+  --radius-xs: var(--radius-control);
+  --radius-sm: var(--radius-control);
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-surface);
+  --radius-xl: var(--radius-surface);
 
   /* Motion */
   --duration-fast: 120ms;
@@ -85,17 +114,22 @@
   --input-bg: oklch(100% 0 0);
   --border: oklch(91% 0.004 250);
   --border-strong: oklch(84% 0.006 250);
+  /* Outline of text inputs/selects: their only visual boundary, so it
+     needs 3:1 against the surface (WCAG 1.4.11). */
+  --border-control: oklch(60% 0.01 250);
   --text: oklch(18% 0.015 250);
   --text-secondary: oklch(42% 0.015 250);
   /* Was 58%: ~4:1 on cards, under WCAG AA for the 10.5–11.5px text it's
      used for. 50% clears 4.5:1 on --card and --row-bg. */
   --text-muted: oklch(50% 0.015 250);
 
-  --accent: oklch(55% 0.16 255);
-  --accent-hover: oklch(50% 0.16 255);
+  /* 52% (was 55%): accent text on --row-bg and --accent-tint was at or
+     just under 4.5:1 (scripts/check-contrast.mjs). */
+  --accent: oklch(52% 0.16 255);
+  --accent-hover: oklch(47% 0.16 255);
   --accent-tint: oklch(95.5% 0.03 255);
   --on-accent: oklch(100% 0 0);
-  --focus-ring: oklch(55% 0.16 255);
+  --focus-ring: oklch(52% 0.16 255);
 
   /* Colour — status (bg/border/text for tinted surfaces, solid for dots,
      bars and icons) */
@@ -178,6 +212,7 @@
     --input-bg: oklch(18.5% 0.01 250);
     --border: oklch(30% 0.012 250);
     --border-strong: oklch(38% 0.014 250);
+    --border-control: oklch(58% 0.012 250);
     --text: oklch(94% 0.006 250);
     --text-secondary: oklch(80% 0.01 250);
     --text-muted: oklch(70% 0.012 250);
@@ -259,6 +294,7 @@
   --input-bg: oklch(18.5% 0.01 250);
   --border: oklch(30% 0.012 250);
   --border-strong: oklch(38% 0.014 250);
+  --border-control: oklch(58% 0.012 250);
   --text: oklch(94% 0.006 250);
   --text-secondary: oklch(80% 0.01 250);
   --text-muted: oklch(70% 0.012 250);
@@ -329,9 +365,35 @@
   --shadow-lg: 0 4px 16px oklch(0% 0 0 / 55%);
 }
 
+/* Compact density: for scanning long tables. The previous (pre-UX2) sizes,
+   with the 11px floor kept, and smaller controls. Colours are untouched,
+   so this combines freely with either theme. */
+:root[data-density="compact"] {
+  --font-size-2xs: 11px;
+  --font-size-xs: 11.5px;
+  --font-size-sm: 12.5px;
+  --font-size-md: 13.5px;
+  --font-size-lg: 15px;
+  --font-size-xl: 18px;
+  --font-size-2xl: 22px;
+
+  --control-height: 30px;
+  --control-height-sm: 24px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --duration-fast: 0ms;
     --duration-normal: 0ms;
+  }
+}
+
+/* Windows High Contrast / forced colours: the browser replaces our colours
+   with the user's system palette. Backgrounds vanish, so anything that
+   relied on a fill (selected segment, primary button, status chips) needs
+   a real border or outline to stay visible. */
+@media (forced-colors: active) {
+  :root {
+    --focus-ring: Highlight;
   }
 }

@@ -1,23 +1,17 @@
 import { useTranslation } from "react-i18next";
-import { Monitor, Moon, Sun } from "lucide-react";
 import styles from "./ScreenHeader.module.css";
 import { SegmentedControl } from "./components";
-import { LANGUAGES, setLanguage } from "./i18n";
-import { useTheme } from "./theme";
+import UserMenu from "./UserMenu";
 
-const LANGUAGE_OPTIONS = LANGUAGES.map((l) => ({ value: l.code, label: l.label, ariaLabel: l.name }));
-
+// Screen title + subtitle on the left; on the right at most three controls
+// (UX2): the Simple/Advanced toggle where a screen has both views, the
+// database switcher, and the account menu (language, theme, density,
+// change password, log out).
 export default function ScreenHeader({ title, subtitle, mode, onModeChange, targetSwitcher }) {
-  const { t, i18n } = useTranslation();
-  const { theme, setTheme } = useTheme();
+  const { t } = useTranslation();
   const modeOptions = [
     { value: "simple", label: t("header.simple") },
     { value: "advanced", label: t("header.advanced") },
-  ];
-  const themeOptions = [
-    { value: "system", label: <Monitor size={14} aria-hidden="true" />, ariaLabel: t("header.themeSystem") },
-    { value: "light", label: <Sun size={14} aria-hidden="true" />, ariaLabel: t("header.themeLight") },
-    { value: "dark", label: <Moon size={14} aria-hidden="true" />, ariaLabel: t("header.themeDark") },
   ];
   return (
     <header className={styles.header}>
@@ -31,14 +25,7 @@ export default function ScreenHeader({ title, subtitle, mode, onModeChange, targ
           <SegmentedControl label={t("header.detailLevel")} options={modeOptions} value={mode} onChange={onModeChange} />
         )}
         {targetSwitcher}
-        <SegmentedControl
-          label={t("header.language")}
-          size="sm"
-          options={LANGUAGE_OPTIONS}
-          value={i18n.resolvedLanguage ?? i18n.language}
-          onChange={setLanguage}
-        />
-        <SegmentedControl label={t("header.theme")} size="sm" options={themeOptions} value={theme} onChange={setTheme} />
+        <UserMenu />
       </div>
     </header>
   );

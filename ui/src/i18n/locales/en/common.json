@@ -135,7 +135,12 @@
     "themeSystem": "Match system theme",
     "themeLight": "Light theme",
     "themeDark": "Dark theme",
-    "language": "Language"
+    "language": "Language",
+    "density": "Text size",
+    "densityComfortable": "Comfortable",
+    "densityCompact": "Compact",
+    "account": "Account",
+    "accountAria": "Account: {{name}}. Language, theme, text size, log out"
   },
   "shell": {
     "loadingConnections": "Loading connections…",

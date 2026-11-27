@@ -1,23 +1,29 @@
 /* Shared by SegmentedControl (radio group) and Tabs (tablist) — the same
-   pill strip, different semantics. */
+   pill strip, different semantics. Items are at least --control-height-sm
+   tall (a comfortable click target); the strip adds a 2px frame. */
 
 .group {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  padding: var(--space-3);
+  gap: var(--space-hair);
+  padding: var(--space-hair);
   background: var(--surface-sunken);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
 }
 
 .item {
-  padding: var(--space-6) var(--space-14);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-md);
   font-size: var(--font-size-sm);
   font-weight: var(--weight-semibold);
   color: var(--text-secondary);
   background: transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   white-space: nowrap;
 }
 
@@ -32,6 +38,15 @@
 }
 
 .small .item {
-  padding: var(--space-4) var(--space-10);
+  min-width: var(--control-height-sm);
+  padding: 0 var(--space-sm);
   font-size: var(--font-size-xs);
+}
+
+/* Forced colours: the selected fill disappears, so mark it with a border. */
+@media (forced-colors: active) {
+  .item[aria-checked="true"],
+  .item[aria-selected="true"] {
+    border: 2px solid Highlight;
+  }
 }

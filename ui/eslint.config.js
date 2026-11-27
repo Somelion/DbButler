@@ -39,7 +39,12 @@ export default [
     },
   },
   {
-    files: ["vite.config.js", "eslint.config.js"],
+    files: ["vite.config.js", "eslint.config.js", "scripts/**/*.{js,mjs}"],
     languageOptions: { globals: { ...globals.node } },
+  },
+  // Playwright: Node test code that also ships functions into the page.
+  {
+    files: ["e2e/**/*.js"],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 ];
