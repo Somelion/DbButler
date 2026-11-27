@@ -15,12 +15,18 @@ function Snoozed({ targetId }) {
   const { t } = useTranslation("priorities");
   const invalidate = useInvalidateFindingViews(targetId);
   const [actionError, setActionError] = useState(null);
-  const { data, error } = useQuery({
+  const { data, error, refetch } = useQuery({
     queryKey: findingStatesKey(targetId),
     queryFn: ({ signal }) => api.getFindingStates(targetId, { signal }),
   });
   const snoozed = (data?.states ?? []).filter((state) => isSnoozed(state) && state.finding);
-  if (error) return <Alert tone="critical">{error.message}</Alert>;
+  if (error) {
+    return (
+      <Alert tone="critical" onRetry={refetch}>
+        {error.message}
+      </Alert>
+    );
+  }
   if (snoozed.length === 0) return null;
 
   const wake = (state) => {
@@ -77,7 +83,7 @@ function Archived({ targetId }) {
   const [restoreError, setRestoreError] = useState(null);
   const archivedKey = targetKey(targetId, "archived-findings");
 
-  const { data, error, isPending } = useQuery({
+  const { data, error, isPending, refetch } = useQuery({
     queryKey: archivedKey,
     queryFn: ({ signal }) => api.getArchivedFindings(targetId, { signal }),
   });
@@ -106,7 +112,11 @@ function Archived({ targetId }) {
       title={t("title")}
       actions={archived && <span className={styles.count}>{t("count", { count: archived.length })}</span>}
     >
-      {error && <Alert tone="critical">{error.message}</Alert>}
+      {error && (
+        <Alert tone="critical" onRetry={refetch}>
+          {error.message}
+        </Alert>
+      )}
       {restoreError && <Alert tone="critical">{restoreError}</Alert>}
 
       {isPending && <Skeleton lines={4} label={t("loading")} />}

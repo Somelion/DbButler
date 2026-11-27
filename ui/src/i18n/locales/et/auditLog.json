@@ -3,6 +3,8 @@
   "intro": "Kes mida tegi, millises andmebaasis ja kas see õnnestus: iga muudatus, mille DbButler andmebaasis tegi, sisselogimised, kasutajad, ühendused ja seaded (ka tehisaru teenusepakkuja ja Gemini võti). Tagasivõetava muudatuse saab siit tagasi võtta. Hoitakse aasta.",
   "loading": "Auditilogi laadimine…",
   "empty": "Midagi pole veel salvestatud.",
+  "noMatch": "Nende filtritega kirjeid pole.",
+  "clearFilters": "Tühjenda filtrid",
   "filter": {
     "database": "Andmebaas",
     "user": "Kasutaja",

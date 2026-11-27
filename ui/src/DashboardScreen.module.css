@@ -4,6 +4,13 @@
   gap: var(--space-16);
 }
 
+/* The charts inside "Show trends". */
+.charts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
 .toolbar {
   display: flex;
   justify-content: flex-end;

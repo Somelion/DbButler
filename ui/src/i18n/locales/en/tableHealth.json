@@ -61,6 +61,7 @@
   },
   "loadingTables": "Loading tables…",
   "noTables": "No user tables found.",
+  "noTablesHint": "DbButler lists the tables in the schemas this connection may read. Check the schema filter on Connections, and that DbButler's login can see the tables.",
   "allSchemasHidden": "All schemas are hidden — use the Schemas button above to show some.",
   "schemaOps": {
     "analyze": {

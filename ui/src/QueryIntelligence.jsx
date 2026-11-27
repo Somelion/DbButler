@@ -133,7 +133,9 @@ export default function QueryIntelligence({ targetId, onExplain, onAnalyzeWithAi
       )}
 
       {data && data.enabled && data.queries.length === 0 && (
-        <EmptyState icon={SearchCode} title={t("intelligence.empty")} />
+        <EmptyState icon={SearchCode} title={t("intelligence.empty")}>
+          {t("intelligence.emptyHint")}
+        </EmptyState>
       )}
 
       {data && data.enabled && data.queries.length > 0 && (

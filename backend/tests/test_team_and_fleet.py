@@ -200,6 +200,8 @@ VIEWER_POSTS = {
     ("POST", "/api/targets/{target_id}/what-if"),
     ("PUT", "/api/targets/{target_id}/notices/{notice}/snooze"),
     ("DELETE", "/api/targets/{target_id}/notices/{notice}/snooze"),
+    # UX4: each user's own Dashboard layout.
+    ("PUT", "/api/dashboard-settings"),
 }
 
 

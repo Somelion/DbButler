@@ -1171,11 +1171,17 @@ class DashboardCategoryInfo(BaseModel):
 class DashboardSettingsOut(BaseModel):
     categories: list[DashboardCategoryInfo]
     hidden_categories: list[str]
-    updated_at: datetime
+    updated_at: datetime | None = None
+    # UX4: the charts section ("Show trends") is expanded.
+    show_trends: bool = False
+    # UX4: true = this user's own layout; false = the shared default.
+    personal: bool = False
 
 
 class DashboardSettingsUpdate(BaseModel):
-    hidden_categories: list[str]
+    hidden_categories: list[str] = Field(max_length=100)
+    # Absent = keep the current value.
+    show_trends: bool | None = None
 
 
 class TableHealthDeepScanStatus(BaseModel):

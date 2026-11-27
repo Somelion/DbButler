@@ -62,16 +62,27 @@ function useFocusWhen(active) {
   return ref;
 }
 
-export default function ConnectionsScreen({ targets, activeTargetId, onCreated, onRemoved, onUpdated, onSelect }) {
+export default function ConnectionsScreen({
+  targets,
+  activeTargetId,
+  onCreated,
+  onRemoved,
+  onUpdated,
+  onSelect,
+  loadFailed = false,
+}) {
   const { t } = useTranslation("connections");
   // Connections are DbButler's own setup: only an admin adds or changes
   // them (Sprint 16). Everyone else sees the list and can switch database.
   const isAdmin = useCan("admin");
-  const [showForm, setShowForm] = useState(targets.length === 0);
+  // UX4: when the list failed to load (the shell shows the error with Try
+  // again), "no databases yet" would be wrong — don't say it, and don't
+  // open the Add form as if this were a fresh install.
+  const [showForm, setShowForm] = useState(targets.length === 0 && !loadFailed);
 
   return (
     <div className={styles.screen}>
-      {!isAdmin && (
+      {!isAdmin && !loadFailed && (
         <Alert tone="info" compact>
           {targets.length === 0 ? t("adminOnlyEmpty") : t("adminOnly")}
         </Alert>

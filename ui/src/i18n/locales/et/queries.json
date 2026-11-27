@@ -49,6 +49,7 @@
     "reset": "Lähtesta statistika",
     "loading": "Päringute statistika laadimine…",
     "empty": "Päringute kohta pole veel andmeid.",
+    "emptyHint": "pg_stat_statements täitub, kui andmebaas päringuid käivitab, ja DbButler loeb seda iga paari minuti järel. Vaata uuesti, kui rakendus on veidi aega töötanud.",
     "loadIntoExplain": "Ava EXPLAIN-is",
     "analyzeWithAi": "Analüüsi tehisaruga"
   },
@@ -118,10 +119,15 @@
     "searchPlaceholder_other": "Otsi {{count}} jälgitava päringu seast…",
     "noMatch": "Sobivaid päringuid pole.",
     "listLabel": "Jälgitavad päringud",
-    "calls_one": "{{formatted}} käivitus",
-    "calls_other": "{{formatted}} käivitust",
-    "details": "Üksikasjad",
-    "hint": "Võrdle korraga kuni {{max}} päringut."
+    "compareColumn": "Võrdle",
+    "queryColumn": "Päring",
+    "callsColumn": "Käivitusi",
+    "meanColumn": "Keskm. latentsus",
+    "compare": "Võrdle: {{label}}",
+    "detailsShown": "üksikasjad avatud",
+    "inComparison": "võrdluses",
+    "showMore": "Näita rohkem ({{shown}} / {{total}})",
+    "keysHint": "Klõpsa päringul või vajuta sellel Enter, et näha üksikasju. Märgi kast või vajuta tühikut, et seda võrrelda – korraga kuni {{max}}. ↑ ↓ liigub ridade vahel."
   },
   "explain": {
     "description": "Kleebi siia ainult lugev SELECT-päring – see käivitatakse päriselt, seega sobivad ainult SELECT / WITH päringud.",

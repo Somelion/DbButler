@@ -398,6 +398,8 @@ RETENTION_EXEMPT_TABLES = frozenset(
         "ai_settings",
         "alert_settings",
         "dashboard_settings",
+        # One row per user: their own Dashboard layout (UX4).
+        "user_dashboard_settings",
         "schema_migrations",
         # One row per target, overwritten on every read: the baseline the
         # next configuration diff compares against.

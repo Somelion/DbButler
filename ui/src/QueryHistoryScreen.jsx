@@ -187,8 +187,16 @@ export default function QueryHistoryScreen({ targetId }) {
           />
         }
       >
-        {summaryQuery.error && <Alert tone="critical">{summaryQuery.error.message}</Alert>}
-        {historyQuery.error && <Alert tone="critical">{historyQuery.error.message}</Alert>}
+        {summaryQuery.error && (
+          <Alert tone="critical" onRetry={summaryQuery.refetch}>
+            {summaryQuery.error.message}
+          </Alert>
+        )}
+        {historyQuery.error && (
+          <Alert tone="critical" onRetry={historyQuery.refetch}>
+            {historyQuery.error.message}
+          </Alert>
+        )}
 
         {summaryQuery.isPending && <Skeleton lines={5} label={t("history.loadingTracked")} />}
 

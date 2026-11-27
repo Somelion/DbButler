@@ -360,7 +360,7 @@ export default function TableHealth({ targetId }) {
         </Alert>
       )}
       {tablesQuery.isPending && <Skeleton lines={6} label={t("loadingTables")} />}
-      {tables && tables.length === 0 && <EmptyState title={t("noTables")} />}
+      {tables && tables.length === 0 && <EmptyState title={t("noTables")}>{t("noTablesHint")}</EmptyState>}
       {tables && tables.length > 0 && visibleGrouped.length === 0 && (
         <p className={styles.note}>{t("allSchemasHidden")}</p>
       )}
@@ -930,7 +930,7 @@ function TableRow({
           <td colSpan={COLUMNS.length} className={styles.detailCell}>
             {findingsQuery.isPending && <Skeleton lines={4} label={t("row.loadingDetails", { name: fullName })} />}
             {findingsError && (
-              <Alert tone="critical" compact>
+              <Alert tone="critical" compact onRetry={findingsQuery.error ? findingsQuery.refetch : undefined}>
                 {findingsError}
               </Alert>
             )}

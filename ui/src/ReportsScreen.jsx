@@ -97,7 +97,9 @@ export default function ReportsScreen({ targetId, target }) {
         {listQuery.isPending ? (
           <Skeleton lines={4} label={t("loadingList")} />
         ) : listQuery.error ? (
-          <Alert tone="critical">{listQuery.error.message}</Alert>
+          <Alert tone="critical" onRetry={listQuery.refetch}>
+            {listQuery.error.message}
+          </Alert>
         ) : reports.length === 0 ? (
           <EmptyState icon={FileText} title={t("emptyTitle")}>
             {t("emptyHint")}
@@ -177,7 +179,9 @@ export default function ReportsScreen({ targetId, target }) {
           }
         >
           {htmlQuery.error ? (
-            <Alert tone="critical">{htmlQuery.error.message}</Alert>
+            <Alert tone="critical" onRetry={htmlQuery.refetch}>
+              {htmlQuery.error.message}
+            </Alert>
           ) : !htmlQuery.data ? (
             <Skeleton height={480} label={t("loadingReport")} />
           ) : (

@@ -147,7 +147,11 @@ function ConfigDiff({ targets }) {
         </button>
       </form>
 
-      {diff.error && <Alert tone="critical">{diff.error.message}</Alert>}
+      {diff.error && (
+        <Alert tone="critical" onRetry={diff.refetch}>
+          {diff.error.message}
+        </Alert>
+      )}
       {data?.errors?.map((message) => (
         <Alert key={message} tone="attention">
           {message}

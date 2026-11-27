@@ -62,7 +62,7 @@ function hostOf(url) {
 // server's .env and are never shown here — only whether each one is set.
 function IntegrationSettings() {
   const { t } = useTranslation("settings");
-  const { data, error, isPending } = useQuery({
+  const { data, error, isPending, refetch } = useQuery({
     queryKey: ["settings", "integrations"],
     queryFn: ({ signal }) => api.getIntegrations({ signal }),
   });
@@ -82,7 +82,7 @@ function IntegrationSettings() {
   return (
     <Card title={t("integrations.title")} description={t("integrations.description")}>
       {error && (
-        <Alert tone="critical" compact>
+        <Alert tone="critical" compact onRetry={refetch}>
           {error.message}
         </Alert>
       )}
@@ -138,7 +138,7 @@ function SchedulerSettings() {
   const queryClient = useQueryClient();
   const [saveError, setSaveError] = useState(null);
 
-  const { data, error, isPending } = useQuery({
+  const { data, error, isPending, refetch } = useQuery({
     queryKey: SCHEDULER_JOBS_KEY,
     queryFn: ({ signal }) => api.getSchedulerJobs({ signal }),
   });
@@ -154,7 +154,7 @@ function SchedulerSettings() {
   return (
     <Card title={t("scheduler.title")} description={t("scheduler.description")}>
       {shownError && (
-        <Alert tone="critical" compact>
+        <Alert tone="critical" compact onRetry={!saveError && error ? refetch : undefined}>
           {shownError}
         </Alert>
       )}
@@ -250,7 +250,7 @@ function JobRow({ job, onUpdated, setError }) {
 
 function AiProviderSettings() {
   const { t } = useTranslation("settings");
-  const { data: settings, error, isPending } = useQuery({
+  const { data: settings, error, isPending, refetch } = useQuery({
     queryKey: AI_SETTINGS_KEY,
     queryFn: ({ signal }) => api.getAiSettings({ signal }),
   });
@@ -258,7 +258,7 @@ function AiProviderSettings() {
   return (
     <Card title={t("ai.title")} description={t("ai.description")}>
       {error && (
-        <Alert tone="critical" compact>
+        <Alert tone="critical" compact onRetry={refetch}>
           {error.message}
         </Alert>
       )}
@@ -413,7 +413,7 @@ const WEBHOOK_KIND_LABEL = {
 
 function AlertSettings() {
   const { t } = useTranslation("settings");
-  const { data: settings, error, isPending } = useQuery({
+  const { data: settings, error, isPending, refetch } = useQuery({
     queryKey: ALERT_SETTINGS_KEY,
     queryFn: ({ signal }) => api.getAlertSettings({ signal }),
   });
@@ -421,7 +421,7 @@ function AlertSettings() {
   return (
     <Card title={t("alerts.title")} description={t("alerts.description")}>
       {error && (
-        <Alert tone="critical" compact>
+        <Alert tone="critical" compact onRetry={refetch}>
           {error.message}
         </Alert>
       )}

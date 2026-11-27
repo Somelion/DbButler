@@ -49,6 +49,7 @@
     "reset": "Reset query stats",
     "loading": "Loading query statistics…",
     "empty": "No query activity recorded yet.",
+    "emptyHint": "pg_stat_statements fills up as the database runs queries, and DbButler reads it every few minutes. Check back once the application has been busy for a while.",
     "loadIntoExplain": "Load into Explain",
     "analyzeWithAi": "Analyze with AI"
   },
@@ -118,10 +119,15 @@
     "searchPlaceholder_other": "Search {{count}} tracked queries…",
     "noMatch": "No matching queries.",
     "listLabel": "Tracked queries",
-    "calls_one": "{{formatted}} call",
-    "calls_other": "{{formatted}} calls",
-    "details": "Details",
-    "hint": "Compare up to {{max}} queries at once."
+    "compareColumn": "Compare",
+    "queryColumn": "Query",
+    "callsColumn": "Calls",
+    "meanColumn": "Avg latency",
+    "compare": "Compare: {{label}}",
+    "detailsShown": "details shown",
+    "inComparison": "in the comparison",
+    "showMore": "Show more ({{shown}} of {{total}})",
+    "keysHint": "Click a query, or press Enter on it, to see its details. Tick a box, or press Space, to compare it — up to {{max}} at once. ↑ ↓ move between rows."
   },
   "explain": {
     "description": "Paste a read-only SELECT query — this actually runs it, so only SELECT / WITH queries are accepted.",

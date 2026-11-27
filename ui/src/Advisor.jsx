@@ -502,7 +502,11 @@ export default function Advisor({ targetId }) {
 
       {tab != null && (
         <TabPanel idPrefix="advisor" value={tab} className={styles.panel}>
-          {findingsQuery.error && <Alert tone="critical">{findingsQuery.error.message}</Alert>}
+          {findingsQuery.error && (
+            <Alert tone="critical" onRetry={findingsQuery.refetch}>
+              {findingsQuery.error.message}
+            </Alert>
+          )}
 
           {findingsQuery.isPending && <Skeleton lines={4} label={t("loadingFindings")} />}
 

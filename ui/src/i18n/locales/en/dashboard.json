@@ -1,4 +1,6 @@
 {
+  "trendsSection": "Live trends",
+  "layoutSaveFailed": "Your dashboard layout wasn't saved: {{message}}",
   "overall": {
     "healthy": "All good",
     "attention": "Needs attention",

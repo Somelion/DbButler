@@ -5,9 +5,24 @@ import styles from "./CollapsibleGroup.module.css";
 // A bordered group with a disclosure header (Advisor's finding groups, Table
 // Health's per-table findings, Connections' optional PgBouncer section).
 // The header is a real button wired to the region it shows/hides; `count`
-// is optional and rendered as a pill on the right when given.
-export default function CollapsibleGroup({ label, count, defaultExpanded = false, children }) {
-  const [expanded, setExpanded] = useState(defaultExpanded);
+// is optional and rendered as a pill on the right when given. Pass
+// `expanded` + `onExpandedChange` to control it from outside (the
+// Dashboard's "Show trends", remembered per user).
+export default function CollapsibleGroup({
+  label,
+  count,
+  defaultExpanded = false,
+  expanded: controlled,
+  onExpandedChange,
+  children,
+}) {
+  const [uncontrolled, setUncontrolled] = useState(defaultExpanded);
+  const expanded = controlled ?? uncontrolled;
+  const setExpanded = (update) => {
+    const next = typeof update === "function" ? update(expanded) : update;
+    if (controlled === undefined) setUncontrolled(next);
+    onExpandedChange?.(next);
+  };
   const regionId = useId();
   return (
     <div className={styles.group}>

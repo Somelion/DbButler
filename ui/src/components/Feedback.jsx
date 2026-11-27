@@ -7,7 +7,12 @@ import tone from "./tone.module.css";
 //   tone: critical | attention | info | healthy
 // A critical alert is role="alert" (announced immediately); the rest are
 // role="status" (announced politely).
-export function Alert({ tone: toneName = "info", title, compact = false, icon = true, className, children }) {
+//
+// `onRetry` (UX4) adds a "Try again" button: pass a failed query's refetch
+// so a load error that doesn't fix itself by polling can be recovered
+// without leaving the screen.
+//   {q.error && <Alert tone="critical" onRetry={q.refetch}>{q.error.message}</Alert>}
+export function Alert({ tone: toneName = "info", title, compact = false, icon = true, onRetry, className, children }) {
   const { Icon } = severityMeta(toneName);
   const classes = [styles.alert, tone[toneName] ?? tone.info, compact && styles.alertCompact, className]
     .filter(Boolean)
@@ -19,6 +24,11 @@ export function Alert({ tone: toneName = "info", title, compact = false, icon = 
         {title && <span className={styles.alertTitle}>{title}</span>}
         {children && <div>{children}</div>}
       </div>
+      {onRetry && (
+        <button type="button" className={`button-secondary button-sm ${styles.alertAction}`} onClick={() => onRetry()}>
+          {i18n.t("common:actions.retry")}
+        </button>
+      )}
     </div>
   );
 }

@@ -71,7 +71,11 @@ export default function PlanDiffDialog({ targetId, queryidText, onClose }) {
       title={t("diff.title")}
       description={t("diff.description")}
     >
-      {historyQuery.error && <Alert tone="critical">{historyQuery.error.message}</Alert>}
+      {historyQuery.error && (
+        <Alert tone="critical" onRetry={historyQuery.refetch}>
+          {historyQuery.error.message}
+        </Alert>
+      )}
       {historyQuery.isPending && open && <Skeleton lines={6} label={t("diff.loading")} />}
       {historyQuery.data && plans.length < 2 && (
         <Alert tone="info" compact>

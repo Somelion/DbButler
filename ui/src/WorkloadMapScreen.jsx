@@ -424,7 +424,9 @@ export default function WorkloadMapScreen({ targetId }) {
     return (
       <Card>
         {toolbar}
-        <Alert tone="critical">{graphQuery.error.message}</Alert>
+        <Alert tone="critical" onRetry={graphQuery.refetch}>
+          {graphQuery.error.message}
+        </Alert>
       </Card>
     );
   }
@@ -454,7 +456,11 @@ export default function WorkloadMapScreen({ targetId }) {
               : t("search.noMatch", { term: searchMiss.term })}
           </Alert>
         )}
-        {graphQuery.error && <Alert tone="critical">{graphQuery.error.message}</Alert>}
+        {graphQuery.error && (
+          <Alert tone="critical" onRetry={graphQuery.refetch}>
+            {graphQuery.error.message}
+          </Alert>
+        )}
         <TimeSlider
           key={untilIso ?? "now"}
           hours={hours}

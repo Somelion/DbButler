@@ -32,6 +32,7 @@ export default function AuditLogScreen() {
     getNextPageParam: (last) => (last.has_more ? last.entries.at(-1)?.id : undefined),
   });
   const entries = log.data?.pages.flatMap((page) => page.entries) ?? [];
+  const filtered = Object.values(filters).some(Boolean);
 
   const undo = useMutation({
     mutationFn: (entry) => api.undoAppliedAction(entry.target_id, entry.applied_action_id),
@@ -83,8 +84,27 @@ export default function AuditLogScreen() {
       </div>
 
       {log.isPending && <Skeleton lines={5} label={t("loading")} />}
-      {log.error && <Alert tone="critical">{log.error.message}</Alert>}
-      {log.data && entries.length === 0 && <EmptyState title={t("empty")} />}
+      {log.error && (
+        <Alert tone="critical" onRetry={log.refetch}>
+          {log.error.message}
+        </Alert>
+      )}
+      {log.data && entries.length === 0 && (filtered ? (
+        <EmptyState
+          title={t("noMatch")}
+          action={
+            <button
+              type="button"
+              className="button-secondary button-sm"
+              onClick={() => setFilters({ target_id: "", username: "", result: "" })}
+            >
+              {t("clearFilters")}
+            </button>
+          }
+        />
+      ) : (
+        <EmptyState title={t("empty")} />
+      ))}
       {entries.length > 0 && (
         <TableScroll label={t("title")}>
           <table className={tableStyles.table}>

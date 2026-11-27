@@ -3,6 +3,8 @@
   "intro": "Who did what, on which database, and whether it worked: every change DbButler made to a database, logins, users, connections and settings (the AI provider and Gemini key included). A reversible change can be undone from here. Kept for a year.",
   "loading": "Loading the audit log…",
   "empty": "Nothing recorded yet.",
+  "noMatch": "No entries match these filters.",
+  "clearFilters": "Clear filters",
   "filter": {
     "database": "Database",
     "user": "User",

@@ -61,6 +61,7 @@
   },
   "loadingTables": "Tabelite laadimine…",
   "noTables": "Kasutaja tabeleid ei leitud.",
+  "noTablesHint": "DbButler näitab tabeleid skeemides, mida see ühendus tohib lugeda. Kontrolli skeemifiltrit ekraanil „Ühendused“ ja seda, et DbButleri kasutaja näeb tabeleid.",
   "allSchemasHidden": "Kõik skeemid on peidetud – mõne kuvamiseks kasuta ülal nuppu „Skeemid“.",
   "schemaOps": {
     "analyze": {

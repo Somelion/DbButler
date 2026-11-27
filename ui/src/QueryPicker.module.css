@@ -1,22 +1,23 @@
 .picker {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
+  gap: var(--space-sm);
 }
 
 .chips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-sm);
 }
 
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-sm);
   max-width: 220px;
-  padding: var(--space-4) var(--space-10);
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-md);
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   font-weight: var(--weight-semibold);
@@ -39,78 +40,137 @@
   flex-shrink: 0;
 }
 
-.list {
-  max-height: 280px;
-  margin: 0;
-  padding: 0;
+/* The table scrolls inside its own box, never the page. */
+.scroll {
+  max-height: 420px;
   overflow: auto;
-  list-style: none;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
 }
 
-.noMatch {
-  padding: var(--space-10) var(--space-12);
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--font-size-sm);
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--space-sm) var(--space-md);
   font-size: var(--font-size-xs);
-  color: var(--text-muted);
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-6) var(--space-12);
-  font-size: var(--font-size-xs);
-}
-
-.row:not(:last-child) {
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  color: var(--text-secondary);
+  background: var(--surface-sunken);
   border-bottom: 1px solid var(--border);
 }
 
-.rowSelected {
-  background: var(--accent-tint);
+.table td {
+  padding: 0 var(--space-md);
+  height: var(--control-height);
+  border-bottom: 1px solid var(--border);
 }
 
-/* Listed after .rowSelected: a focused row that is also selected shows as
-   focused (the button text says "Deep-diving" too). */
-.rowFocused {
-  background: var(--attention-bg);
+.row:last-child td {
+  border-bottom: none;
 }
 
-.rowCheck {
-  flex: 1 1 auto;
-  /* A flex item with min-width:0 is willing to shrink all the way to
-     nothing once its siblings' own content (call count, button — neither
-     of which opts into shrinking below its own size) claims the rest of a
-     narrow row, which silently clips 100% of the query text instead of
-     just some of it. A real pixel floor keeps this column legible — the
-     row scrolls horizontally (see .list's overflow) rather than collapsing
-     the one column that actually matters. */
-  min-width: 160px;
+.checkCol {
+  width: 44px;
+  text-align: center;
+}
+
+.table th.checkCol,
+.table td.checkCol {
+  padding: 0;
+}
+
+/* The checkbox's click area fills the cell (44 × 34px). */
+.checkLabel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--control-height);
+  cursor: pointer;
+}
+
+.checkbox {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.num {
+  width: 110px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.table th.num {
+  text-align: right;
+}
+
+.queryCell {
+  cursor: pointer;
   overflow: hidden;
+}
+
+.queryCell:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 .queryText {
-  min-width: 0;
+  display: block;
   overflow: hidden;
   font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   color: var(--text);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.calls {
-  flex-shrink: 0;
-  font-family: var(--font-mono);
+.row:hover td {
+  background: var(--row-bg);
+}
+
+.rowSelected td {
+  background: var(--accent-tint);
+}
+
+/* After .rowSelected: the query whose details are open wins. */
+.rowFocused td,
+.rowFocused:hover td {
+  background: var(--attention-bg);
+}
+
+.noMatch {
+  padding: var(--space-md);
+  font-size: var(--font-size-sm);
   color: var(--text-muted);
 }
 
-.deepDive {
-  flex-shrink: 0;
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
 }
 
 .hint {
   font-size: var(--font-size-xs);
   color: var(--text-muted);
+}
+
+@media (forced-colors: active) {
+  .rowFocused td {
+    outline: 1px solid Highlight;
+  }
 }

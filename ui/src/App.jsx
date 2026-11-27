@@ -97,7 +97,10 @@ export default function App() {
     <Routes>
       <Route element={<Shell targets={targets} loadError={targetsQuery.error?.message} />}>
         <Route index element={<HomeRedirect />} />
-        <Route path="connections" element={<ConnectionsRoute targets={targets} />} />
+        <Route
+          path="connections"
+          element={<ConnectionsRoute targets={targets} loadFailed={Boolean(targetsQuery.error)} />}
+        />
         <Route path="settings" element={<Settings />} />
         <Route path="fleet" element={<FleetScreen />} />
         <Route path="audit-log" element={<AuditLogScreen />} />
@@ -252,6 +255,7 @@ function Shell({ targets, loadError }) {
               screenHasModes={Boolean(screen.showMode)}
               notice={onTargetScreen && target.role_is_superuser ? <SuperuserBadge target={target} /> : null}
               onShowShortcuts={() => setShortcutsOpen(true)}
+              focusKey={`${screenKey ?? ""}:${screen.scope === "target" ? (target?.id ?? "") : ""}`}
               targetSwitcher={
                 <TargetSwitcher
                   targets={targets}
@@ -265,7 +269,11 @@ function Shell({ targets, loadError }) {
         </div>
         {/* Keyed by screen, so each screen fades in on navigation. */}
         <div className={styles.content} key={screenKey ?? "none"}>
-          {loadError && <Alert tone="critical">{loadError}</Alert>}
+          {loadError && (
+            <Alert tone="critical" onRetry={() => queryClient.refetchQueries({ queryKey: TARGETS_KEY })}>
+              {loadError}
+            </Alert>
+          )}
           {onTargetScreen && screen.section && (
             <SectionTabs section={screen.section} screenKey={screen.key} targetId={target.id} />
           )}
@@ -351,7 +359,7 @@ function TargetScreen({ component: Screen }) {
 
 // Connections keeps its callback props; they now write straight into the
 // targets query cache.
-function ConnectionsRoute({ targets }) {
+function ConnectionsRoute({ targets, loadFailed }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { selectedTargetId, setSelectedTargetId } = useOutletContext();
@@ -392,6 +400,7 @@ function ConnectionsRoute({ targets }) {
       onRemoved={handleRemoved}
       onUpdated={handleUpdated}
       onSelect={setSelectedTargetId}
+      loadFailed={loadFailed}
     />
   );
 }

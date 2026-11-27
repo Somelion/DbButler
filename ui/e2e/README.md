@@ -24,5 +24,11 @@ On Docker Desktop for Windows/macOS, `--network host` may not reach the
 host. Use `-e DBBUTLER_URL=http://host.docker.internal:5173` instead.
 
 The target-size and font thresholds are soft assertions, so one run lists
-every screen that misses them. Query History is exempt from the target-size
-rule until UX4.
+every screen that misses them. Query History must also stay under 120
+interactive elements (UX4).
+
+Other checks:
+- Ctrl+K and `?`.
+- The rail fits at 768px height.
+- No sideways scroll at 1280, 1024 or 640px.
+- Collapse navigation works.

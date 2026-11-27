@@ -13,6 +13,13 @@
   border-radius: var(--radius-lg);
 }
 
+/* "Try again" at the end of a load-error alert (UX4). */
+.alertAction {
+  flex-shrink: 0;
+  margin-left: auto;
+  align-self: center;
+}
+
 .alertCompact {
   padding: var(--space-8) var(--space-12);
   font-size: var(--font-size-sm);

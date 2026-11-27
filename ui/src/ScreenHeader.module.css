@@ -22,6 +22,11 @@
   color: var(--text);
 }
 
+/* Focused by script after navigation (tabIndex -1), never by Tab: no ring. */
+.title:focus {
+  outline: none;
+}
+
 .subtitle {
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);

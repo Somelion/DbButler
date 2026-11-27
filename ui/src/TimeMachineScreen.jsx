@@ -330,7 +330,11 @@ function MomentPanel({ targetId, at, moment, replay }) {
         </button>
       </div>
 
-      {moment.error && <Alert tone="critical">{moment.error.message}</Alert>}
+      {moment.error && (
+        <Alert tone="critical" onRetry={moment.refetch}>
+          {moment.error.message}
+        </Alert>
+      )}
       {moment.isPending && <Skeleton lines={6} label={t("moment.loading")} />}
 
       {data && (
@@ -621,7 +625,11 @@ export default function TimeMachineScreen({ targetId }) {
           )}
         </div>
 
-        {timeline.error && <Alert tone="critical">{timeline.error.message}</Alert>}
+        {timeline.error && (
+          <Alert tone="critical" onRetry={timeline.refetch}>
+            {timeline.error.message}
+          </Alert>
+        )}
         {timeline.isPending && <Skeleton height={300} label={t("toolbar.loadingTimeline")} />}
         {data && (
           <>

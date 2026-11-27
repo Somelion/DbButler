@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./ScreenHeader.module.css";
 import { SegmentedControl } from "./components";
@@ -20,8 +21,22 @@ export default function ScreenHeader({
   notice,
   targetSwitcher,
   onShowShortcuts,
+  focusKey,
 }) {
   const { t } = useTranslation();
+
+  // UX4 (keyboard / screen reader): after moving to another screen or
+  // database, focus goes to the new page's heading, so a screen reader
+  // reads where you are and Tab continues from the top of the page. Not on
+  // the first load, and not for changes inside a screen (sort, filters,
+  // time range), which keep `focusKey` the same.
+  const titleRef = useRef(null);
+  const lastFocusKey = useRef(focusKey);
+  useEffect(() => {
+    if (lastFocusKey.current === focusKey) return;
+    lastFocusKey.current = focusKey;
+    titleRef.current?.focus({ preventScroll: true });
+  }, [focusKey]);
   const modeOptions = [
     { value: "simple", label: t("header.simple") },
     { value: "advanced", label: t("header.advanced") },
@@ -29,7 +44,9 @@ export default function ScreenHeader({
   return (
     <header className={styles.header}>
       <div className={styles.titles}>
-        <h1 className={styles.title}>{title}</h1>
+        <h1 ref={titleRef} tabIndex={-1} className={styles.title}>
+          {title}
+        </h1>
         {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
       </div>
 

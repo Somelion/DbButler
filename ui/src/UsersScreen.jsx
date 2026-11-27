@@ -60,7 +60,11 @@ export default function UsersScreen() {
         flush
       >
         {users.isPending && <Skeleton lines={3} label={t("loading")} />}
-        {users.error && <Alert tone="critical">{users.error.message}</Alert>}
+        {users.error && (
+          <Alert tone="critical" onRetry={users.refetch}>
+            {users.error.message}
+          </Alert>
+        )}
         {users.data && (
           <TableScroll label={t("title")}>
             <table className={tableStyles.table}>

@@ -1,4 +1,6 @@
 {
+  "trendsSection": "Trendid reaalajas",
+  "layoutSaveFailed": "Töölaua paigutust ei salvestatud: {{message}}",
   "overall": {
     "healthy": "Kõik korras",
     "attention": "Vajab tähelepanu",

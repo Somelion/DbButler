@@ -1,4 +1,5 @@
 {
+  "historyHint": "History builds up as DbButler collects in the background. How often is set under Setup → Settings → Scheduler.",
   "tableMetric": {
     "label": "Table metric",
     "deadPct": "Dead tuple %",

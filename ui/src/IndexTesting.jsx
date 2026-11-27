@@ -20,7 +20,7 @@ const VERDICT = {
 export default function IndexTesting({ targetId }) {
   const { t } = useTranslation("indexTesting");
   const readOnly = useReadOnly(targetId);
-  const { data, error, isPending } = useQuery({
+  const { data, error, isPending, refetch } = useQuery({
     queryKey: targetKey(targetId, "index-testing"),
     queryFn: ({ signal }) => api.getIndexTesting(targetId, { signal }),
   });
@@ -29,7 +29,11 @@ export default function IndexTesting({ targetId }) {
   return (
     <div className={styles.screen}>
       <Card title={t("title")} description={t("description")}>
-        {error && <Alert tone="critical">{error.message}</Alert>}
+        {error && (
+          <Alert tone="critical" onRetry={refetch}>
+            {error.message}
+          </Alert>
+        )}
 
         {isPending && <Skeleton lines={4} label={t("loading")} />}
 
@@ -69,7 +73,7 @@ function DroppedIndexes({ targetId, readOnly }) {
   const [busyId, setBusyId] = useState(null);
   const [undoError, setUndoError] = useState(null);
   const actionsKey = targetKey(targetId, "applied-actions");
-  const { data, error, isPending } = useQuery({
+  const { data, error, isPending, refetch } = useQuery({
     queryKey: actionsKey,
     queryFn: ({ signal }) => api.getAppliedActions(targetId, { signal }),
   });
@@ -104,7 +108,11 @@ function DroppedIndexes({ targetId, readOnly }) {
 
   return (
     <Card title={t("dropped.title")} description={t("dropped.description")}>
-      {error && <Alert tone="critical">{error.message}</Alert>}
+      {error && (
+        <Alert tone="critical" onRetry={refetch}>
+          {error.message}
+        </Alert>
+      )}
       {undoError && <Alert tone="critical">{undoError}</Alert>}
       {isPending && <Skeleton lines={2} label={t("dropped.loading")} />}
       {actions && actions.length === 0 && <p className={styles.meta}>{t("dropped.empty")}</p>}

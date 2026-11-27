@@ -12,11 +12,14 @@ import { expect, test } from "@playwright/test";
 //       smallest text ≥ 11px, most common text size ≥ 13px,
 //       < 5% of interactive elements under 24px, 0 text-contrast failures
 // Threshold misses are soft assertions, so one run reports every screen.
-// Query History is exempt from the target-size threshold until UX4 (F13).
+// Query History must also stay under 120 interactive elements (UX4, F13).
 
 const USER = process.env.DBBUTLER_USER;
 const PASSWORD = process.env.DBBUTLER_PASSWORD;
-const SMALL_TARGET_EXEMPT = ["/query-history"];
+// UX4 made Query History's list a one-Tab-stop table; no screen is exempt now.
+const SMALL_TARGET_EXEMPT = [];
+// UX4 (F13): at most this many interactive elements on these screens.
+const MAX_INTERACTIVE = { "/query-history": 120 };
 
 test.skip(!USER || !PASSWORD, "Set DBBUTLER_USER and DBBUTLER_PASSWORD (a test account) to run the smoke test.");
 
@@ -146,6 +149,9 @@ test("every screen: title, no crash, UX thresholds", async ({ page }) => {
       expect.soft(result.smallestFont, `${screen}: smallest text`).toBeGreaterThanOrEqual(11);
       expect.soft(result.commonFont, `${screen}: most common text size`).toBeGreaterThanOrEqual(13);
       expect.soft(result.lowContrast, `${screen}: text-contrast failures`).toEqual([]);
+      if (MAX_INTERACTIVE[screen]) {
+        expect.soft(result.interactive, `${screen}: interactive elements`).toBeLessThan(MAX_INTERACTIVE[screen]);
+      }
       if (!SMALL_TARGET_EXEMPT.includes(screen)) {
         const share = result.small / Math.max(1, result.interactive);
         expect

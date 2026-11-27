@@ -165,7 +165,11 @@ function TablePanel({ targetId, hours, until, node, edges, onSelect, onClose }) 
         )}
       </section>
 
-      {detailQuery.error && <Alert tone="critical">{detailQuery.error.message}</Alert>}
+      {detailQuery.error && (
+        <Alert tone="critical" onRetry={detailQuery.refetch}>
+          {detailQuery.error.message}
+        </Alert>
+      )}
       {detailQuery.isPending && <Skeleton lines={5} label={t("panel.loadingDetails")} />}
       {detail && (
         <>

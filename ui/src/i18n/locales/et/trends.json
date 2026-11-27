@@ -1,4 +1,5 @@
 {
+  "historyHint": "Ajalugu koguneb, kui DbButler taustal andmeid kogub. Sagedust saab muuta menüüs Seadistus → Seaded → Ajastaja.",
   "tableMetric": {
     "label": "Tabeli mõõdik",
     "deadPct": "Surnud ridu %",

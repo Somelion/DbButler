@@ -192,7 +192,11 @@ export default function TrendsScreen({ targetId }) {
       </div>
 
       <Card title={t("database.title")}>
-        {trendsQuery.error && <Alert tone="critical">{trendsQuery.error.message}</Alert>}
+        {trendsQuery.error && (
+          <Alert tone="critical" onRetry={trendsQuery.refetch}>
+            {trendsQuery.error.message}
+          </Alert>
+        )}
         {trendsQuery.isPending && <Skeleton lines={4} label={t("database.loading")} />}
         {trendsQuery.data && (
           <div className={styles.chartGrid}>
@@ -216,6 +220,13 @@ export default function TrendsScreen({ targetId }) {
         )}
       </Card>
 
+      {/* Host metrics are optional (only with a host source), so the card
+          shows only with data — but a failed load must still be visible. */}
+      {hostQuery.error && (
+        <Alert tone="critical" onRetry={hostQuery.refetch}>
+          {hostQuery.error.message}
+        </Alert>
+      )}
       {hostQuery.data?.series.length > 0 && (
         <Card title={t("host.title")} description={t("host.description")}>
           <div className={styles.chartGrid}>
@@ -234,7 +245,11 @@ export default function TrendsScreen({ targetId }) {
       )}
 
       <Card title={t("io.title")} description={t("io.description")}>
-        {ioQuery.error && <Alert tone="critical">{ioQuery.error.message}</Alert>}
+        {ioQuery.error && (
+          <Alert tone="critical" onRetry={ioQuery.refetch}>
+            {ioQuery.error.message}
+          </Alert>
+        )}
         {ioQuery.isPending && <Skeleton lines={4} label={t("io.loading")} />}
         {ioQuery.data && !ioQuery.data.per_backend && <p className={styles.note}>{t("io.beforePg16")}</p>}
         {ioQuery.data && (
@@ -271,10 +286,14 @@ export default function TrendsScreen({ targetId }) {
         title={t("waitEvents.title")}
         description={t("waitEvents.description")}
       >
-        {waitEventsQuery.error && <Alert tone="critical">{waitEventsQuery.error.message}</Alert>}
+        {waitEventsQuery.error && (
+          <Alert tone="critical" onRetry={waitEventsQuery.refetch}>
+            {waitEventsQuery.error.message}
+          </Alert>
+        )}
         {waitEventsQuery.isPending && <Skeleton height={220} label={t("waitEvents.loading")} />}
         {waitEventsQuery.data && waitEventsQuery.data.series.length === 0 && (
-          <EmptyState title={t("waitEvents.empty")} />
+          <EmptyState title={t("waitEvents.empty")}>{t("historyHint")}</EmptyState>
         )}
         {waitEventsQuery.data && waitEventsQuery.data.series.length > 0 && (
           <MultiTrendChart
@@ -299,10 +318,14 @@ export default function TrendsScreen({ targetId }) {
           />
         }
       >
-        {summaryQuery.error && <Alert tone="critical">{summaryQuery.error.message}</Alert>}
+        {summaryQuery.error && (
+          <Alert tone="critical" onRetry={summaryQuery.refetch}>
+            {summaryQuery.error.message}
+          </Alert>
+        )}
         {summaryQuery.isPending && <Skeleton lines={5} label={t("tables.loading")} />}
 
-        {summary && summary.tables.length === 0 && <EmptyState title={t("tables.empty")} />}
+        {summary && summary.tables.length === 0 && <EmptyState title={t("tables.empty")}>{t("historyHint")}</EmptyState>}
 
         {summary && summary.tables.length > 0 && (
           <>
@@ -315,7 +338,11 @@ export default function TrendsScreen({ targetId }) {
               maxSelected={MULTI_TREND_PALETTE.length}
             />
 
-            {tableTrendsQuery.error && <Alert tone="critical">{tableTrendsQuery.error.message}</Alert>}
+            {tableTrendsQuery.error && (
+              <Alert tone="critical" onRetry={tableTrendsQuery.refetch}>
+                {tableTrendsQuery.error.message}
+              </Alert>
+            )}
 
             {summaryIsCurrent && selectedList.length === 0 && (
               <p className={styles.note}>{t("tables.selectHint")}</p>
