@@ -164,7 +164,18 @@
     "changeIntro": "Administraator määras sulle ühekordse parooli. Jätkamiseks vali oma parool.",
     "currentPassword": "Praegune parool",
     "savePassword": "Salvesta parool",
-    "passwordChanged": "Parool muudetud. Sinu teised sessioonid logiti välja."
+    "passwordChanged": "Parool muudetud. Sinu teised sessioonid logiti välja.",
+    "pageTitle": "Sisselogimine",
+    "showPassword": "Näita parooli",
+    "missingUsername": "Sisesta oma kasutajanimi.",
+    "missingPassword": "Sisesta oma parool.",
+    "forgotPassword": "Unustasid parooli? Palu DbButleri administraatoril sulle ühekordne parool määrata."
+  },
+  "errorBoundary": {
+    "title": "Seda ekraani osa ei õnnestunud kuvada",
+    "body": "Selle joonistamisel läks midagi valesti. Ülejäänud DbButler töötab edasi – proovi uuesti või kopeeri veateate jaoks üksikasjad.",
+    "retry": "Proovi uuesti",
+    "copy": "Kopeeri vea üksikasjad"
   },
   "switcher": {
     "ariaLabel": "Andmebaas: {{name}} ({{status}}). Vaheta andmebaasi",

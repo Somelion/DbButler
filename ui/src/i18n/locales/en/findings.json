@@ -29,12 +29,12 @@
   "vacuumConfirm": {
     "title": "Run VACUUM ANALYZE?",
     "message": "Run VACUUM ANALYZE on {{name}}?",
-    "confirmLabel": "Run Vacuum"
+    "confirmLabel": "Run VACUUM"
   },
   "firstSeenTitle": "From the deep scan's persisted history",
   "openSince": "· open since {{time}}",
   "running": "Running…",
-  "runVacuum": "Run Vacuum",
+  "runVacuum": "Run VACUUM",
   "open": "Open",
   "costInWhatIf": "Cost in What-if",
   "vacuumFailed": "Vacuum failed: {{error}}",

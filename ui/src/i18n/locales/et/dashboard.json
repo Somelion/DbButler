@@ -42,6 +42,8 @@
     "panelLabel": "Töölaua paanid ja vidinad",
     "customize": "Kohanda",
     "hiddenCount": "({{n}} peidetud)",
+    "customizeAria": "Kohanda töölauda",
+    "customizeAriaHidden": "Kohanda töölauda, {{n}} peidetud",
     "sectionLabel": "Töölaua paanid ja vidinad"
   }
 }

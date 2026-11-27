@@ -12,6 +12,20 @@ EXPLAIN, NOT VALID, lock_timeout …); setting, column, role and function names
 (shared_buffers, n_live_tup, pg_monitor, pg_ls_waldir() …); lock mode names
 (ACCESS EXCLUSIVE …); API values; URLs; keyboard keys (Esc, Enter).
 
+## Capitalisation and labels (both languages)
+- **Sentence case** for every button, menu item, label, heading, chart title and
+  column header: "Run deep scan now", "Active sessions by wait state", not
+  "Run Deep Scan Now". Only proper names keep their capitals: screen names
+  ("Table Health", "What-if"), products, and SQL keywords ("Run VACUUM").
+- **Buttons say what they do**: verb + object ("Track finding…", "Copy error
+  details"). No bare nouns or jargon ("Deep-dive", "Track…"). A trailing "…"
+  means the button opens a dialog that asks for more before anything happens.
+- **Toggle buttons** (aria-pressed) keep the same label in both states; the
+  pressed style and aria-pressed carry the state.
+- Advisor check names (Advisor tabs and check titles such as "Unused Indexes")
+  are a catalogue of names and keep Title Case for now (see
+  docs/ux_review/UX_AUDIT_REPORT.md, F6).
+
 ## Screens and areas
 | English | Eesti |
 |---|---|
@@ -34,7 +48,7 @@ EXPLAIN, NOT VALID, lock_timeout …); setting, column, role and function names
 | Archive | Arhiiv |
 | Connections | Ühendused |
 | Settings | Seaded |
-| Diagnose Now | Diagnoosi kohe |
+| Diagnose now | Diagnoosi kohe |
 | Monitor / Analyze / Advise / Configure (nav groups) | Jälgi / Analüüsi / Soovita / Seadista |
 
 ## Terms

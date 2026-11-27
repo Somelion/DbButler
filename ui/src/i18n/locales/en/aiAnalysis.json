@@ -18,7 +18,7 @@
   "modal": {
     "title": "Analyze with AI",
     "starting": "Starting…",
-    "run": "Run Analysis",
+    "run": "Run analysis",
     "leadTemplate": "Query template — fill in a value for each $N placeholder below to see the query that will actually run.",
     "leadAnonymized": "Table and column names below are anonymized before anything is sent to the AI provider.",
     "leadExact": "This is the exact query text that will be sent to the AI provider, unmodified.",

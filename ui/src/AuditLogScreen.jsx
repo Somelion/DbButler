@@ -90,12 +90,12 @@ export default function AuditLogScreen() {
           <table className={tableStyles.table}>
             <thead>
               <tr>
-                <th className={tableStyles.th}>{t("col.when")}</th>
-                <th className={tableStyles.th}>{t("col.who")}</th>
-                <th className={tableStyles.th}>{t("col.database")}</th>
-                <th className={tableStyles.th}>{t("col.action")}</th>
-                <th className={tableStyles.th}>{t("col.result")}</th>
-                <th className={tableStyles.th}>{t("col.undo")}</th>
+                <th scope="col" className={tableStyles.th}>{t("col.when")}</th>
+                <th scope="col" className={tableStyles.th}>{t("col.who")}</th>
+                <th scope="col" className={tableStyles.th}>{t("col.database")}</th>
+                <th scope="col" className={tableStyles.th}>{t("col.action")}</th>
+                <th scope="col" className={tableStyles.th}>{t("col.result")}</th>
+                <th scope="col" className={tableStyles.th}>{t("col.undo")}</th>
               </tr>
             </thead>
             <tbody>

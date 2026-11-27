@@ -7,7 +7,7 @@ import NavRail from "./NavRail";
 import ScreenHeader from "./ScreenHeader";
 import TargetSwitcher from "./TargetSwitcher";
 import { ModeContext, MODE_STORAGE_KEY } from "./ModeContext";
-import { Alert, Skeleton, useToast } from "./components";
+import { Alert, ErrorBoundary, Skeleton, usePageTitle, useToast } from "./components";
 import { TARGETS_KEY, extensionStatusQuery, queryAnalysesQuery, useTargets } from "./queries";
 import { SCREEN_BY_KEY, screenPath, useCurrentScreen } from "./routes";
 import ConnectionsScreen from "./ConnectionsScreen";
@@ -217,6 +217,9 @@ function Shell({ targets, loadError }) {
       ? `${target.name} · ${target.host}:${target.port}/${target.dbname} · PostgreSQL ${target.detected_pg_version}`
       : undefined;
 
+  const screenTitle = i18n.t(`common:screens.${screen.key}`, { defaultValue: screen.label });
+  usePageTitle(screenTitle, screen.scope === "target" ? target?.name : null);
+
   const outletContext = { targets, selectedTargetId: target?.id ?? null, setSelectedTargetId };
 
   return (
@@ -229,7 +232,7 @@ function Shell({ targets, loadError }) {
         <div className={styles.topbar}>
           <div className={styles.topbarInner}>
             <ScreenHeader
-              title={i18n.t(`common:screens.${screen.key}`, { defaultValue: screen.label })}
+              title={screenTitle}
               subtitle={subtitle}
               mode={mode}
               onModeChange={screen.showMode ? setMode : null}
@@ -261,7 +264,11 @@ function Shell({ targets, loadError }) {
             </Alert>
           )}
           <ModeContext.Provider value={mode}>
-            <Outlet context={outletContext} />
+            {/* A screen that throws shows an error here; the rail, header and
+                other screens keep working. Cleared on navigation. */}
+            <ErrorBoundary resetKey={`${screenKey}:${target?.id ?? ""}`}>
+              <Outlet context={outletContext} />
+            </ErrorBoundary>
           </ModeContext.Provider>
         </div>
       </main>

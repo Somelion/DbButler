@@ -104,9 +104,9 @@
       "30d": "30 days"
     },
     "metric": {
-      "meanExecMs": "Avg Latency",
+      "meanExecMs": "Avg latency",
       "calls": "Calls",
-      "rowsPerCall": "Rows / Call"
+      "rowsPerCall": "Rows / call"
     },
     "trackedTitle": "Tracked queries",
     "timeRange": "Time range",
@@ -116,7 +116,7 @@
     "compareTitle": "Compare queries",
     "compareMetric": "Compare metric",
     "loadingHistory": "Loading query history…",
-    "deepDiveTitle": "Query deep-dive",
+    "deepDiveTitle": "Query details",
     "callsChart": "Calls per interval",
     "latencyChart": "Average latency per interval",
     "footnote": "The shaded band on the latency chart is this query's own normal range (average ± {{multiplier}}× standard deviation, computed from the history shown) — a point above it means that 5-minute collection interval ran unusually slow on average, not necessarily any single execution within it."
@@ -131,8 +131,7 @@
     "listLabel": "Tracked queries",
     "calls_one": "{{formatted}} call",
     "calls_other": "{{formatted}} calls",
-    "deepDiving": "Deep-diving",
-    "deepDive": "Deep-dive",
+    "details": "Details",
     "hint": "Compare up to {{max}} queries at once."
   },
   "explain": {

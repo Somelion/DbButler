@@ -164,7 +164,18 @@
     "changeIntro": "An admin set a one-time password for you. Choose your own to continue.",
     "currentPassword": "Current password",
     "savePassword": "Save password",
-    "passwordChanged": "Password changed. Your other sessions were logged out."
+    "passwordChanged": "Password changed. Your other sessions were logged out.",
+    "pageTitle": "Log in",
+    "showPassword": "Show password",
+    "missingUsername": "Enter your username.",
+    "missingPassword": "Enter your password.",
+    "forgotPassword": "Forgot your password? Ask a DbButler admin to set a one-time password for you."
+  },
+  "errorBoundary": {
+    "title": "This part of the screen couldn't be shown",
+    "body": "Something went wrong while drawing it. The rest of DbButler still works — try again, or copy the details for a bug report.",
+    "retry": "Try again",
+    "copy": "Copy error details"
   },
   "switcher": {
     "ariaLabel": "Database: {{name}} ({{status}}). Switch database",

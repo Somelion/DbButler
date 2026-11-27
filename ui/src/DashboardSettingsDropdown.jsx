@@ -15,6 +15,7 @@ export default function DashboardSettingsDropdown({ categories, hidden, onToggle
       buttonClassName="button-secondary button-sm"
       panelClassName={styles.panel}
       panelLabel={t("settings.panelLabel")}
+      ariaLabel={hidden.size > 0 ? t("settings.customizeAriaHidden", { n: hidden.size }) : t("settings.customizeAria")}
       label={
         <>
           <Settings2 size={13} aria-hidden="true" />

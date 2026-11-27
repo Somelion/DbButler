@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import styles from "./AuthGate.module.css";
 import { api, onUnauthorized } from "./api";
-import { Alert, Dialog, Field, Skeleton, useToast } from "./components";
+import { Alert, Checkbox, Dialog, Field, Skeleton, usePageTitle, useToast } from "./components";
 import { CurrentUserContext } from "./CurrentUser";
 
 // Gates the whole app behind a login (Sprint 16: local users with roles).
@@ -91,6 +91,7 @@ export default function AuthGate({ children }) {
   if (status === "change") {
     return (
       <main className={styles.page}>
+        <PageTitle title={t("auth.changeTitle")} />
         <div className={styles.card}>
           <div className={styles.intro}>
             <h1 className={styles.title}>{t("auth.changeTitle")}</h1>
@@ -124,21 +125,39 @@ export default function AuthGate({ children }) {
   );
 }
 
+// The Log in button is never disabled: a disabled button can't say what's
+// missing, and some password managers fill the fields without firing input
+// events, which left the old button stuck. Missing fields are reported on
+// submit, next to the field, and focus moves there.
 function LoginForm({ onDone }) {
   const { t } = useTranslation();
+  usePageTitle(t("auth.pageTitle"));
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState(null);
+  const [missing, setMissing] = useState({ username: false, password: false });
   const [submitting, setSubmitting] = useState(false);
   const firstRef = useRef(null);
+  const passwordRef = useRef(null);
   useEffect(() => firstRef.current?.focus(), []);
 
   const submit = (e) => {
     e.preventDefault();
+    if (submitting) return;
+    // Read the DOM values: autofill may not have updated React state.
+    const name = (firstRef.current?.value ?? username).trim();
+    const secret = passwordRef.current?.value ?? password;
+    const nextMissing = { username: !name, password: !secret };
+    setMissing(nextMissing);
+    if (nextMissing.username || nextMissing.password) {
+      (nextMissing.username ? firstRef : passwordRef).current?.focus();
+      return;
+    }
     setSubmitting(true);
     setError(null);
     api
-      .login(username.trim(), password)
+      .login(name, secret)
       .then(onDone)
       .catch((err) => {
         setError(err.message);
@@ -154,23 +173,49 @@ function LoginForm({ onDone }) {
           <h1 className={styles.title}>DbButler</h1>
           <p className={styles.description}>{t("auth.loginIntro")}</p>
         </div>
-        <Field label={t("auth.username")}>
-          <input ref={firstRef} autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
-        </Field>
-        <Field label={t("auth.password")} error={error}>
+        <Field label={t("auth.username")} error={missing.username ? t("auth.missingUsername") : null}>
           <input
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            ref={firstRef}
+            name="username"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={username}
+            onChange={(e) => {
+              setUsername(e.target.value);
+              setMissing((m) => ({ ...m, username: false }));
+            }}
           />
         </Field>
-        <button type="submit" className="button-primary" disabled={submitting || !username.trim() || !password}>
+        <Field label={t("auth.password")} error={missing.password ? t("auth.missingPassword") : error}>
+          <input
+            ref={passwordRef}
+            name="password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setMissing((m) => ({ ...m, password: false }));
+            }}
+          />
+        </Field>
+        <Checkbox checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)}>
+          {t("auth.showPassword")}
+        </Checkbox>
+        <button type="submit" className="button-primary" aria-disabled={submitting || undefined}>
           {submitting ? t("auth.checking") : t("auth.login")}
         </button>
+        <p className={styles.description}>{t("auth.forgotPassword")}</p>
       </form>
     </main>
   );
+}
+
+// Hook wrapper for the branches of AuthGate that render conditionally.
+function PageTitle({ title }) {
+  usePageTitle(title);
+  return null;
 }
 
 // Also used for the "Change password" dialog from the navigation rail.

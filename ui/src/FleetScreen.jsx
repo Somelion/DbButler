@@ -34,12 +34,12 @@ export default function FleetScreen() {
             <table className={tableStyles.table}>
               <thead>
                 <tr>
-                  <th className={tableStyles.th}>{t("col.database")}</th>
-                  <th className={tableStyles.th}>{t("col.health")}</th>
-                  <th className={tableStyles.th}>{t("col.topFinding")}</th>
-                  <th className={tableStyles.th}>{t("col.version")}</th>
-                  <th className={`${tableStyles.th} ${tableStyles.numeric}`}>{t("col.size")}</th>
-                  <th className={tableStyles.th}>{t("col.lastCollection")}</th>
+                  <th scope="col" className={tableStyles.th}>{t("col.database")}</th>
+                  <th scope="col" className={tableStyles.th}>{t("col.health")}</th>
+                  <th scope="col" className={tableStyles.th}>{t("col.topFinding")}</th>
+                  <th scope="col" className={tableStyles.th}>{t("col.version")}</th>
+                  <th scope="col" className={`${tableStyles.th} ${tableStyles.numeric}`}>{t("col.size")}</th>
+                  <th scope="col" className={tableStyles.th}>{t("col.lastCollection")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -197,9 +197,9 @@ function DiffTable({ title, rows, leftName, rightName, empty }) {
           <table className={tableStyles.table}>
             <thead>
               <tr>
-                <th className={tableStyles.th}>{t("diff.name")}</th>
-                <th className={tableStyles.th}>{leftName}</th>
-                <th className={tableStyles.th}>{rightName}</th>
+                <th scope="col" className={tableStyles.th}>{t("diff.name")}</th>
+                <th scope="col" className={tableStyles.th}>{leftName}</th>
+                <th scope="col" className={tableStyles.th}>{rightName}</th>
               </tr>
             </thead>
             <tbody>

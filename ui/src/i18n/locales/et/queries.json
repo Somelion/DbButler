@@ -116,7 +116,7 @@
     "compareTitle": "Päringute võrdlus",
     "compareMetric": "Võrdlusnäitaja",
     "loadingHistory": "Päringuajaloo laadimine…",
-    "deepDiveTitle": "Päringu süvavaade",
+    "deepDiveTitle": "Päringu üksikasjad",
     "callsChart": "Käivitusi intervalli kohta",
     "latencyChart": "Keskmine latentsus intervalli kohta",
     "footnote": "Latentsusgraafiku varjutatud riba on selle päringu enda tavavahemik (keskmine ± {{multiplier}}× standardhälve, arvutatud näidatud ajaloost). Punkt sellest kõrgemal tähendab, et see 5-minutiline kogumisintervall oli keskmiselt tavatult aeglane – mitte tingimata, et mõni üksik käivitus selles oli aeglane."
@@ -131,8 +131,7 @@
     "listLabel": "Jälgitavad päringud",
     "calls_one": "{{formatted}} käivitus",
     "calls_other": "{{formatted}} käivitust",
-    "deepDiving": "Süvavaates",
-    "deepDive": "Süvavaade",
+    "details": "Üksikasjad",
     "hint": "Võrdle korraga kuni {{max}} päringut."
   },
   "explain": {

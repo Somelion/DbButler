@@ -16,7 +16,7 @@
   "diagnose": {
     "title": "Why is my database slow?",
     "description": "Runs the same checklist a DBA would, in order — locks, cache, bloat, then top queries.",
-    "button": "Diagnose Now",
+    "button": "Diagnose now",
     "running": "Diagnosing…",
     "loading": "Running diagnosis…",
     "nothingStandsOut": "Nothing stands out right now.",
@@ -24,14 +24,14 @@
     "slowestQueries": "Slowest queries right now"
   },
   "cacheChart": {
-    "label": "Cache Hit Rate",
+    "label": "Cache hit rate",
     "loading": "Loading cache hit rate…",
     "samples_one": "{{count}} sample collected",
     "samples_other": "{{count}} samples collected",
     "refreshesEvery": "refreshes every {{seconds}}s"
   },
   "waitStates": {
-    "title": "Active Sessions by Wait State",
+    "title": "Active sessions by wait state",
     "description": "What's actually running right now is waiting on, for fast triage.",
     "activeSessions_one": "active session",
     "activeSessions_other": "active sessions",
@@ -42,6 +42,8 @@
     "panelLabel": "Dashboard tiles and widgets",
     "customize": "Customize",
     "hiddenCount": "({{n}} hidden)",
+    "customizeAria": "Customize dashboard",
+    "customizeAriaHidden": "Customize dashboard, {{n}} hidden",
     "sectionLabel": "Dashboard tiles & widgets"
   }
 }

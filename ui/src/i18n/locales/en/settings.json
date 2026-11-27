@@ -86,7 +86,7 @@
     "apiKeyPlaceholder": "Paste your API key"
   },
   "alerts": {
-    "title": "Actionable Alerting",
+    "title": "Actionable alerting",
     "description": "Sends a webhook the moment a finding first opens at or above the chosen severity — driven by the \"Live findings history\" job above, so a problem is reported once when it starts, not every cycle it stays open. Paste a Slack, Discord, or Microsoft Teams webhook URL and the right payload format is detected automatically — no separate setting to pick.",
     "loading": "Loading alert settings…",
     "webhookUrl": "Webhook URL",

@@ -66,10 +66,10 @@ export default function UsersScreen() {
             <table className={tableStyles.table}>
               <thead>
                 <tr>
-                  <th className={tableStyles.th}>{t("col.user")}</th>
-                  <th className={tableStyles.th}>{t("col.role")}</th>
-                  <th className={tableStyles.th}>{t("col.lastLogin")}</th>
-                  <th className={tableStyles.th}>{t("col.actions")}</th>
+                  <th scope="col" className={tableStyles.th}>{t("col.user")}</th>
+                  <th scope="col" className={tableStyles.th}>{t("col.role")}</th>
+                  <th scope="col" className={tableStyles.th}>{t("col.lastLogin")}</th>
+                  <th scope="col" className={tableStyles.th}>{t("col.actions")}</th>
                 </tr>
               </thead>
               <tbody>

@@ -57,7 +57,7 @@
     "unknown": "Deep scan: —",
     "runTitle": "Runs every table's advisor checks now, across the whole database, and records the results — the same thing that runs nightly (see Settings).",
     "running": "Running…",
-    "run": "Run Deep Scan Now"
+    "run": "Run deep scan now"
   },
   "loadingTables": "Loading tables…",
   "noTables": "No user tables found.",

@@ -85,7 +85,9 @@ export default function QueryPicker({ queries, selected, onToggle, onClear, maxS
                   aria-describedby={textId}
                   onClick={() => onFocus(q.queryid)}
                 >
-                  {isFocused ? t("picker.deepDiving") : t("picker.deepDive")}
+                  {/* Constant label: aria-pressed (and the primary style)
+                      already say which query's details are shown. */}
+                  {t("picker.details")}
                 </button>
               </li>
             );

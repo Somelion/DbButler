@@ -29,12 +29,12 @@
   "vacuumConfirm": {
     "title": "Käivitada VACUUM ANALYZE?",
     "message": "Käivitada tabelil {{name}} käsk VACUUM ANALYZE?",
-    "confirmLabel": "Käivita vacuum"
+    "confirmLabel": "Käivita VACUUM"
   },
   "firstSeenTitle": "Süvaskannimise salvestatud ajaloost",
   "openSince": "· avatud {{time}}",
   "running": "Käib…",
-  "runVacuum": "Käivita vacuum",
+  "runVacuum": "Käivita VACUUM",
   "open": "Ava",
   "costInWhatIf": "Hinda What-if'is",
   "vacuumFailed": "Vacuum ebaõnnestus: {{error}}",

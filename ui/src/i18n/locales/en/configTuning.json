@@ -32,7 +32,7 @@
   "copyAlterSystem": "Copy as ALTER SYSTEM script",
   "copyConf": "Copy as postgresql.conf snippet",
   "hardware": {
-    "title": "Hardware Profile",
+    "title": "Hardware profile",
     "edit": "Edit",
     "loading": "Loading hardware profile…",
     "detecting": "Detecting hardware…",
