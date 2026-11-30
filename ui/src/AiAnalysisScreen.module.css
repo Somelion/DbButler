@@ -13,9 +13,23 @@
   border-radius: var(--radius-lg);
 }
 
+/* The toggle and, for a running analysis, its Stop button side by side. */
+.rowHeader {
+  display: flex;
+  align-items: center;
+  background: var(--row-bg);
+}
+
 .rowHeading {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: inherit;
   font-weight: inherit;
+}
+
+.stopButton {
+  flex-shrink: 0;
+  margin-right: var(--space-14);
 }
 
 .rowButton {

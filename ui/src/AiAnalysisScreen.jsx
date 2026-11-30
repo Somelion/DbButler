@@ -1,10 +1,12 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Sparkles } from "lucide-react";
+import { api } from "./api";
+import { useCan } from "./CurrentUser";
 import { formatRelativeTime } from "./format";
 import { queryAnalysesQuery } from "./queries";
-import { Alert, Badge, Card, EmptyState, Skeleton } from "./components";
+import { Alert, Badge, Card, EmptyState, Skeleton, useConfirm } from "./components";
 import tableStyles from "./components/Table.module.css";
 import styles from "./AiAnalysisScreen.module.css";
 
@@ -15,21 +17,47 @@ const STATUS_META = {
   pending: { labelKey: "status.pending", tone: "attention" },
   done: { labelKey: "status.done", tone: "healthy" },
   error: { labelKey: "status.error", tone: "critical" },
+  cancelled: { labelKey: "status.cancelled", tone: "neutral" },
 };
 
 export default function AiAnalysisScreen({ targetId }) {
   const { t } = useTranslation("aiAnalysis");
+  const queryClient = useQueryClient();
+  const confirm = useConfirm();
+  // Stopping needs the dba role, same as starting an analysis.
+  const canStop = useCan("dba");
   // Same cache entry the app-wide "analysis ready" watcher (App.jsx) polls;
   // this screen just polls it faster while it's open.
+  const analysesQuery = queryAnalysesQuery(targetId);
   const { data, error, isPending } = useQuery({
-    ...queryAnalysesQuery(targetId),
+    ...analysesQuery,
     refetchInterval: POLL_INTERVAL_MS,
   });
   const analyses = data?.analyses;
 
+  const stopMutation = useMutation({
+    mutationFn: (analysisId) => api.cancelQueryAnalysis(targetId, analysisId),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: analysesQuery.queryKey }),
+  });
+  const stoppingId = stopMutation.isPending ? stopMutation.variables : null;
+
+  const handleStop = async (analysis) => {
+    const confirmed = await confirm({
+      title: t("stop.confirmTitle"),
+      message: t("stop.confirmMessage"),
+      confirmLabel: t("stop.confirm"),
+      cancelLabel: t("stop.keep"),
+      tone: "danger",
+    });
+    if (confirmed) stopMutation.mutate(analysis.id);
+  };
+
   return (
     <Card title={t("history.title")} description={t("history.description")}>
       {error && <Alert tone="critical">{error.message}</Alert>}
+      {stopMutation.error && (
+        <Alert tone="critical">{t("stop.failed", { message: stopMutation.error.message })}</Alert>
+      )}
 
       {isPending && <Skeleton lines={4} label={t("history.loading")} />}
 
@@ -42,7 +70,12 @@ export default function AiAnalysisScreen({ targetId }) {
       {analyses && analyses.length > 0 && (
         <ul className={styles.list}>
           {analyses.map((a) => (
-            <AnalysisRow key={a.id} analysis={a} />
+            <AnalysisRow
+              key={a.id}
+              analysis={a}
+              onStop={canStop && a.status === "pending" ? handleStop : undefined}
+              stopping={stoppingId === a.id}
+            />
           ))}
         </ul>
       )}
@@ -50,7 +83,7 @@ export default function AiAnalysisScreen({ targetId }) {
   );
 }
 
-function AnalysisRow({ analysis }) {
+function AnalysisRow({ analysis, onStop, stopping }) {
   const { t } = useTranslation("aiAnalysis");
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
@@ -58,24 +91,37 @@ function AnalysisRow({ analysis }) {
 
   return (
     <li className={styles.row}>
-      <h3 className={styles.rowHeading}>
-        <button
-          type="button"
-          className={styles.rowButton}
-          aria-expanded={expanded}
-          aria-controls={expanded ? detailsId : undefined}
-          onClick={() => setExpanded((prev) => !prev)}
-        >
-          <ChevronRight size={14} className={tableStyles.chevron} aria-hidden="true" />
-          <span title={analysis.original_query} className={styles.rowQuery}>
-            {analysis.original_query}
-          </span>
-          <span className={styles.rowTime}>{formatRelativeTime(analysis.created_at)}</span>
-          <Badge tone={status.tone} className={styles.status}>
-            {t(status.labelKey)}
-          </Badge>
-        </button>
-      </h3>
+      <div className={styles.rowHeader}>
+        <h3 className={styles.rowHeading}>
+          <button
+            type="button"
+            className={styles.rowButton}
+            aria-expanded={expanded}
+            aria-controls={expanded ? detailsId : undefined}
+            onClick={() => setExpanded((prev) => !prev)}
+          >
+            <ChevronRight size={14} className={tableStyles.chevron} aria-hidden="true" />
+            <span title={analysis.original_query} className={styles.rowQuery}>
+              {analysis.original_query}
+            </span>
+            <span className={styles.rowTime}>{formatRelativeTime(analysis.created_at)}</span>
+            <Badge tone={status.tone} className={styles.status}>
+              {t(status.labelKey)}
+            </Badge>
+          </button>
+        </h3>
+        {/* Outside the row's toggle button: a button can't contain another. */}
+        {onStop && (
+          <button
+            type="button"
+            className={`button-danger button-sm ${styles.stopButton}`}
+            onClick={() => onStop(analysis)}
+            disabled={stopping}
+          >
+            {stopping ? t("stop.stopping") : t("stop.button")}
+          </button>
+        )}
+      </div>
 
       {expanded && (
         <div id={detailsId} className={styles.details}>
@@ -100,6 +146,12 @@ function AnalysisRow({ analysis }) {
           {analysis.status === "error" && analysis.error && (
             <Alert tone="critical" compact>
               {analysis.error}
+            </Alert>
+          )}
+
+          {analysis.status === "cancelled" && (
+            <Alert tone="info" compact>
+              {analysis.error ?? t("stop.stopped")}
             </Alert>
           )}
 

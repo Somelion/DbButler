@@ -215,6 +215,8 @@
     "loadingWorkloadMap": "Koormuskaardi laadimine…",
     "aiReady_one": "Tehisaru päringuanalüüs on valmis – vaata ekraani „Tehisaru analüüs“.",
     "aiReady_other": "{{count}} tehisaru päringuanalüüsi on valmis – vaata ekraani „Tehisaru analüüs“.",
+    "aiFailed_one": "Tehisaru päringuanalüüs ebaõnnestus – põhjust näed ekraanil „Tehisaru analüüs“.",
+    "aiFailed_other": "{{count}} tehisaru päringuanalüüsi ebaõnnestus – põhjust näed ekraanil „Tehisaru analüüs“.",
     "superuserTitle": "Jälgimine superkasutajana",
     "superuserBody": "DbButler logib andmebaasi {{name}} sisse kasutajana {{user}}, kes on superkasutaja. Kui DbButleri salvestatud parool kunagi lekiks, annaks see täieliku kontrolli selle serveri üle. Kasuta selle asemel pg_monitor-õigusega rolli – ekraan „Ühendused“ näitab, kuidas.",
     "readOnly": "Ainult lugemise režiim: DbButler ei muuda andmebaasis {{name}} midagi. Rakenda, Vacuum, Analyze, Katkesta ja Lõpeta sessioon on peidetud."

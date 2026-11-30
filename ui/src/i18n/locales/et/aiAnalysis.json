@@ -2,7 +2,18 @@
   "status": {
     "pending": "Käib…",
     "done": "Valmis",
-    "error": "Viga"
+    "error": "Viga",
+    "cancelled": "Peatatud"
+  },
+  "stop": {
+    "button": "Peata",
+    "stopping": "Peatamine…",
+    "confirmTitle": "Kas peatada see analüüs?",
+    "confirmMessage": "Tulemus jäetakse kõrvale ja tehisaru teenusepakkujale ei saadeta enam midagi. Juba käiv samm lõpeb taustal, kuid selle tulemus jäetakse kasutamata.",
+    "confirm": "Peata analüüs",
+    "keep": "Jätka",
+    "stopped": "Peatatud.",
+    "failed": "Analüüsi ei õnnestunud peatada: {{message}}"
   },
   "history": {
     "title": "Analüüside ajalugu",

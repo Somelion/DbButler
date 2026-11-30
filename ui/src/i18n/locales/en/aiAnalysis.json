@@ -2,7 +2,18 @@
   "status": {
     "pending": "Running…",
     "done": "Done",
-    "error": "Error"
+    "error": "Error",
+    "cancelled": "Stopped"
+  },
+  "stop": {
+    "button": "Stop",
+    "stopping": "Stopping…",
+    "confirmTitle": "Stop this analysis?",
+    "confirmMessage": "The result is discarded and nothing more is sent to the AI provider. A step that's already running finishes in the background, but its result is dropped.",
+    "confirm": "Stop analysis",
+    "keep": "Keep running",
+    "stopped": "Stopped.",
+    "failed": "Couldn't stop the analysis: {{message}}"
   },
   "history": {
     "title": "Analysis history",

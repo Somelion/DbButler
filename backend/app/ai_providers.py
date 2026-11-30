@@ -24,6 +24,18 @@ CLOUD_PROVIDERS = frozenset({"gemini"})
 def is_cloud_provider(provider: str | None) -> bool:
     return provider in CLOUD_PROVIDERS
 
+
+# Shown on an AI analysis whose stored key fails to decrypt (cryptography's
+# InvalidToken), which happens after SECRET_KEY changes.
+UNDECRYPTABLE_API_KEY_MESSAGE = (
+    "The stored AI API key can no longer be decrypted (SECRET_KEY changed?) — an admin must "
+    "re-enter it in Settings → AI."
+)
+
+# Shown on an analysis that was still running when the backend stopped: its
+# background task died with the process, so nothing else would ever finish it.
+INTERRUPTED_MESSAGE = "DbButler restarted while this analysis was running. Run it again."
+
 GEMINI_ENDPOINT_TEMPLATE = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
 

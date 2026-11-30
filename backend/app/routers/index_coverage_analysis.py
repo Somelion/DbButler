@@ -2,10 +2,11 @@ import logging
 import re
 import uuid
 
+from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from psycopg import Error as PsycopgError
 
-from app.ai_providers import AiProviderError, call_ai
+from app.ai_providers import INTERRUPTED_MESSAGE, UNDECRYPTABLE_API_KEY_MESSAGE, AiProviderError, call_ai
 from app.crypto import decrypt
 from app.db.store import store_conn
 from app.index_analysis import build_covering_index_ddl, queries_referencing_table
@@ -166,10 +167,36 @@ def _record_error(analysis_id: uuid.UUID, message: str, **extra_fields) -> None:
         conn.commit()
 
 
+def fail_interrupted_analyses() -> int:
+    """Run once at startup, same reason as
+    query_analysis.py::fail_interrupted_analyses."""
+    with store_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            "UPDATE index_coverage_analyses SET status = 'error', error = %s, completed_at = now() "
+            "WHERE status = 'pending'",
+            (INTERRUPTED_MESSAGE,),
+        )
+        count = cur.rowcount
+        conn.commit()
+    return count
+
+
 def _run_covering_analysis(analysis_id: uuid.UUID) -> None:
     """Runs entirely outside the request/response cycle (FastAPI
     BackgroundTasks) — a one-off per user click, not a recurring job. Never
-    left stuck 'pending': every exit path records 'done' or 'error'."""
+    left stuck 'pending': every exit path records 'done' or 'error', and an
+    unexpected exception becomes the error."""
+    try:
+        _run_covering_analysis_steps(analysis_id)
+    except Exception as exc:  # noqa: BLE001 — must never leave the analysis stuck in "pending" forever
+        logger.exception("AI index coverage analysis %s failed unexpectedly", analysis_id)
+        try:
+            _record_error(analysis_id, f"Unexpected error: {exc}")
+        except Exception:  # noqa: BLE001 — the store itself is unreachable; the log line above is all we can do
+            logger.exception("Could not record the failure of AI index coverage analysis %s", analysis_id)
+
+
+def _run_covering_analysis_steps(analysis_id: uuid.UUID) -> None:
     with store_conn() as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT target_id, schema_name, table_name, index_name FROM index_coverage_analyses WHERE id = %s",
@@ -181,9 +208,18 @@ def _run_covering_analysis(analysis_id: uuid.UUID) -> None:
         target_id, schema, table_name, index_name = row
 
         cur.execute("SELECT provider, endpoint_url, model_name, encrypted_api_key FROM ai_settings WHERE id = 1")
-        provider, endpoint_url, model_name, encrypted_api_key = cur.fetchone()
+        settings_row = cur.fetchone()
 
-    api_key = decrypt(encrypted_api_key) if encrypted_api_key else None
+    if settings_row is None:
+        _record_error(analysis_id, "AI analysis isn't set up yet. An admin can configure it in Settings → AI.")
+        return
+    provider, endpoint_url, model_name, encrypted_api_key = settings_row
+
+    try:
+        api_key = decrypt(encrypted_api_key) if encrypted_api_key else None
+    except InvalidToken:
+        _record_error(analysis_id, UNDECRYPTABLE_API_KEY_MESSAGE)
+        return
     if provider == "gemini" and not api_key:
         _record_error(analysis_id, "No Gemini API key is configured. Add one in Settings.")
         return
@@ -245,10 +281,6 @@ def _run_covering_analysis(analysis_id: uuid.UUID) -> None:
         raw_response = call_ai(provider, api_key, endpoint_url, model_name, prompt)
     except AiProviderError as exc:
         _record_error(analysis_id, str(exc))
-        return
-    except Exception as exc:  # noqa: BLE001 — must never leave the analysis stuck in "pending" forever
-        logger.exception("AI index coverage analysis %s failed unexpectedly", analysis_id)
-        _record_error(analysis_id, f"Unexpected error: {exc}")
         return
 
     # Parsed from the deanonymized text — the prompt above anonymizes table/

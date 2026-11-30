@@ -34,6 +34,7 @@ from app.routers.fleet import router as fleet_router
 from app.routers.hardware_profile import router as hardware_profile_router
 from app.routers.host_metrics import router as host_metrics_router
 from app.routers.index_advisor import router as index_advisor_router
+from app.routers.index_coverage_analysis import fail_interrupted_analyses as fail_interrupted_coverage_analyses
 from app.routers.index_coverage_analysis import router as index_coverage_analysis_router
 from app.routers.index_testing import router as index_testing_router
 from app.routers.integrations import router as integrations_router
@@ -46,6 +47,7 @@ from app.routers.pgbouncer import router as pgbouncer_router
 from app.routers.plan_regressions import router as plan_regressions_router
 from app.routers.pre_upgrade_advisor import router as pre_upgrade_advisor_router
 from app.routers.prometheus import router as prometheus_router
+from app.routers.query_analysis import fail_interrupted_analyses as fail_interrupted_query_analyses
 from app.routers.query_analysis import router as query_analysis_router
 from app.routers.query_history import router as query_history_router
 from app.routers.query_stats import router as query_stats_router
@@ -71,6 +73,23 @@ configure_logging(settings.log_level, settings.log_to_file, settings.log_dir)
 logger = logging.getLogger(__name__)
 
 
+def _fail_interrupted_ai_analyses() -> None:
+    """AI analyses run as in-process background tasks, so any still 'pending'
+    at startup died with the previous process. Marks them failed so the UI
+    stops showing them as running. Never blocks startup."""
+    for name, fail in (
+        ("query", fail_interrupted_query_analyses),
+        ("index coverage", fail_interrupted_coverage_analyses),
+    ):
+        try:
+            count = fail()
+        except Exception:  # noqa: BLE001 — a cleanup step; the app must still start
+            logger.exception("Could not mark interrupted AI %s analyses as failed", name)
+            continue
+        if count:
+            logger.warning("Marked %d interrupted AI %s analysis(es) as failed", count, name)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # One line that says what's running, for whoever reads the log later.
@@ -84,6 +103,7 @@ async def lifespan(app: FastAPI):
     )
     run_migrations()
     bootstrap_admin()
+    _fail_interrupted_ai_analyses()
     scheduler = start_scheduler()
     yield
     logger.info("DbButler stopping")

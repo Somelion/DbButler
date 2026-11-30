@@ -306,6 +306,8 @@ export const api = {
   createQueryAnalysis: (targetId, payload) =>
     request(`/api/targets/${targetId}/query-analyses`, { method: "POST", body: JSON.stringify(payload) }),
   getQueryAnalyses: (targetId, opts) => request(`/api/targets/${targetId}/query-analyses`, opts),
+  cancelQueryAnalysis: (targetId, analysisId) =>
+    request(`/api/targets/${targetId}/query-analyses/${analysisId}/cancel`, { method: "POST" }),
   createIndexCoverageAnalysis: (targetId, findingId) =>
     request(`/api/targets/${targetId}/index-coverage-analyses`, {
       method: "POST",

@@ -193,16 +193,19 @@ function Shell({ targets, loadError }) {
       if (event.type !== "updated" || event.action?.type !== "success") return;
       const [scope, id, resource] = event.query.queryKey;
       if (scope !== "target" || id !== watchedId || resource !== "query-analyses") return;
+      // A failure gets its own toast: it used to read as "ready". A stopped
+      // analysis was the user's own doing, so it gets neither toast nor badge.
       let newlyDone = 0;
+      let newlyFailed = 0;
       for (const analysis of event.query.state.data?.analyses ?? []) {
         const previous = seenStatuses.get(analysis.id);
-        if (previous === "pending" && analysis.status !== "pending") newlyDone += 1;
+        if (previous === "pending" && analysis.status === "done") newlyDone += 1;
+        if (previous === "pending" && analysis.status === "error") newlyFailed += 1;
         seenStatuses.set(analysis.id, analysis.status);
       }
-      if (newlyDone > 0) {
-        setAiAnalysisUnseen((n) => n + newlyDone);
-        toast(i18n.t("common:shell.aiReady", { count: newlyDone }));
-      }
+      if (newlyDone + newlyFailed > 0) setAiAnalysisUnseen((n) => n + newlyDone + newlyFailed);
+      if (newlyDone > 0) toast(i18n.t("common:shell.aiReady", { count: newlyDone }));
+      if (newlyFailed > 0) toast(i18n.t("common:shell.aiFailed", { count: newlyFailed }));
     });
   }, [connected, target?.id, queryClient, toast]);
 

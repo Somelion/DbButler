@@ -1007,7 +1007,7 @@ class QueryAnalysisOut(BaseModel):
     explain_plan: str | None
     provider: str | None
     model_name: str | None
-    status: str  # "pending" | "done" | "error"
+    status: str  # "pending" | "done" | "error" | "cancelled"
     ai_response: str | None
     error: str | None
     created_at: datetime
