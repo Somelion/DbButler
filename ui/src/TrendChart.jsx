@@ -1,13 +1,18 @@
+import { useId, useRef, useState } from "react";
 import i18n from "./i18n";
 import { useTranslation } from "react-i18next";
 import styles from "./TrendChart.module.css";
 import { formatMetricValue } from "./format";
 import { findNearestPoint, useTimeChartInteraction } from "./useTimeChartInteraction";
+import { useElementSize, useFullScreen } from "./useFullScreen";
 import ChartTooltip, { chartTooltipStyles } from "./ChartTooltip";
+import ChartFullScreenButton from "./ChartFullScreenButton";
 import { coverageText, segmentedPath, splitAtGaps } from "./chartGaps";
 
-const W = 520;
-const H = 150;
+// Default layout, in viewBox units; in full screen the viewBox is the
+// plot's real pixel size instead (so lines don't get scaled up).
+const DEFAULT_W = 520;
+const DEFAULT_H = 150;
 const PAD_L = 6;
 const PAD_R = 6;
 const PAD_TOP = 10;
@@ -15,7 +20,6 @@ const PAD_TOP = 10;
 // scales with its card's width, and text inside it scaled with it — on a
 // full-width card the time labels came out at over twice the page's font.
 const PAD_BOTTOM = 4;
-const BOTTOM_Y = H - PAD_BOTTOM;
 
 function formatTick(ts) {
   return new Date(ts).toLocaleString(i18n.language, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -47,12 +51,24 @@ export default function TrendChart({
   // History skips idle intervals), where "covers 35 min" would read as an
   // outage.
   const coverage = showCoverage && points.length >= 2 ? coverageText([points], windowHours) : null;
+  const rootRef = useRef(null);
+  const fullScreen = useFullScreen(rootRef);
+  const rootClass = [bare ? styles.bare : styles.card, fullScreen.on && styles.fullscreen].filter(Boolean).join(" ");
 
   return (
-    <div className={bare ? styles.bare : styles.card}>
+    <div
+      ref={rootRef}
+      className={rootClass}
+      role={fullScreen.on ? "dialog" : undefined}
+      aria-modal={fullScreen.on ? "true" : undefined}
+      aria-label={fullScreen.on ? label : undefined}
+    >
       <div className={styles.header}>
         <span className={styles.label}>{label}</span>
-        <span className={styles.latest}>{latestText}</span>
+        <span className={styles.headerEnd}>
+          <span className={styles.latest}>{latestText}</span>
+          {points.length >= 2 && <ChartFullScreenButton fullScreen={fullScreen} />}
+        </span>
       </div>
 
       {points.length < 2 ? (
@@ -68,6 +84,7 @@ export default function TrendChart({
           thresholdMin={thresholdMin}
           thresholdMax={thresholdMax}
           baseline={baseline}
+          fullScreen={fullScreen.on}
         />
       )}
 
@@ -109,13 +126,27 @@ function baselineSegments(band) {
   return segments;
 }
 
-function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, baseline }) {
+function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, baseline, fullScreen }) {
   const { t } = useTranslation("trends");
   const fullMin = new Date(points[0].ts).getTime();
   const fullMax = new Date(points[points.length - 1].ts).getTime();
 
-  const { svgRef, min, max, isZoomed, resetZoom, isDragging, dragBoxX1, dragBoxX2, hoverT, handlers } =
-    useTimeChartInteraction({ fullMin, fullMax, width: W, padLeft: PAD_L, padRight: PAD_R });
+  const [wrapEl, setWrapEl] = useState(null);
+  const size = useElementSize(wrapEl, fullScreen);
+  const W = size?.width ?? DEFAULT_W;
+  const H = size?.height ?? DEFAULT_H;
+  const BOTTOM_Y = H - PAD_BOTTOM;
+
+  const clipId = useId();
+  const { svgRef, min, max, isZoomed, isYZoomed, resetZoom, dragBox, hoverT, withYScale } = useTimeChartInteraction({
+    fullMin,
+    fullMax,
+    width: W,
+    padLeft: PAD_L,
+    padRight: PAD_R,
+    padTop: PAD_TOP,
+    bottomY: BOTTOM_Y,
+  });
 
   const visible = points.filter((p) => {
     const t = new Date(p.ts).getTime();
@@ -139,8 +170,6 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, ba
   }
 
   const values = visible.map((p) => p.value);
-  const dataMinValue = Math.min(...values);
-  const dataMaxValue = Math.max(...values);
   const hasBand = thresholdMin != null && thresholdMax != null;
   // Baseline hours overlapping the visible range (an hour starting just
   // before `min` still covers part of it).
@@ -153,9 +182,16 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, ba
   const dataMax = Math.max(...values, hasBand ? thresholdMax : -Infinity, ...baselineValues);
   const pad = (dataMax - dataMin) * 0.1 || Math.abs(dataMax) * 0.1 || 1;
   // Never pad non-negative data below 0 (calls, ms, %), so no negative axis label.
-  const yMin = dataMin >= 0 ? Math.max(0, dataMin - pad) : dataMin - pad;
-  const yMax = dataMax + pad;
+  // A value zoom (drag a box) replaces this fitted range.
+  const { yMin, yMax, handlers } = withYScale(dataMin >= 0 ? Math.max(0, dataMin - pad) : dataMin - pad, dataMax + pad);
   const yAt = (v) => BOTTOM_Y - ((v - yMin) / Math.max(yMax - yMin, 0.0001)) * (BOTTOM_Y - PAD_TOP);
+  // Lowest/highest value actually on screen, for the dashed marker lines —
+  // under a value zoom, only the samples inside the zoomed band.
+  const shownValues = isYZoomed ? values.filter((v) => v >= yMin && v <= yMax) : values;
+  const dataMinValue = shownValues.length ? Math.min(...shownValues) : null;
+  const dataMaxValue = shownValues.length ? Math.max(...shownValues) : null;
+  const clip = isYZoomed ? `url(#${clipId})` : undefined;
+  const markerValues = dataMinValue == null ? [] : dataMinValue === dataMaxValue ? [dataMaxValue] : [dataMaxValue, dataMinValue];
 
   // Split at collection gaps (chartGaps.js): one line + area per segment,
   // and the gaps themselves shaded, so an outage never reads as a smooth
@@ -217,8 +253,17 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, ba
           {t("chart.resetZoom")}
         </button>
       )}
-      <div className={styles.svgWrap}>
+      <div ref={setWrapEl} className={styles.svgWrap}>
       <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className={styles.svg} role="img" aria-label={summary} {...handlers}>
+        <defs>
+          {/* Under a value zoom the line runs past the plot; keep it inside.
+              Only then — unzoomed, a sample at 0 sits on the bottom edge and
+              clipping would cut its dot in half. */}
+          <clipPath id={clipId}>
+            <rect x={PAD_L} y={PAD_TOP} width={W - PAD_L - PAD_R} height={BOTTOM_Y - PAD_TOP} />
+          </clipPath>
+        </defs>
+        <g clipPath={clip}>
         {hasBand && (
           <rect
             x={PAD_L}
@@ -243,7 +288,7 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, ba
           </rect>
         ))}
         <line x1={PAD_L} y1={BOTTOM_Y} x2={W - PAD_R} y2={BOTTOM_Y} stroke="var(--chart-grid)" strokeWidth="1" />
-        {[dataMaxValue, dataMinValue].map((v, i) => (
+        {markerValues.map((v, i) => (
           <line
             key={i}
             x1={PAD_L}
@@ -269,6 +314,7 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, ba
           stroke="var(--card)"
           strokeWidth="2"
         />
+        </g>
 
         {hoverPoint && (
           <g>
@@ -284,6 +330,7 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, ba
             <circle
               cx={xAt(tAt(hoverPoint))}
               cy={yAt(hoverPoint.value)}
+              clipPath={clip}
               r="4.5"
               fill="var(--chart-1)"
               stroke="var(--card)"
@@ -292,12 +339,12 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, ba
           </g>
         )}
 
-        {isDragging && dragBoxX2 - dragBoxX1 > 1 && (
+        {dragBox && (
           <rect
-            x={dragBoxX1}
-            y={PAD_TOP}
-            width={dragBoxX2 - dragBoxX1}
-            height={BOTTOM_Y - PAD_TOP}
+            x={dragBox.x1}
+            y={dragBox.y1}
+            width={dragBox.x2 - dragBox.x1}
+            height={dragBox.y2 - dragBox.y1}
             fill="var(--accent)"
             opacity="0.12"
           />
@@ -308,14 +355,11 @@ function Chart({ label, latestText, points, unit, thresholdMin, thresholdMax, ba
       {/* The y scale is fitted to the data, so without these a dip from
           100% to 98.9% looks like a collapse: the lowest and highest
           visible values, marked by the dashed lines above. */}
-      <span className={styles.yLabel} style={{ top: `${(yAt(dataMaxValue) / H) * 100}%` }}>
-        {formatMetricValue(dataMaxValue, unit)}
-      </span>
-      {dataMinValue !== dataMaxValue && (
-        <span className={styles.yLabel} style={{ top: `${(yAt(dataMinValue) / H) * 100}%` }}>
-          {formatMetricValue(dataMinValue, unit)}
+      {markerValues.map((v, i) => (
+        <span key={i} className={styles.yLabel} style={{ top: `${(yAt(v) / H) * 100}%` }}>
+          {formatMetricValue(v, unit)}
         </span>
-      )}
+      ))}
       </div>
 
       <div className={styles.xAxis}>

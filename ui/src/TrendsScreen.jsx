@@ -261,6 +261,7 @@ export default function TrendsScreen({ targetId }) {
                   <div key={panel.key} className={styles.ioPanel}>
                     <span className={styles.ioPanelTitle}>{label}</span>
                     <MultiTrendChart
+                      title={label}
                       unit={panel.unit}
                       series={panel.series.map((s) => ({ name: s.name, points: s.points }))}
                       windowHours={hours}
@@ -297,6 +298,7 @@ export default function TrendsScreen({ targetId }) {
         )}
         {waitEventsQuery.data && waitEventsQuery.data.series.length > 0 && (
           <MultiTrendChart
+            title={t("waitEvents.title")}
             unit=""
             series={waitEventsQuery.data.series.map((s) => ({ name: s.category, points: s.points }))}
             // A category only gets a sample while some session waits on it,
@@ -353,7 +355,7 @@ export default function TrendsScreen({ targetId }) {
             )}
 
             {selectedList.length > 0 && tableTrends && (
-              <MultiTrendChart unit={tableTrends.unit} series={chartSeries} windowHours={hours} />
+              <MultiTrendChart title={t("tables.title")} unit={tableTrends.unit} series={chartSeries} windowHours={hours} />
             )}
           </>
         )}

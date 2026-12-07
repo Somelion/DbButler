@@ -235,6 +235,7 @@ export default function QueryHistoryScreen({ targetId }) {
             <Skeleton height={180} label={t("history.loadingHistory")} />
           ) : (
             <MultiTrendChart
+              title={t("history.compareTitle")}
               unit={compareMetric === "mean_exec_ms" ? "ms" : ""}
               series={compareSeries}
               showCoverage={false}

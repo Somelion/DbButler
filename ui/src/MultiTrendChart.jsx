@@ -1,18 +1,23 @@
+import { useId, useRef, useState } from "react";
 import i18n from "./i18n";
 import { useTranslation } from "react-i18next";
 import styles from "./MultiTrendChart.module.css";
 import { formatMetricValue } from "./format";
 import { findNearestPoint, useTimeChartInteraction } from "./useTimeChartInteraction";
+import { useElementSize, useFullScreen } from "./useFullScreen";
 import ChartTooltip, { chartTooltipStyles } from "./ChartTooltip";
+import ChartFullScreenButton from "./ChartFullScreenButton";
 import { commonGaps, coverageText, segmentedPath, splitAtGaps } from "./chartGaps";
 
-const W = 640;
-const H = 220;
+// Default layout, in viewBox units; in full screen the viewBox is the
+// plot's real pixel size instead, so lines and axis text keep their size
+// rather than being scaled up with the window.
+const DEFAULT_W = 640;
+const DEFAULT_H = 220;
 const PAD_L = 46;
 const PAD_R = 12;
 const PAD_TOP = 12;
 const PAD_BOTTOM = 28;
-const BOTTOM_Y = H - PAD_BOTTOM;
 // Axis text, in viewBox units (≈ px at the chart's usual width). 11 is the
 // app's type floor (UX2); it was 9.5 / 10.
 const TICK_FONT = 11;
@@ -38,8 +43,9 @@ function formatTick(ts) {
 const colorAt = (i) => MULTI_TREND_PALETTE[i % MULTI_TREND_PALETTE.length];
 
 // `windowHours`: the range the screen asked for, for the "data covers …"
-// line (see chartGaps.js::coverageText).
-export default function MultiTrendChart({ unit, series, windowHours = null, showCoverage = true }) {
+// line (see chartGaps.js::coverageText). `title` names the chart in full
+// screen, where the caller's own card heading is out of sight.
+export default function MultiTrendChart({ unit, series, windowHours = null, showCoverage = true, title = null }) {
   const { t } = useTranslation("trends");
   const allPoints = series.flatMap((s) => s.points);
 
@@ -63,14 +69,31 @@ export default function MultiTrendChart({ unit, series, windowHours = null, show
       fullMax={fullMax}
       windowHours={windowHours}
       showCoverage={showCoverage}
+      title={title}
     />
   );
 }
 
-function Chart({ unit, series, fullMin, fullMax, windowHours, showCoverage }) {
+function Chart({ unit, series, fullMin, fullMax, windowHours, showCoverage, title }) {
   const { t } = useTranslation("trends");
-  const { svgRef, min, max, isZoomed, resetZoom, isDragging, dragBoxX1, dragBoxX2, hoverT, handlers } =
-    useTimeChartInteraction({ fullMin, fullMax, width: W, padLeft: PAD_L, padRight: PAD_R });
+  const rootRef = useRef(null);
+  const fullScreen = useFullScreen(rootRef);
+  const [plotEl, setPlotEl] = useState(null);
+  const size = useElementSize(plotEl, fullScreen.on);
+  const W = size?.width ?? DEFAULT_W;
+  const H = size?.height ?? DEFAULT_H;
+  const BOTTOM_Y = H - PAD_BOTTOM;
+
+  const clipId = useId();
+  const { svgRef, min, max, isZoomed, isYZoomed, resetZoom, dragBox, hoverT, withYScale } = useTimeChartInteraction({
+    fullMin,
+    fullMax,
+    width: W,
+    padLeft: PAD_L,
+    padRight: PAD_R,
+    padTop: PAD_TOP,
+    bottomY: BOTTOM_Y,
+  });
 
   const visibleSeries = series.map((s) => ({
     ...s,
@@ -94,15 +117,33 @@ function Chart({ unit, series, fullMin, fullMax, windowHours, showCoverage }) {
 
   const xAt = (t) => PAD_L + ((t - min) / Math.max(max - min, 1)) * (W - PAD_L - PAD_R);
 
-  if (visibleValues.length === 0) {
-    return (
-      <div className={styles.placeholder}>
-        <span className={styles.placeholderText}>{t("chart.noDataInRange")}</span>
+  // One root for every state, so a zoom that empties the chart doesn't
+  // swap the element out from under browser full screen.
+  const frame = (body) => (
+    <div
+      ref={rootRef}
+      className={fullScreen.on ? `${styles.root} ${styles.fullscreen}` : styles.root}
+      role={fullScreen.on ? "dialog" : undefined}
+      aria-modal={fullScreen.on ? "true" : undefined}
+      aria-label={fullScreen.on ? (title ?? t("chart.fullScreen")) : undefined}
+    >
+      {fullScreen.on && title && <h2 className={styles.title}>{title}</h2>}
+      <div className={styles.toolbar}>
         {isZoomed && (
-          <button type="button" className="button-secondary button-sm" onClick={resetZoom}>
+          <button type="button" className={`button-secondary ${styles.resetZoom}`} onClick={resetZoom}>
             {t("chart.resetZoom")}
           </button>
         )}
+        <ChartFullScreenButton fullScreen={fullScreen} className={styles.fullScreenButton} />
+      </div>
+      {body}
+    </div>
+  );
+
+  if (visibleValues.length === 0) {
+    return frame(
+      <div className={styles.placeholder}>
+        <span className={styles.placeholderText}>{t("chart.noDataInRange")}</span>
       </div>
     );
   }
@@ -112,8 +153,11 @@ function Chart({ unit, series, fullMin, fullMax, windowHours, showCoverage }) {
   const vPad = (vMax - vMin) * 0.1 || Math.abs(vMax) * 0.1 || 1;
   // Anchor non-negative data at 0; padding below it would draw a meaningless
   // negative axis label (e.g. "-180,230 calls").
-  const yMin = vMin >= 0 ? 0 : vMin - vPad;
-  const yMax = vMax + vPad;
+  // A value zoom (drag a box) replaces this fitted range.
+  const { yMin, yMax, handlers } = withYScale(vMin >= 0 ? 0 : vMin - vPad, vMax + vPad);
+  // Only clip under a value zoom — unzoomed, a sample at 0 sits on the
+  // bottom edge and clipping would cut its line and dot in half.
+  const clip = isYZoomed ? `url(#${clipId})` : undefined;
   const yAt = (v) => BOTTOM_Y - ((v - yMin) / Math.max(yMax - yMin, 0.0001)) * (BOTTOM_Y - PAD_TOP);
 
   const yTicks = [yMax, (yMin + yMax) / 2, yMin];
@@ -143,15 +187,15 @@ function Chart({ unit, series, fullMin, fullMax, windowHours, showCoverage }) {
     latest: latestBySeries.join(", "),
   });
 
-  return (
-    <div className={styles.root}>
-      <div className={styles.plot}>
-        {isZoomed && (
-          <button type="button" className={`button-secondary ${styles.resetZoom}`} onClick={resetZoom}>
-            {t("chart.resetZoom")}
-          </button>
-        )}
+  return frame(
+    <>
+      <div ref={setPlotEl} className={styles.plot}>
         <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className={styles.svg} role="img" aria-label={summary} {...handlers}>
+          <defs>
+            <clipPath id={clipId}>
+              <rect x={PAD_L} y={PAD_TOP} width={W - PAD_L - PAD_R} height={BOTTOM_Y - PAD_TOP} />
+            </clipPath>
+          </defs>
           {yTicks.map((v, i) => (
             <g key={i}>
               <line x1={PAD_L} y1={yAt(v)} x2={W - PAD_R} y2={yAt(v)} stroke="var(--chart-grid)" strokeWidth="1" />
@@ -180,7 +224,7 @@ function Chart({ unit, series, fullMin, fullMax, windowHours, showCoverage }) {
             const { segments } = splitAtGaps(s.points, seriesSteps[i]);
             const last = s.points[s.points.length - 1];
             return (
-              <g key={s.name}>
+              <g key={s.name} clipPath={clip}>
                 <path
                   d={segmentedPath(segments, xAt, yAt)}
                   fill="none"
@@ -222,6 +266,7 @@ function Chart({ unit, series, fullMin, fullMax, windowHours, showCoverage }) {
               key={i}
               cx={xAt(new Date(point.ts).getTime())}
               cy={yAt(point.value)}
+              clipPath={clip}
               r="4.5"
               fill={color}
               stroke="var(--card)"
@@ -229,12 +274,12 @@ function Chart({ unit, series, fullMin, fullMax, windowHours, showCoverage }) {
             />
           ))}
 
-          {isDragging && dragBoxX2 - dragBoxX1 > 1 && (
+          {dragBox && (
             <rect
-              x={dragBoxX1}
-              y={PAD_TOP}
-              width={dragBoxX2 - dragBoxX1}
-              height={BOTTOM_Y - PAD_TOP}
+              x={dragBox.x1}
+              y={dragBox.y1}
+              width={dragBox.x2 - dragBox.x1}
+              height={dragBox.y2 - dragBox.y1}
               fill="var(--accent)"
               opacity="0.12"
             />
@@ -280,6 +325,6 @@ function Chart({ unit, series, fullMin, fullMax, windowHours, showCoverage }) {
           {coverage.text}
         </span>
       )}
-    </div>
+    </>
   );
 }

@@ -70,6 +70,8 @@
     "noDataInRange": "Selles ajavahemikus andmeid pole.",
     "notEnoughData": "Andmeid pole veel piisavalt.",
     "resetZoom": "Lähtesta suum",
+    "fullScreen": "Täisekraan",
+    "exitFullScreen": "Välju täisekraanist (Esc)",
     "summary": "{{label}}, {{from}} kuni {{to}}. Viimane {{latest}}; madalaim {{low}}, kõrgeim {{high}}.",
     "multiSummary_one": "Trend: {{count}} andmerida, {{from}} kuni {{to}}. Viimased väärtused: {{latest}}.",
     "multiSummary_other": "Trend: {{count}} andmerida, {{from}} kuni {{to}}. Viimased väärtused: {{latest}}.",

@@ -1,7 +1,75 @@
 .root {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-10);
+}
+
+/* Reset zoom + full screen, over the plot's top-right corner. */
+.toolbar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.fullScreenButton {
+  background: var(--card);
+}
+
+/* Full screen (useFullScreen.js): the chart fills the window and the plot
+   takes whatever height the title, legend and captions leave. The chart
+   then draws at the plot's pixel size (MultiTrendChart.jsx), so the SVG
+   fills its box exactly. */
+.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-fullscreen);
+  width: 100%;
+  height: 100%;
+  padding: var(--space-16) var(--space-20);
+  background: var(--card);
+  overflow: auto;
+  animation: fullscreen-in var(--duration-normal) var(--ease-standard);
+}
+
+@keyframes fullscreen-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.fullscreen .toolbar {
+  top: var(--space-16);
+  right: var(--space-20);
+}
+
+.title {
+  min-height: var(--control-height-sm);
+  padding-right: 12rem; /* clear of the toolbar */
+  font-family: var(--font-display);
+  font-size: var(--font-size-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--control-height-sm);
+}
+
+.fullscreen .plot {
+  flex: 1;
+  min-height: 200px;
+}
+
+.fullscreen .svg {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+
+.fullscreen .placeholder {
+  flex: 1;
+  height: auto;
 }
 
 .placeholder {
@@ -23,10 +91,6 @@
 }
 
 .resetZoom {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 1;
   padding: var(--space-3) var(--space-8);
   font-size: var(--font-size-2xs);
   border-radius: var(--radius-sm);
@@ -38,6 +102,8 @@
   height: auto;
   overflow: visible;
   cursor: crosshair;
+  /* Dragging a zoom box past the chart would otherwise select page text. */
+  user-select: none;
 }
 
 /* A stretch where no series has samples (chartGaps.js). */

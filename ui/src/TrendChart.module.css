@@ -35,6 +35,62 @@
   color: var(--text);
 }
 
+.headerEnd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+/* Full screen (useFullScreen.js): the card fills the window and the plot
+   takes whatever height the header and captions leave. The chart then
+   draws at the plot's pixel size (TrendChart.jsx), so the SVG fills its
+   box exactly. */
+.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-fullscreen);
+  width: 100%;
+  height: 100%;
+  padding: var(--space-16) var(--space-20);
+  background: var(--card);
+  border: 0;
+  border-radius: 0;
+  overflow: auto;
+  animation: fullscreen-in var(--duration-normal) var(--ease-standard);
+}
+
+@keyframes fullscreen-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.fullscreen .label {
+  font-size: var(--font-size-md);
+}
+
+.fullscreen .plot {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.fullscreen .svgWrap {
+  flex: 1;
+  min-height: 160px;
+}
+
+.fullscreen .svg {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+
+.fullscreen .placeholder {
+  flex: 1;
+}
+
 .placeholder {
   display: flex;
   flex-direction: column;
@@ -112,6 +168,8 @@
   height: auto;
   overflow: visible;
   cursor: crosshair;
+  /* Dragging a zoom box past the chart would otherwise select page text. */
+  user-select: none;
 }
 
 /* Seasonal baseline (Sprint 13): the normal range for each hour of the

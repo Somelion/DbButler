@@ -70,6 +70,8 @@
     "noDataInRange": "No data in this range.",
     "notEnoughData": "Not enough data yet.",
     "resetZoom": "Reset zoom",
+    "fullScreen": "Full screen",
+    "exitFullScreen": "Exit full screen (Esc)",
     "summary": "{{label}}, {{from}} to {{to}}. Latest {{latest}}; low {{low}}, high {{high}}.",
     "multiSummary_one": "Trend of {{count}} series, {{from}} to {{to}}. Latest: {{latest}}.",
     "multiSummary_other": "Trend of {{count}} series, {{from}} to {{to}}. Latest: {{latest}}.",

@@ -1,5 +1,5 @@
 import i18n from "./i18n";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
@@ -8,6 +8,8 @@ import styles from "./WorkloadMapScreen.module.css";
 import { api } from "./api";
 import { formatRelativeTime } from "./format";
 import { targetKey } from "./queryClient";
+// Full screen: the map (with its toolbar and side panel) fills the window.
+import { useFullScreen } from "./useFullScreen";
 import {
   Alert,
   Card,
@@ -218,64 +220,6 @@ function TimeSlider({ hours, until, onCommit }) {
       />
     </div>
   );
-}
-
-// Full screen: the map (with its toolbar and side panel) fills the window,
-// and the browser goes full screen too when it allows it. Esc, the button,
-// or leaving browser full screen returns to the normal page.
-function useFullScreen() {
-  const [on, setOn] = useState(false);
-  const usedBrowserFullScreen = useRef(false);
-
-  const enter = () => {
-    setOn(true);
-    // Must be called from the click itself; a refusal (iframe, policy)
-    // just leaves the in-page full screen.
-    const request = document.documentElement.requestFullscreen?.();
-    if (request) {
-      request.then(() => (usedBrowserFullScreen.current = true)).catch(() => {});
-    }
-  };
-
-  const exit = () => {
-    setOn(false);
-    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
-    usedBrowserFullScreen.current = false;
-  };
-
-  useEffect(() => {
-    if (!on) return undefined;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (event) => {
-      if (event.key === "Escape" && !event.defaultPrevented) setOn(false);
-    };
-    // Esc in browser full screen never reaches the page as a keydown; the
-    // browser leaves full screen, and this follows it.
-    const onFullScreenChange = () => {
-      if (!document.fullscreenElement && usedBrowserFullScreen.current) {
-        usedBrowserFullScreen.current = false;
-        setOn(false);
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("fullscreenchange", onFullScreenChange);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("fullscreenchange", onFullScreenChange);
-    };
-  }, [on]);
-
-  // Leaving the screen while in full screen: give the browser window back.
-  useEffect(
-    () => () => {
-      if (usedBrowserFullScreen.current && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
-    },
-    []
-  );
-
-  return { on, enter, exit };
 }
 
 export default function WorkloadMapScreen({ targetId }) {
