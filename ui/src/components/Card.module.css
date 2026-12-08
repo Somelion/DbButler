@@ -15,6 +15,12 @@
   overflow: hidden;
 }
 
+/* A flush card's content runs edge to edge (tables), but its title and
+   description keep the card's normal inset. */
+.flush > .header {
+  padding: var(--space-18) var(--space-20) var(--space-4);
+}
+
 .header {
   display: flex;
   align-items: center;

@@ -26,9 +26,17 @@ export default function FleetScreen() {
   return (
     <div className={styles.screen}>
       <Card title={t("title")} description={t("intro")} flush>
-        {fleet.isPending && <Skeleton lines={4} label={t("loading")} />}
-        {fleet.error && <Alert tone="critical">{fleet.error.message}</Alert>}
-        {fleet.data && targets.length === 0 && <EmptyState title={t("empty")} />}
+        {(fleet.isPending || fleet.error || (fleet.data && targets.length === 0)) && (
+          <div className={styles.inset}>
+            {fleet.isPending && <Skeleton lines={4} label={t("loading")} />}
+            {fleet.error && (
+              <Alert tone="critical" onRetry={fleet.refetch}>
+                {fleet.error.message}
+              </Alert>
+            )}
+            {fleet.data && targets.length === 0 && <EmptyState title={t("empty")} />}
+          </div>
+        )}
         {targets.length > 0 && (
           <TableScroll label={t("title")}>
             <table className={tableStyles.table}>

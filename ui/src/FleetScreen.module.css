@@ -4,6 +4,10 @@
   gap: var(--space-16);
 }
 
+.inset {
+  padding: 0 var(--space-20) var(--space-18);
+}
+
 .name {
   font-weight: var(--weight-semibold);
 }

@@ -122,6 +122,7 @@
     "main": "Main",
     "new": "new",
     "connectFirst": "Connect a database first",
+    "version": "DbButler version {{version}}",
     "connected": "Connected",
     "notConnected": "Not connected",
     "noDatabase": "No database",

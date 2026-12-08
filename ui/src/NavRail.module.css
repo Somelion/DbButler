@@ -186,11 +186,25 @@
 }
 
 /* "Collapse navigation" (UX3): pinned to the bottom of the rail. */
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: auto;
+}
+
+.version {
+  padding: 0 var(--space-md);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 .collapse {
   display: flex;
   align-items: center;
   gap: var(--space-md);
-  margin-top: auto;
   padding: var(--space-xs) var(--space-md);
   min-height: var(--control-height-sm);
   font-size: var(--font-size-sm);
@@ -257,6 +271,12 @@
   .collapse {
     justify-content: center;
     padding: var(--space-8);
+  }
+
+  .version {
+    padding: 0;
+    text-align: center;
+    font-size: 10px;
   }
 
   .active::before {

@@ -1,5 +1,7 @@
 import { Link } from "react-router";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { api } from "./api";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import styles from "./NavRail.module.css";
 import { StatusDot } from "./components";
@@ -121,16 +123,36 @@ export default function NavRail({ connected, activeTarget, badges = {} }) {
         </div>
       ))}
 
-      <button
-        type="button"
-        className={styles.collapse}
-        onClick={() => setNavCollapsed(!navCollapsed)}
-        aria-pressed={navCollapsed}
-        title={navCollapsed ? t("nav.expand") : t("nav.collapse")}
-      >
-        {navCollapsed ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />}
-        <span className={styles.label}>{t("nav.collapse")}</span>
-      </button>
+      <div className={styles.footer}>
+        <button
+          type="button"
+          className={styles.collapse}
+          onClick={() => setNavCollapsed(!navCollapsed)}
+          aria-pressed={navCollapsed}
+          title={navCollapsed ? t("nav.expand") : t("nav.collapse")}
+        >
+          {navCollapsed ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />}
+          <span className={styles.label}>{t("nav.collapse")}</span>
+        </button>
+        <AppVersion />
+      </div>
     </nav>
+  );
+}
+
+// The deployed release, so it's easy to tell what's running.
+function AppVersion() {
+  const { t } = useTranslation();
+  const { data } = useQuery({
+    queryKey: ["app-version"],
+    queryFn: ({ signal }) => api.getVersion({ signal }),
+    staleTime: Infinity,
+    retry: false,
+  });
+  if (!data?.version) return null;
+  return (
+    <span className={styles.version} title={t("nav.version", { version: data.version })}>
+      v{data.version}
+    </span>
   );
 }

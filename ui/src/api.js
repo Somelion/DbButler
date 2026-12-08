@@ -116,6 +116,8 @@ export const api = {
   getAssistantAnswer: (targetId, jobId, opts) =>
     request(`/api/targets/${targetId}/assistant/${encodeURIComponent(jobId)}`, opts),
   checkAuth: (opts) => request("/api/auth/check", opts),
+  // The running release (repo-root .version), shown at the bottom of the nav.
+  getVersion: (opts) => request("/api/version", opts),
   listTargets: (opts) => request("/api/targets", opts),
   createTarget: (payload) => request("/api/targets", { method: "POST", body: JSON.stringify(payload) }),
   deleteTarget: (id) => request(`/api/targets/${id}`, { method: "DELETE" }),

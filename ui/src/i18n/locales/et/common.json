@@ -122,6 +122,7 @@
     "main": "Peamenüü",
     "new": "uut",
     "connectFirst": "Ühenda kõigepealt andmebaas",
+    "version": "DbButleri versioon {{version}}",
     "connected": "Ühendatud",
     "notConnected": "Ühendamata",
     "noDatabase": "Andmebaas puudub",
