@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "./api";
@@ -22,17 +22,38 @@ export default function ExplainView({ targetId, seedQuery, onSeedConsumed }) {
   // consumed so it can clear seedQuery — which lets the same query be
   // loaded again later.
   const [prevSeed, setPrevSeed] = useState(null);
+  // A loaded query is brought into view: this card sits below the long
+  // query list, so otherwise "Load into Explain" seems to do nothing.
+  const [revealSeed, setRevealSeed] = useState(false);
   if (seedQuery !== prevSeed) {
     setPrevSeed(seedQuery);
     if (seedQuery) {
       setQueryText(seedQuery);
       setParamValues({});
+      setRevealSeed(true);
     }
   }
 
   useEffect(() => {
     if (seedQuery) onSeedConsumed?.();
   }, [seedQuery, onSeedConsumed]);
+
+  // After render (and after a closing dialog has handed focus back), scroll
+  // the form to the top of the screen and focus the first placeholder to
+  // fill in, or the query itself.
+  const formRef = useRef(null);
+  useEffect(() => {
+    if (!revealSeed) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const form = formRef.current;
+      if (!form) return;
+      form.scrollIntoView({ behavior: "smooth", block: "start" });
+      const firstParam = form.querySelector("fieldset input");
+      (firstParam ?? form.querySelector("textarea"))?.focus({ preventScroll: true });
+      setRevealSeed(false);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [revealSeed]);
 
   const placeholders = useMemo(() => extractPlaceholders(queryText), [queryText]);
   const allParamsFilled = placeholders.every((n) => (paramValues[n] ?? "").trim() !== "");
@@ -56,7 +77,7 @@ export default function ExplainView({ targetId, seedQuery, onSeedConsumed }) {
       title="EXPLAIN ANALYZE"
       description={t("explain.description")}
     >
-      <form className={styles.form} onSubmit={handleSubmit}>
+      <form ref={formRef} className={styles.form} onSubmit={handleSubmit}>
         <Field label={t("explain.query")}>
           <textarea
             className={styles.queryInput}

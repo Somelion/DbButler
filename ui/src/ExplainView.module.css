@@ -2,6 +2,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
+  /* Scrolled to by "Load into Explain": keep the card's title in view. */
+  scroll-margin-top: 96px;
 }
 
 .queryInput {
