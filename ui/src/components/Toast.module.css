@@ -25,8 +25,28 @@
   animation: enter var(--duration-normal) var(--ease-standard);
 }
 
+/* A toned toast (success, error, …) reads like an Alert: tinted, over an
+   opaque card so the page underneath doesn't show through. */
+.toned {
+  color: var(--tone-text);
+  background: linear-gradient(var(--tone-bg), var(--tone-bg)), var(--card);
+  border: 1px solid var(--tone-border);
+}
+
+.icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
 .message {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  display: block;
+  font-weight: var(--weight-semibold);
 }
 
 .dismiss {

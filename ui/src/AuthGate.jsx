@@ -116,7 +116,7 @@ export default function AuthGate({ children }) {
           <PasswordForm
             onDone={() => {
               setPasswordDialog(false);
-              toast(t("auth.passwordChanged"));
+              toast(t("auth.passwordChanged"), { tone: "healthy" });
             }}
           />
         )}

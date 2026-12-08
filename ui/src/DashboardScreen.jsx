@@ -45,7 +45,7 @@ export default function DashboardScreen({ targetId }) {
     queryClient.setQueryData(key, (prev) => ({ ...prev, ...next }));
     // Kept on screen even if saving fails, but say so: otherwise the layout
     // quietly comes back after a reload.
-    api.updateDashboardSettings(next).catch((error) => toast(t("layoutSaveFailed", { message: error.message })));
+    api.updateDashboardSettings(next).catch((error) => toast(t("layoutSaveFailed", { message: error.message }), { tone: "critical" }));
   };
 
   const toggleCategory = (key) => {

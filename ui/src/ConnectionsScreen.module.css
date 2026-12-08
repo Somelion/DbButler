@@ -9,25 +9,40 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
+  gap: var(--space-12);
 }
 
 .addButton {
   align-self: flex-start;
 }
 
-/* New-connection form */
+/* New-connection and edit forms */
 
 .formBlock {
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
+  scroll-margin-bottom: var(--space-24);
 }
 
 .form {
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
+}
+
+.editForm {
+  padding: var(--space-16);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.editTitle {
+  font-family: var(--font-display);
+  font-weight: var(--weight-semibold);
+  font-size: var(--font-size-md);
+  color: var(--text);
 }
 
 .hostRow {
@@ -50,21 +65,12 @@
   padding-top: var(--space-4);
 }
 
-.uptime {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-}
-
-/* Connection card */
-
-.cardBlock {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-}
+/* Connection card: a one-line header (name, status, badges, address);
+   everything else — actions, warnings, the optional sources — opens under
+   it. */
 
 .connectionCard {
-  gap: var(--space-16);
+  gap: var(--space-14);
 }
 
 /* The database currently being viewed. */
@@ -74,9 +80,37 @@
 
 .cardHeader {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-12);
+}
+
+.expandButton {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-4);
+  margin: calc(-1 * var(--space-4));
+  text-align: left;
+  background: transparent;
+  border-radius: var(--radius-md);
+}
+
+.expandButton:hover .name {
+  color: var(--accent);
+}
+
+.chevron {
+  flex-shrink: 0;
+  margin-top: var(--space-4);
+  color: var(--text-muted);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.expandButton[aria-expanded="true"] .chevron {
+  transform: rotate(90deg);
 }
 
 .identity {
@@ -104,20 +138,24 @@
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .headerAction {
   flex-shrink: 0;
 }
 
-.inlineForm {
+.cardBody {
   display: flex;
-  align-items: center;
-  gap: var(--space-8);
+  flex-direction: column;
+  gap: var(--space-14);
+  padding-left: var(--space-24);
 }
 
-.grow {
-  flex: 1;
+.optionalGroups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
 }
 
 .status {
@@ -155,6 +193,10 @@
   color: var(--tone-text);
 }
 
+.detailsToggle {
+  margin-top: var(--space-4);
+}
+
 .actions {
   display: flex;
   align-items: center;
@@ -162,26 +204,9 @@
   gap: var(--space-10);
 }
 
-.schemasRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-}
-
 .schemas {
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
-}
-
-.schemasForm {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
-.schemasError {
-  font-size: var(--font-size-xs);
-  color: var(--critical-text);
 }
 
 .roleSql {
@@ -199,4 +224,14 @@
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   white-space: pre;
+}
+
+@media (max-width: 640px) {
+  .cardHeader {
+    flex-wrap: wrap;
+  }
+
+  .cardBody {
+    padding-left: 0;
+  }
 }

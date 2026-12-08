@@ -204,8 +204,8 @@ function Shell({ targets, loadError }) {
         seenStatuses.set(analysis.id, analysis.status);
       }
       if (newlyDone + newlyFailed > 0) setAiAnalysisUnseen((n) => n + newlyDone + newlyFailed);
-      if (newlyDone > 0) toast(i18n.t("common:shell.aiReady", { count: newlyDone }));
-      if (newlyFailed > 0) toast(i18n.t("common:shell.aiFailed", { count: newlyFailed }));
+      if (newlyDone > 0) toast(i18n.t("common:shell.aiReady", { count: newlyDone }), { tone: "healthy" });
+      if (newlyFailed > 0) toast(i18n.t("common:shell.aiFailed", { count: newlyFailed }), { tone: "critical" });
     });
   }, [connected, target?.id, queryClient, toast]);
 

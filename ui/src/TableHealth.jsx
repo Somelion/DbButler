@@ -531,7 +531,9 @@ function SchemaMaintenanceActions({ targetId, schemaName, tableCount, onFinished
       );
     }
     if (job.status === "error") parts.push(t("schemaOps.stoppedEarly", { error: job.error }));
-    toast(parts.join(" "));
+    const outcome =
+      job.status === "error" ? "critical" : job.failed.length > 0 || job.skipped.length > 0 ? "attention" : "healthy";
+    toast(parts.join(" "), { tone: outcome });
   };
 
   const jobQuery = useQuery({
@@ -625,8 +627,6 @@ function SeverityValue({ severity, children }) {
   );
 }
 
-const ACTION_SUCCESS_TIMEOUT_MS = 6000;
-
 // The row's Actions menu. verb is also the row.<verb> translation key.
 const ROW_ACTIONS = [
   { verb: "analyze", run: (targetId, table) => api.analyzeTable(targetId, table.schema_name, table.table_name) },
@@ -686,7 +686,7 @@ function TableRow({
   const rowRef = useRef(null);
   const [busyVerb, setBusyVerb] = useState(null);
   const [actionError, setActionError] = useState(null);
-  const [actionSuccess, setActionSuccess] = useState(null);
+  const toast = useToast();
   const [archiveError, setArchiveError] = useState(null);
   const busy = busyVerb !== null;
   const severity = worstSeverity(table);
@@ -715,7 +715,6 @@ function TableRow({
     const before = table;
     setBusyVerb(verb);
     setActionError(null);
-    setActionSuccess(null);
     try {
       const result = await fn();
       const freshTables = await onChanged();
@@ -752,8 +751,7 @@ function TableRow({
         // to anchor it, so name what actually changed.
         message += ` ${t("row.statsRefreshed")}`;
       }
-      setActionSuccess(message);
-      setTimeout(() => setActionSuccess(null), ACTION_SUCCESS_TIMEOUT_MS);
+      toast(message, { tone: "healthy", title: fullName });
     } catch (err) {
       setActionError(t(`row.${verb}.failed`, { error: err.message }));
     } finally {
@@ -924,15 +922,6 @@ function TableRow({
           <td colSpan={COLUMNS.length} className={styles.messageCell}>
             <Alert tone="critical" compact>
               {actionError}
-            </Alert>
-          </td>
-        </tr>
-      )}
-      {actionSuccess && (
-        <tr>
-          <td colSpan={COLUMNS.length} className={styles.messageCell}>
-            <Alert tone="healthy" compact>
-              {actionSuccess}
             </Alert>
           </td>
         </tr>

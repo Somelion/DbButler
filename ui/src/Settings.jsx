@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { useCan } from "./CurrentUser";
 import { formatRelativeTime } from "./format";
-import { Alert, Badge, Card, Checkbox, CopyButton, Field, Skeleton } from "./components";
+import { Alert, Badge, Card, Checkbox, CopyButton, Field, Skeleton, useToast } from "./components";
 import styles from "./Settings.module.css";
 
 const SCHEDULER_JOBS_KEY = ["scheduler-jobs"];
@@ -181,12 +181,11 @@ function JobRow({ job, onUpdated, setError }) {
   const [cronExpr, setCronExpr] = useState(job.cron_expr ?? "");
   const [enabled, setEnabled] = useState(job.enabled);
   const [saving, setSaving] = useState(false);
-  const [justSaved, setJustSaved] = useState(false);
+  const toast = useToast();
 
   const handleSubmit = (e) => {
     e.preventDefault();
     setSaving(true);
-    setJustSaved(false);
     setError(null);
     api
       .updateSchedulerJob(job.job_name, {
@@ -197,7 +196,7 @@ function JobRow({ job, onUpdated, setError }) {
       })
       .then((updated) => {
         onUpdated(updated);
-        setJustSaved(true);
+        toast(`${meta.label}: ${t("scheduler.saved")}`, { tone: "healthy" });
       })
       .catch((err) => setError(err.message))
       .finally(() => setSaving(false));
@@ -210,7 +209,6 @@ function JobRow({ job, onUpdated, setError }) {
         <span className={styles.jobDescription}>{meta.description}</span>
         <span className={styles.jobMeta}>
           {t("scheduler.lastUpdated", { time: formatRelativeTime(job.updated_at) })}
-          <span role="status">{justSaved && ` · ${t("scheduler.saved")}`}</span>
         </span>
       </div>
 
@@ -287,12 +285,11 @@ function AiProviderForm({ settings }) {
   const [modelName, setModelName] = useState(settings.model_name);
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [justSaved, setJustSaved] = useState(false);
+  const toast = useToast();
 
   const handleSubmit = (e) => {
     e.preventDefault();
     setSaving(true);
-    setJustSaved(false);
     setError(null);
     api
       .updateAiSettings({
@@ -304,7 +301,7 @@ function AiProviderForm({ settings }) {
       .then((updated) => {
         queryClient.setQueryData(AI_SETTINGS_KEY, updated);
         setApiKey("");
-        setJustSaved(true);
+        toast(t("common:actions.saved"), { tone: "healthy" });
       })
       .catch((err) => setError(err.message))
       .finally(() => setSaving(false));
@@ -378,11 +375,6 @@ function AiProviderForm({ settings }) {
           {saving ? t("common:actions.saving") : t("common:actions.save")}
         </button>
       </div>
-      {justSaved && (
-        <Alert tone="healthy" compact>
-          {t("common:actions.saved")}
-        </Alert>
-      )}
     </form>
   );
 }
@@ -441,9 +433,8 @@ function AlertForm({ settings }) {
   const [reportWebhook, setReportWebhook] = useState(settings.report_webhook_enabled ?? false);
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [justSaved, setJustSaved] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState(null);
+  const toast = useToast();
 
   // Whatever's freshly typed takes priority over the previously-saved kind —
   // the whole point is showing what the URL currently in the box will
@@ -453,7 +444,6 @@ function AlertForm({ settings }) {
   const handleSubmit = (e) => {
     e.preventDefault();
     setSaving(true);
-    setJustSaved(false);
     setError(null);
     api
       .updateAlertSettings({
@@ -465,7 +455,7 @@ function AlertForm({ settings }) {
       .then((updated) => {
         queryClient.setQueryData(ALERT_SETTINGS_KEY, updated);
         setWebhookUrl("");
-        setJustSaved(true);
+        toast(t("common:actions.saved"), { tone: "healthy" });
       })
       .catch((err) => setError(err.message))
       .finally(() => setSaving(false));
@@ -473,11 +463,12 @@ function AlertForm({ settings }) {
 
   const handleTest = () => {
     setTesting(true);
-    setTestResult(null);
     setError(null);
     api
       .testAlertWebhook()
-      .then(setTestResult)
+      .then((result) =>
+        toast(result.ok ? t("alerts.testSent") : result.message, { tone: result.ok ? "healthy" : "critical" })
+      )
       .catch((err) => setError(err.message))
       .finally(() => setTesting(false));
   };
@@ -533,18 +524,6 @@ function AlertForm({ settings }) {
           {testing ? t("alerts.sending") : t("alerts.sendTest")}
         </button>
       </div>
-
-      {justSaved && (
-        <Alert tone="healthy" compact>
-          {t("common:actions.saved")}
-        </Alert>
-      )}
-
-      {testResult && (
-        <Alert tone={testResult.ok ? "healthy" : "critical"} compact>
-          {testResult.ok ? t("alerts.testSent") : testResult.message}
-        </Alert>
-      )}
     </form>
   );
 }

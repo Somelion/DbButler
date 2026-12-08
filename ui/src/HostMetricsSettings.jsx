@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { targetKey } from "./queryClient";
 import { formatRelativeTime } from "./format";
-import { Alert, Field, Skeleton, severityMeta, useConfirm } from "./components";
+import { Alert, Field, Skeleton, severityMeta, useConfirm, useToast } from "./components";
 import tone from "./components/tone.module.css";
 import styles from "./PgBouncerSettings.module.css";
 
@@ -66,7 +66,7 @@ function HostSourceForm({ targetId, source, onSaved, onCancel }) {
     mountpoint: source?.mountpoint ?? "",
     token: "",
   });
-  const [testResult, setTestResult] = useState(null);
+  const toast = useToast();
   const [busy, setBusy] = useState(null); // "test" | "save" | null
   const [error, setError] = useState(null);
 
@@ -94,14 +94,17 @@ function HostSourceForm({ targetId, source, onSaved, onCancel }) {
 
   const handleTest = () =>
     run("test", async () => {
-      setTestResult(null);
-      setTestResult(await api.testHostSource(targetId, asPayload()));
+      const result = await api.testHostSource(targetId, asPayload());
+      toast(result.ok ? t("host.testOk", { summary: result.summary }) : result.message, {
+        tone: result.ok ? "healthy" : "critical",
+      });
     });
 
   const handleSubmit = (e) => {
     e.preventDefault();
     run("save", async () => {
       await api.saveHostSource(targetId, asPayload());
+      toast(t("common:actions.saved"), { tone: "healthy" });
       onSaved();
     });
   };
@@ -163,11 +166,6 @@ function HostSourceForm({ targetId, source, onSaved, onCancel }) {
           </button>
         )}
       </div>
-      {testResult && (
-        <Alert tone={testResult.ok ? "healthy" : "critical"} compact>
-          {testResult.ok ? t("host.testOk", { summary: testResult.summary }) : testResult.message}
-        </Alert>
-      )}
     </form>
   );
 }

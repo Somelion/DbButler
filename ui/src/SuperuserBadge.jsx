@@ -36,7 +36,7 @@ export default function SuperuserBadge({ target }) {
   const snooze = snoozesQuery.data?.snoozes.find((s) => s.target_id === target.id && s.notice === NOTICE);
   const snoozedUntil = snooze && new Date(snooze.until) > new Date() ? new Date(snooze.until) : null;
 
-  const onError = (error) => toast(t("superuser.snoozeFailed", { message: error.message }));
+  const onError = (error) => toast(t("superuser.snoozeFailed", { message: error.message }), { tone: "critical" });
   const onSuccess = () => queryClient.invalidateQueries({ queryKey: NOTICE_SNOOZES_KEY });
   const snoozeMutation = useMutation({ mutationFn: () => api.snoozeNotice(target.id, NOTICE, 7), onSuccess, onError });
   const showMutation = useMutation({ mutationFn: () => api.unsnoozeNotice(target.id, NOTICE), onSuccess, onError });

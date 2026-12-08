@@ -83,9 +83,14 @@ class TargetUpdate(BaseModel):
     # always means "leave it alone". allowed_schemas: omit to leave
     # untouched, an empty list to clear it back to "no filter". username:
     # the database login DbButler connects as; changing it (with or without
-    # a new password) is tested before it's saved.
+    # a new password) is tested before it's saved. host/port/dbname/sslmode:
+    # the address, likewise tested before it's saved.
     name: str | None = None
     is_active: bool | None = None
+    host: str | None = None
+    port: int | None = None
+    dbname: str | None = None
+    sslmode: str | None = None
     username: str | None = None
     password: str | None = None
     allowed_schemas: list[str] | None = None

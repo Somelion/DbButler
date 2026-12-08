@@ -3,7 +3,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { targetKey } from "./queryClient";
-import { Alert, Field, Skeleton, severityMeta, useConfirm } from "./components";
+import { Alert, Field, Skeleton, severityMeta, useConfirm, useToast } from "./components";
 import tone from "./components/tone.module.css";
 import styles from "./PgBouncerSettings.module.css";
 
@@ -68,7 +68,7 @@ export default function PgBouncerSettings({ targetId, targetName }) {
 function PgBouncerForm({ targetId, onSaved }) {
   const { t } = useTranslation("connections");
   const [form, setForm] = useState(EMPTY_FORM);
-  const [testResult, setTestResult] = useState(null);
+  const toast = useToast();
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -79,9 +79,12 @@ function PgBouncerForm({ targetId, onSaved }) {
   const handleTest = async () => {
     setTesting(true);
     setError(null);
-    setTestResult(null);
     try {
-      setTestResult(await api.testNewPgBouncerConnection(targetId, asPayload()));
+      const result = await api.testNewPgBouncerConnection(targetId, asPayload());
+      toast(
+        result.ok ? t("pgbouncer.connectedVersion", { version: result.version }) : result.message || t("couldNotConnect"),
+        { tone: result.ok ? "healthy" : "critical" }
+      );
     } catch (err) {
       setError(err.message);
     } finally {
@@ -95,6 +98,7 @@ function PgBouncerForm({ targetId, onSaved }) {
     setError(null);
     try {
       await api.savePgBouncerConnection(targetId, asPayload());
+      toast(t("common:actions.saved"), { tone: "healthy" });
       onSaved();
     } catch (err) {
       setError(err.message);
@@ -143,13 +147,6 @@ function PgBouncerForm({ targetId, onSaved }) {
           {saving ? t("common:actions.saving") : t("common:actions.save")}
         </button>
       </div>
-      {testResult && (
-        <Alert tone={testResult.ok ? "healthy" : "critical"} compact>
-          {testResult.ok
-            ? t("pgbouncer.connectedVersion", { version: testResult.version })
-            : testResult.message || t("couldNotConnect")}
-        </Alert>
-      )}
     </form>
   );
 }

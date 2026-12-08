@@ -164,6 +164,47 @@ def test_read_only_alone_is_a_valid_update(store, monkeypatch):
     assert conn.committed
 
 
+def test_address_change_is_tested_and_saved(store, monkeypatch):
+    cursor, conn = store
+    seen = []
+
+    def fake_test(host, port, dbname, username, password, sslmode):
+        seen.append((host, port, dbname, username, password, sslmode))
+        return {"ok": True, "pg_version": "17.2", "message": None}
+
+    monkeypatch.setattr(targets, "test_connection", fake_test)
+    targets.update_target(
+        TARGET_ID, TargetUpdate(host=" db2 ", port=6543, dbname="billing2", sslmode="require")
+    )
+    # Tested with the new address and the stored login.
+    assert seen == [("db2", 6543, "billing2", "monitor", "old-secret", "require")]
+    update_sql, params = cursor.executed[-1]
+    assert "host = %s" in update_sql and "sslmode = %s" in update_sql
+    assert params[-5:] == ("db2", 6543, "billing2", "require", TARGET_ID)
+    assert conn.committed
+
+
+def test_a_failing_address_is_not_saved(store, monkeypatch):
+    cursor, conn = store
+    stub_test(monkeypatch, ok=False, message="could not translate host name")
+    with pytest.raises(HTTPException) as refused:
+        targets.update_target(TARGET_ID, TargetUpdate(host="nowhere"))
+    assert refused.value.status_code == 422
+    assert not any(sql.startswith("UPDATE") for sql, _p in cursor.executed)
+    assert not conn.committed
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"host": "  "}, {"dbname": ""}, {"port": 0}, {"port": 70000}, {"sslmode": "sometimes"}],
+)
+def test_invalid_address_fields_are_refused(store, monkeypatch, change):
+    stub_test(monkeypatch)
+    with pytest.raises(HTTPException) as refused:
+        targets.update_target(TARGET_ID, TargetUpdate(**change))
+    assert refused.value.status_code == 400
+
+
 def test_empty_update_is_refused(store, monkeypatch):
     stub_test(monkeypatch)
     with pytest.raises(HTTPException) as refused:

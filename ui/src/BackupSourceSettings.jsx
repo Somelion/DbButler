@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { targetKey } from "./queryClient";
 import { formatRelativeTime } from "./format";
-import { Alert, Field, Skeleton, severityMeta, useConfirm } from "./components";
+import { Alert, Field, Skeleton, severityMeta, useConfirm, useToast } from "./components";
 import tone from "./components/tone.module.css";
 import styles from "./PgBouncerSettings.module.css";
 
@@ -66,7 +66,7 @@ function BackupSourceForm({ targetId, source, onSaved, onCancel }) {
     max_age_hours: String(source?.max_age_hours ?? 36),
     token: "",
   });
-  const [testResult, setTestResult] = useState(null);
+  const toast = useToast();
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
 
@@ -95,14 +95,17 @@ function BackupSourceForm({ targetId, source, onSaved, onCancel }) {
 
   const handleTest = () =>
     run("test", async () => {
-      setTestResult(null);
-      setTestResult(await api.testBackupSource(targetId, asPayload()));
+      const result = await api.testBackupSource(targetId, asPayload());
+      toast(result.ok ? t("backup.testOk", { summary: result.summary }) : result.message, {
+        tone: result.ok ? "healthy" : "critical",
+      });
     });
 
   const handleSubmit = (e) => {
     e.preventDefault();
     run("save", async () => {
       await api.saveBackupSource(targetId, asPayload());
+      toast(t("common:actions.saved"), { tone: "healthy" });
       onSaved();
     });
   };
@@ -177,11 +180,6 @@ function BackupSourceForm({ targetId, source, onSaved, onCancel }) {
           </button>
         )}
       </div>
-      {testResult && (
-        <Alert tone={testResult.ok ? "healthy" : "critical"} compact>
-          {testResult.ok ? t("backup.testOk", { summary: testResult.summary }) : testResult.message}
-        </Alert>
-      )}
     </form>
   );
 }

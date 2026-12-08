@@ -30,7 +30,7 @@ export default function UsersScreen() {
   const update = useMutation({
     mutationFn: ({ id, payload }) => api.updateUser(id, payload),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: USERS_KEY }),
-    onError: (err) => toast(err.message),
+    onError: (err) => toast(err.message, { tone: "critical" }),
   });
 
   const toggleDisabled = async (user) => {
@@ -147,7 +147,7 @@ export default function UsersScreen() {
             onDone={() => {
               setCreating(false);
               queryClient.invalidateQueries({ queryKey: USERS_KEY });
-              toast(t("created"));
+              toast(t("created"), { tone: "healthy" });
             }}
           />
         )}
@@ -163,7 +163,7 @@ export default function UsersScreen() {
             onDone={() => {
               setResetting(null);
               queryClient.invalidateQueries({ queryKey: USERS_KEY });
-              toast(t("resetDone"));
+              toast(t("resetDone"), { tone: "healthy" });
             }}
           />
         )}

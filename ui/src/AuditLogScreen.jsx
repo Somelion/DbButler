@@ -37,10 +37,10 @@ export default function AuditLogScreen() {
   const undo = useMutation({
     mutationFn: (entry) => api.undoAppliedAction(entry.target_id, entry.applied_action_id),
     onSuccess: (result) => {
-      toast(result.message);
+      toast(result.message, { tone: "healthy" });
       queryClient.invalidateQueries({ queryKey: ["audit-log"] });
     },
-    onError: (err) => toast(err.message),
+    onError: (err) => toast(err.message, { tone: "critical" }),
   });
 
   const askUndo = async (entry) => {

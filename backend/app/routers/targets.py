@@ -22,6 +22,9 @@ from app.target_conn import connect_to_target, open_target_connection
 
 router = APIRouter(prefix="/api/targets", tags=["targets"])
 
+# libpq's sslmode values (the UI's SSL_MODE_OPTIONS).
+SSL_MODES = {"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
+
 # Every user schema with its table count (tables, partitioned tables and
 # materialized views), for picking the schema allowlist. System schemas
 # (pg_catalog, pg_toast, temp schemas, information_schema) are left out.
@@ -135,22 +138,41 @@ def update_target(target_id: uuid.UUID, payload: TargetUpdate):
     username = payload.username.strip() if payload.username is not None else None
     if payload.username is not None and not username:
         raise HTTPException(status_code=400, detail="The database user can't be empty.")
+    host = payload.host.strip() if payload.host is not None else None
+    if payload.host is not None and not host:
+        raise HTTPException(status_code=400, detail="The host can't be empty.")
+    dbname = payload.dbname.strip() if payload.dbname is not None else None
+    if payload.dbname is not None and not dbname:
+        raise HTTPException(status_code=400, detail="The database name can't be empty.")
+    if payload.port is not None and not 1 <= payload.port <= 65535:
+        raise HTTPException(status_code=400, detail="The port must be between 1 and 65535.")
+    if payload.sslmode is not None and payload.sslmode not in SSL_MODES:
+        raise HTTPException(status_code=400, detail=f"Unknown SSL mode {payload.sslmode!r}.")
+    # Anything that changes how DbButler reaches the database is tested
+    # before it's saved.
+    connection_change = (
+        bool(payload.password)
+        or username is not None
+        or host is not None
+        or payload.port is not None
+        or dbname is not None
+        or payload.sslmode is not None
+    )
     if (
         payload.name is None
         and payload.is_active is None
-        and not payload.password
-        and username is None
+        and not connection_change
         and payload.allowed_schemas is None
         and payload.read_only is None
     ):
         raise HTTPException(
             status_code=400,
-            detail="Nothing to update — send name, is_active, username, password, allowed_schemas "
-            "and/or read_only.",
+            detail="Nothing to update — send name, is_active, host, port, dbname, sslmode, username, password, "
+            "allowed_schemas and/or read_only.",
         )
 
     with store_conn() as conn, conn.cursor() as cur:
-        if payload.password or username is not None:
+        if connection_change:
             cur.execute(
                 "SELECT host, port, dbname, username, encrypted_password, sslmode FROM targets WHERE id = %s",
                 (target_id,),
@@ -158,8 +180,12 @@ def update_target(target_id: uuid.UUID, payload: TargetUpdate):
             row = cur.fetchone()
             if row is None:
                 raise HTTPException(status_code=404, detail="Target not found")
-            host, port, dbname, current_username, enc_password, sslmode = row
+            current_host, current_port, current_dbname, current_username, enc_password, current_sslmode = row
             new_username = username or current_username
+            new_host = host or current_host
+            new_port = payload.port if payload.port is not None else current_port
+            new_dbname = dbname or current_dbname
+            new_sslmode = payload.sslmode or current_sslmode
             if payload.password:
                 password = payload.password
             else:
@@ -171,11 +197,13 @@ def update_target(target_id: uuid.UUID, payload: TargetUpdate):
                         detail="The stored password can no longer be decrypted (the server's encryption key "
                         "changed since it was saved) — enter the password together with the new user.",
                     ) from exc
-            result = test_connection(host, port, dbname, new_username, password, sslmode)
+            result = test_connection(new_host, new_port, new_dbname, new_username, password, new_sslmode)
+            address = f"{new_username}@{new_host}:{new_port}/{new_dbname}"
             if not result["ok"]:
-                # Keep the login that's there: a typo in the new user or
-                # password must not break monitoring of a working database.
-                audit("change login", target_id, f"to user {new_username}", result.get("message") or "unknown error")
+                # Keep the connection that's there: a typo in the new address,
+                # user or password must not break monitoring of a working
+                # database.
+                audit("change connection", target_id, f"to {address}", result.get("message") or "unknown error")
                 raise HTTPException(
                     status_code=422,
                     detail=f"Couldn't connect as {new_username}: {result.get('message') or 'unknown error'} "
@@ -195,7 +223,11 @@ def update_target(target_id: uuid.UUID, payload: TargetUpdate):
                     last_test_message = %s,
                     role_is_superuser = %s,
                     role_has_pg_monitor = %s,
-                    read_only = COALESCE(%s, read_only)
+                    read_only = COALESCE(%s, read_only),
+                    host = %s,
+                    port = %s,
+                    dbname = %s,
+                    sslmode = %s
                 WHERE id = %s
                 RETURNING {_COLUMNS}
                 """,
@@ -211,6 +243,10 @@ def update_target(target_id: uuid.UUID, payload: TargetUpdate):
                     result.get("is_superuser"),
                     result.get("has_pg_monitor"),
                     payload.read_only,
+                    new_host,
+                    new_port,
+                    new_dbname,
+                    new_sslmode,
                     target_id,
                 ),
             )
@@ -231,8 +267,8 @@ def update_target(target_id: uuid.UUID, payload: TargetUpdate):
         if row is None:
             raise HTTPException(status_code=404, detail="Target not found")
         conn.commit()
-    if payload.password or username is not None:
-        audit("change login", target_id, f"to user {row[5]}")
+    if connection_change:
+        audit("change connection", target_id, f"to {row[5]}@{row[2]}:{row[3]}/{row[4]}")
     if payload.name is not None:
         audit("rename connection", target_id, f"to {payload.name}")
     if payload.is_active is not None:
