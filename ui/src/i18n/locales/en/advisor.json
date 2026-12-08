@@ -96,6 +96,7 @@
   "allTabsHidden": "All Advisor tabs are hidden — use the Tabs button above to show one.",
   "loadingFindings": "Loading findings…",
   "noFindings": "No findings",
+  "linkedGone": "The finding you followed isn't reported here any more — it may have been fixed, archived or snoozed since.",
   "allSchemasHidden": "All schemas are hidden — use the Schemas button above to show some.",
   "allCategoriesHidden": "All categories are hidden — use the Categories button above to show some."
 }

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { CircleCheck, Download } from "lucide-react";
@@ -248,6 +248,9 @@ const GROUPS_BY_TAB = {
   refactoring: REFACTORING_GROUPS,
 };
 
+// How long a linked finding stays highlighted.
+const LINK_HIGHLIGHT_MS = 2500;
+
 // The empty-state message per tab is translated at render from empty.<tab>.
 
 function groupFindings(findings, groupDefs) {
@@ -272,13 +275,23 @@ export default function Advisor({ targetId }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { tab: urlTab } = useParams();
+  // ?finding=<id>: a link from another screen (the Dashboard's Top 5 or a
+  // finding card) to one finding. Its group opens, it's scrolled into view,
+  // focused and highlighted for a moment, and the category and schema
+  // filters don't hide it.
+  const [searchParams] = useSearchParams();
+  const linkedId = searchParams.get("finding") || null;
 
   const [firstSeenByFindingId] = useFirstSeenMap(targetId);
   const findingStates = useFindingStates(targetId);
   const target = useTarget(targetId);
   const readOnly = useReadOnly(targetId);
   const [view, setView] = useState(loadView);
+  // The table view only lists titles, so a linked finding is shown in the
+  // cards view — for this visit only, until the user picks a view.
+  const [followLink, setFollowLink] = useState(Boolean(linkedId));
   const changeView = (next) => {
+    setFollowLink(false);
     setView(next);
     saveView(next);
   };
@@ -332,14 +345,43 @@ export default function Advisor({ targetId }) {
     : [];
   // Highest priority first (Sprint 11): inside each group, and the groups
   // themselves by their top finding, since grouping keeps first-seen order.
+  const linkedFinding = linkedId && activeFindings ? activeFindings.find((f) => f.id === linkedId) : undefined;
+  const linkMissing = Boolean(linkedId && activeFindings && !linkedFinding);
+  const shownView = followLink && linkedFinding ? "cards" : view;
   const schemaFilteredFindings = activeFindings
-    ? activeFindings.filter((f) => !f.schema_name || !hiddenSchemas.has(f.schema_name)).sort(byPriority)
+    ? activeFindings
+        .filter((f) => !f.schema_name || !hiddenSchemas.has(f.schema_name) || f.id === linkedId)
+        .sort(byPriority)
     : null;
   const allGroups = schemaFilteredFindings ? groupFindings(schemaFilteredFindings, GROUPS_BY_TAB[tab]) : [];
   const categoryLabels = allGroups.map((g) => g.label);
   const groupKeyByLabel = new Map(allGroups.map((g) => [g.label, g.key]));
   const categoryItemLabel = (label) => t(`groups.${groupKeyByLabel.get(label) ?? "other"}`);
-  const visibleGroups = allGroups.filter((g) => !hiddenCategories.has(g.label));
+  const hasLinked = (group) => linkedId != null && group.findings.some((f) => f.id === linkedId);
+  const visibleGroups = allGroups.filter((g) => !hiddenCategories.has(g.label) || hasLinked(g));
+
+  // Bring the linked finding into view once it has rendered — once per
+  // link, so a later refetch doesn't pull the page back to it.
+  const panelRef = useRef(null);
+  const revealedLink = useRef(null);
+  const [highlightedId, setHighlightedId] = useState(null);
+  useEffect(() => {
+    if (!linkedFinding || revealedLink.current === linkedFinding.id) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const element = panelRef.current?.querySelector(`[data-finding-id="${CSS.escape(linkedFinding.id)}"]`);
+      if (!element) return;
+      revealedLink.current = linkedFinding.id;
+      element.scrollIntoView({ block: "center" });
+      element.focus({ preventScroll: true });
+      setHighlightedId(linkedFinding.id);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [linkedFinding]);
+  useEffect(() => {
+    if (!highlightedId) return undefined;
+    const timer = setTimeout(() => setHighlightedId(null), LINK_HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [highlightedId]);
   const visibleFindingCount = visibleGroups.reduce((sum, g) => sum + g.findings.length, 0);
   const visibleFindings = visibleGroups.flatMap((g) => g.findings);
 
@@ -450,7 +492,7 @@ export default function Advisor({ targetId }) {
             <SegmentedControl
               size="sm"
               label={t("priorities:view.label")}
-              value={view}
+              value={shownView}
               onChange={changeView}
               options={VIEWS.map((v) => ({ value: v, label: t(`priorities:view.${v}`) }))}
             />
@@ -502,6 +544,13 @@ export default function Advisor({ targetId }) {
 
       {tab != null && (
         <TabPanel idPrefix="advisor" value={tab} className={styles.panel}>
+          <div ref={panelRef} className={styles.panel}>
+          {linkMissing && (
+            <Alert tone="info" compact>
+              {t("linkedGone")}
+            </Alert>
+          )}
+
           {findingsQuery.error && (
             <Alert tone="critical" onRetry={findingsQuery.refetch}>
               {findingsQuery.error.message}
@@ -525,7 +574,7 @@ export default function Advisor({ targetId }) {
             schemaFilteredFindings.length > 0 &&
             visibleGroups.length === 0 && <p className={styles.note}>{t("allCategoriesHidden")}</p>}
 
-          {visibleGroups.length > 0 && view === "table" && (
+          {visibleGroups.length > 0 && shownView === "table" && (
             <AdvisorTable
               key={tab}
               targetId={targetId}
@@ -536,13 +585,23 @@ export default function Advisor({ targetId }) {
             />
           )}
 
-          {visibleGroups.length > 0 && view === "cards" && (
+          {visibleGroups.length > 0 && shownView === "cards" && (
             <div className={styles.groups}>
               {visibleGroups.map((group) => (
-                <CollapsibleGroup key={group.label} label={t(`groups.${group.key}`)} count={group.findings.length}>
+                <CollapsibleGroup
+                  key={group.label}
+                  label={t(`groups.${group.key}`)}
+                  count={group.findings.length}
+                  defaultExpanded={hasLinked(group)}
+                >
                   {group.findings.map((finding) => (
-                    <FindingCard
+                    <div
                       key={finding.id}
+                      data-finding-id={finding.id}
+                      tabIndex={finding.id === linkedId ? -1 : undefined}
+                      className={`${styles.findingSlot} ${finding.id === highlightedId ? styles.linked : ""}`}
+                    >
+                    <FindingCard
                       finding={finding}
                       targetId={tab === "index" ? targetId : undefined}
                       onArchive={() => handleArchive(finding)}
@@ -562,11 +621,13 @@ export default function Advisor({ targetId }) {
                       state={findingStates[finding.id]}
                       targetName={target?.name}
                     />
+                    </div>
                   ))}
                 </CollapsibleGroup>
               ))}
             </div>
           )}
+          </div>
         </TabPanel>
       )}
     </Card>

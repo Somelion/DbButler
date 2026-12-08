@@ -59,14 +59,20 @@ const CATEGORY_DESTINATIONS = {
 const vacuumHelps = (finding) =>
   Boolean(finding.schema_name && finding.table_name) && !finding.id.startsWith("table-bloat-");
 
-// A finding about one table opens Table Health on that table (?table=).
+// A finding about one table opens Table Health on that table (?table=); an
+// Advisor finding opens the Advisor on that finding (?finding=).
 const destinationPath = (destination, targetId, finding) => {
   if (!destination) return undefined;
   const table =
     destination.view === "table-health" && finding?.schema_name && finding?.table_name
       ? `${finding.schema_name}.${finding.table_name}`
       : null;
-  return screenPath(destination.view, targetId, destination.advisorTab, table ? { table } : undefined);
+  const search = table
+    ? { table }
+    : destination.view === "advisor" && finding?.id
+      ? { finding: finding.id }
+      : undefined;
+  return screenPath(destination.view, targetId, destination.advisorTab, search);
 };
 
 const destinationLabel = (destination, t) =>

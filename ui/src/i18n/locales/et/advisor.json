@@ -96,6 +96,7 @@
   "allTabsHidden": "Kõik nõustaja vahekaardid on peidetud – mõne kuvamiseks kasuta ülal nuppu „Vahekaardid“.",
   "loadingFindings": "Leidude laadimine…",
   "noFindings": "Leide pole",
+  "linkedGone": "Leidu, millele link viitas, siin enam ei näidata – see võib olla vahepeal parandatud, arhiveeritud või edasi lükatud.",
   "allSchemasHidden": "Kõik skeemid on peidetud – mõne kuvamiseks kasuta ülal nuppu „Skeemid“.",
   "allCategoriesHidden": "Kõik kategooriad on peidetud – mõne kuvamiseks kasuta ülal nuppu „Kategooriad“."
 }

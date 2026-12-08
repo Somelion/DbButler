@@ -25,6 +25,38 @@
   gap: var(--space-10);
 }
 
+/* Each finding card's slot: the target of a ?finding= link. */
+.findingSlot {
+  border-radius: var(--radius-lg);
+  scroll-margin: var(--space-24);
+}
+
+.findingSlot:focus {
+  outline: none;
+}
+
+/* The linked finding: outlined and tinted for a moment. */
+.linked {
+  animation: linked-flash 2.5s var(--ease-standard);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+@keyframes linked-flash {
+  0%,
+  60% {
+    background-color: var(--accent-tint);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .linked {
+    animation: none;
+  }
+}
+
 .groups {
   display: flex;
   flex-direction: column;

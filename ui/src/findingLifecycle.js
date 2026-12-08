@@ -80,10 +80,14 @@ const SCREEN_BY_CATEGORY = {
 
 const TABLE_CATEGORIES = new Set(["table health", "dead rows", "bloat", "autovacuum", "wraparound"]);
 
-// Where a finding is looked at and acted on.
+// Where a finding is looked at and acted on. An Advisor finding opens its
+// tab with ?finding=<id>, so the Advisor opens its group and scrolls to it.
 export function findingPath(targetId, category, finding) {
   const tab = ADVISOR_TAB_BY_CATEGORY[category];
-  if (tab) return screenPath("advisor", targetId, tab);
+  if (tab) {
+    const id = finding?.finding_id ?? finding?.id;
+    return screenPath("advisor", targetId, tab, id ? { finding: id } : undefined);
+  }
   if (TABLE_CATEGORIES.has(category)) {
     const table = finding?.schema_name && finding?.table_name ? `${finding.schema_name}.${finding.table_name}` : null;
     return screenPath("table-health", targetId, null, table ? { table } : undefined);
