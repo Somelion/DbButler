@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
 import { api } from "./api";
 import { useCan } from "./CurrentUser";
 import { formatRelativeTime } from "./format";
-import { Alert, Badge, Card, Checkbox, CopyButton, Field, Skeleton, useToast } from "./components";
+import { Alert, Badge, Checkbox, CopyButton, ErrorBoundary, Field, Skeleton, useToast } from "./components";
 import styles from "./Settings.module.css";
 
 const SCHEDULER_JOBS_KEY = ["scheduler-jobs"];
@@ -27,12 +28,48 @@ const KNOWN_JOBS = new Set([
   "weekly_report",
 ]);
 
+const OPEN_SECTIONS_KEY = "dbbutler.settings.openSections";
+
+function loadOpenSections() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(OPEN_SECTIONS_KEY) ?? "[]");
+    return new Set(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    return new Set();
+  }
+}
+
 // Everyone can read the settings; only an admin can change them (Sprint
-// 16). For anyone else the forms are a disabled fieldset — every input and
+// 16). For anyone else each form is a disabled fieldset — every input and
 // button inside is off at once — and the backend refuses the saves (403).
+//
+// Every section starts collapsed, so the whole page fits on one screen and
+// you open what you came for; which ones are open is remembered in this
+// browser.
 export default function Settings() {
   const { t } = useTranslation("settings");
   const isAdmin = useCan("admin");
+  const [openSections, setOpenSections] = useState(loadOpenSections);
+
+  const toggle = (id) =>
+    setOpenSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      try {
+        localStorage.setItem(OPEN_SECTIONS_KEY, JSON.stringify([...next]));
+      } catch {
+        // Storage blocked: the sections just won't stay open.
+      }
+      return next;
+    });
+
+  const section = (id, props, content) => (
+    <SettingsSection id={id} open={openSections.has(id)} onToggle={() => toggle(id)} {...props}>
+      {content}
+    </SettingsSection>
+  );
+
   return (
     <div className={styles.screen}>
       {!isAdmin && (
@@ -40,13 +77,189 @@ export default function Settings() {
           {t("adminOnly")}
         </Alert>
       )}
-      <fieldset disabled={!isAdmin} className={styles.fieldset}>
+      {section(
+        "thresholds",
+        { title: t("thresholds.title"), description: t("thresholds.description"), disabled: !isAdmin },
+        <ThresholdSettings />
+      )}
+      {section(
+        "scheduler",
+        { title: t("scheduler.title"), description: t("scheduler.description"), disabled: !isAdmin },
         <SchedulerSettings />
+      )}
+      {section(
+        "ai",
+        { title: t("ai.title"), description: t("ai.description"), disabled: !isAdmin },
         <AiProviderSettings />
+      )}
+      {section(
+        "alerts",
+        { title: t("alerts.title"), description: t("alerts.description"), disabled: !isAdmin },
         <AlertSettings />
-      </fieldset>
-      <IntegrationSettings />
+      )}
+      {section(
+        "integrations",
+        { title: t("integrations.title"), description: t("integrations.description") },
+        <IntegrationSettings />
+      )}
     </div>
+  );
+}
+
+// One collapsible section: the header (title and a one-line description)
+// opens and closes it. The content is only rendered — and its data only
+// fetched — while it's open.
+function SettingsSection({ id, title, description, open, onToggle, disabled = false, children }) {
+  const headingId = useId();
+  const bodyId = `settings-${id}`;
+  return (
+    <section className={styles.section} aria-labelledby={headingId}>
+      <h2 id={headingId} className={styles.sectionHeading}>
+        <button
+          type="button"
+          className={styles.sectionToggle}
+          aria-expanded={open}
+          aria-controls={open ? bodyId : undefined}
+          onClick={onToggle}
+        >
+          <ChevronRight size={16} className={styles.sectionChevron} aria-hidden="true" />
+          <span className={styles.sectionText}>
+            <span className={styles.sectionTitle}>{title}</span>
+            <span className={styles.sectionDescription}>{description}</span>
+          </span>
+        </button>
+      </h2>
+      {open && (
+        <div id={bodyId} className={styles.sectionBody}>
+          <ErrorBoundary compact>
+            <fieldset disabled={disabled} className={styles.fieldset}>
+              {children}
+            </fieldset>
+          </ErrorBoundary>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const THRESHOLDS_KEY = ["settings", "thresholds"];
+
+// Severity thresholds (app/thresholds.py). A saved change re-checks every
+// database's findings in the background.
+function ThresholdSettings() {
+  const { t } = useTranslation("settings");
+  const { data, error, isPending, refetch } = useQuery({
+    queryKey: THRESHOLDS_KEY,
+    queryFn: ({ signal }) => api.getThresholds({ signal }),
+  });
+  return (
+    <>
+      {error && (
+        <Alert tone="critical" compact onRetry={refetch}>
+          {error.message}
+        </Alert>
+      )}
+      {isPending && <Skeleton lines={6} label={t("thresholds.loading")} />}
+      {data && <ThresholdForm thresholds={data.thresholds} />}
+    </>
+  );
+}
+
+const draftsFrom = (thresholds) => Object.fromEntries(thresholds.map((th) => [th.key, String(th.value)]));
+
+function ThresholdForm({ thresholds }) {
+  const { t } = useTranslation("settings");
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [drafts, setDrafts] = useState(() => draftsFrom(thresholds));
+  const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  const invalid = thresholds.some((th) => drafts[th.key].trim() === "" || !Number.isFinite(Number(drafts[th.key])));
+  const changed = invalid ? [] : thresholds.filter((th) => Number(drafts[th.key]) !== th.value);
+  const atDefaults = thresholds.every((th) => Number(drafts[th.key]) === th.default);
+  const groups = [...new Set(thresholds.map((th) => th.group))];
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (changed.length === 0) return;
+    setSaving(true);
+    setError(null);
+    api
+      .updateThresholds(Object.fromEntries(changed.map((th) => [th.key, Number(drafts[th.key])])))
+      .then((updated) => {
+        queryClient.setQueryData(THRESHOLDS_KEY, updated);
+        setDrafts(draftsFrom(updated.thresholds));
+        toast(t("thresholds.saved"), { tone: "healthy" });
+      })
+      .catch((err) => setError(err.message))
+      .finally(() => setSaving(false));
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className={styles.thresholdForm}>
+      {error && (
+        <Alert tone="critical" compact>
+          {error}
+        </Alert>
+      )}
+      {groups.map((group) => (
+        <section key={group} className={styles.thresholdGroup} aria-labelledby={`threshold-group-${group}`}>
+          <h3 id={`threshold-group-${group}`} className={styles.thresholdGroupTitle}>
+            {t(`thresholds.groups.${group}`)}
+          </h3>
+          {thresholds
+            .filter((th) => th.group === group)
+            .map((th) => {
+              const id = `threshold-${th.key}`;
+              const isDefault = Number(drafts[th.key]) === th.default;
+              return (
+                <div key={th.key} className={styles.thresholdRow}>
+                  <div className={styles.thresholdText}>
+                    <label htmlFor={id} className={styles.thresholdLabel}>
+                      {t(`thresholds.items.${th.key}.label`)}
+                    </label>
+                    <span className={styles.thresholdHint}>{t(`thresholds.items.${th.key}.hint`)}</span>
+                  </div>
+                  <div className={styles.thresholdControl}>
+                    <input
+                      id={id}
+                      type="number"
+                      min={th.minimum}
+                      max={th.maximum}
+                      step="1"
+                      inputMode="numeric"
+                      value={drafts[th.key]}
+                      onChange={(e) => setDrafts((prev) => ({ ...prev, [th.key]: e.target.value }))}
+                      className={styles.thresholdInput}
+                    />
+                    <span className={styles.thresholdUnit}>{t(`thresholds.units.${th.unit}`)}</span>
+                    <span className={styles.thresholdDefault}>
+                      {isDefault
+                        ? t("thresholds.isDefault")
+                        : t("thresholds.default", { value: th.default.toLocaleString() })}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+        </section>
+      ))}
+      <p className={styles.thresholdNote}>{t("thresholds.recheckNote")}</p>
+      <div className={styles.actions}>
+        <button type="submit" className="button-primary button-sm" disabled={saving || invalid || changed.length === 0}>
+          {saving ? t("common:actions.saving") : t("common:actions.save")}
+        </button>
+        <button
+          type="button"
+          className="button-secondary button-sm"
+          disabled={saving || atDefaults}
+          onClick={() => setDrafts(Object.fromEntries(thresholds.map((th) => [th.key, String(th.default)])))}
+        >
+          {t("thresholds.useDefaults")}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -80,7 +293,7 @@ function IntegrationSettings() {
   ].join("\n");
 
   return (
-    <Card title={t("integrations.title")} description={t("integrations.description")}>
+    <>
       {error && (
         <Alert tone="critical" compact onRetry={refetch}>
           {error.message}
@@ -129,7 +342,7 @@ function IntegrationSettings() {
           )}
         </div>
       )}
-    </Card>
+    </>
   );
 }
 
@@ -152,7 +365,7 @@ function SchedulerSettings() {
   const shownError = saveError ?? error?.message;
 
   return (
-    <Card title={t("scheduler.title")} description={t("scheduler.description")}>
+    <>
       {shownError && (
         <Alert tone="critical" compact onRetry={!saveError && error ? refetch : undefined}>
           {shownError}
@@ -168,7 +381,7 @@ function SchedulerSettings() {
           ))}
         </div>
       )}
-    </Card>
+    </>
   );
 }
 
@@ -254,7 +467,7 @@ function AiProviderSettings() {
   });
 
   return (
-    <Card title={t("ai.title")} description={t("ai.description")}>
+    <>
       {error && (
         <Alert tone="critical" compact onRetry={refetch}>
           {error.message}
@@ -263,7 +476,7 @@ function AiProviderSettings() {
       {isPending && <Skeleton lines={4} label={t("ai.loading")} />}
       {/* The form seeds its fields from the loaded settings once, on mount. */}
       {settings && <AiProviderForm settings={settings} />}
-    </Card>
+    </>
   );
 }
 
@@ -411,7 +624,7 @@ function AlertSettings() {
   });
 
   return (
-    <Card title={t("alerts.title")} description={t("alerts.description")}>
+    <>
       {error && (
         <Alert tone="critical" compact onRetry={refetch}>
           {error.message}
@@ -420,7 +633,7 @@ function AlertSettings() {
       {isPending && <Skeleton lines={4} label={t("alerts.loading")} />}
       {/* The form seeds its fields from the loaded settings once, on mount. */}
       {settings && <AlertForm settings={settings} />}
-    </Card>
+    </>
   );
 }
 

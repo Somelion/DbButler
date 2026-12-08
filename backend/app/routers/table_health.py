@@ -40,7 +40,7 @@ from app.schemas import (
     TableHealthRow,
     TableStorageDetail,
 )
-from app.severity import dead_rows_severity, table_cache_hit_severity, wraparound_severity
+from app.severity import dead_rows_counts, dead_rows_severity, table_cache_hit_severity, wraparound_severity
 from app.sql_ident import split_sql_statements
 from app.table_health_advisor import (
     ColumnDetail,
@@ -564,7 +564,14 @@ def _analyze_table(
         + find_dead_tuple_finding(
             schema_name, table_name, dead_pct, severity, vacuum_phase, vacuum_progress_pct, blocker_note
         )
-        + find_dead_tuple_growth_forecast(schema_name, table_name, dead_pct, severity, dead_pct_history)
+        + find_dead_tuple_growth_forecast(
+            schema_name,
+            table_name,
+            dead_pct,
+            severity,
+            dead_pct_history,
+            counts=dead_rows_counts(n_dead_tup, heap_bytes + toast_bytes),
+        )
         + bloat_findings
         + find_toast_heavy(schema_name, table_name, heap_bytes, toast_bytes, column_rows)
         + find_wide_columns(schema_name, table_name, column_rows)

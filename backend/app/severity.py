@@ -2,7 +2,14 @@
 
 Kept in one place so a threshold only needs tuning once, and so new checks
 (Epic 3/4) can reuse the same scale rather than inventing their own.
+
+The thresholds an admin can change on the Settings screen are read through
+app/thresholds.py at call time; the module constants below are their
+defaults (and what the tests compare against).
 """
+
+from app import thresholds
+from app.thresholds import DEFAULTS
 
 # "info" is a notice, not a problem (e.g. a check that couldn't run for lack
 # of a privilege): it ranks with healthy, so it never turns a tile amber or
@@ -17,14 +24,14 @@ def worse(a: str, b: str) -> str:
 # Databank guidance: >5-10% dead tuples on a large table signals bloat; the
 # mockup's own worked example treats 42% as "attention," not "critical," so
 # the critical threshold sits well above that rather than at 10-20%.
-DEAD_PCT_ATTENTION = 10
-DEAD_PCT_CRITICAL = 50
+DEAD_PCT_ATTENTION = DEFAULTS["dead_pct_attention"]
+DEAD_PCT_CRITICAL = DEFAULTS["dead_pct_critical"]
 
 
 def dead_pct_severity(pct: float) -> str:
-    if pct >= DEAD_PCT_CRITICAL:
+    if pct >= thresholds.get("dead_pct_critical"):
         return "critical"
-    if pct >= DEAD_PCT_ATTENTION:
+    if pct >= thresholds.get("dead_pct_attention"):
         return "attention"
     return "healthy"
 
@@ -34,14 +41,27 @@ def dead_pct_severity(pct: float) -> str:
 # gets to them in its own time. Both floors must be met before the dead-row
 # percentage counts. Size is the table's total on-disk size when known; with
 # no size (no background sample yet) only the row floor applies.
-DEAD_ROWS_MIN_TUPLES = 1_000
-DEAD_ROWS_MIN_TABLE_BYTES = 10 * 1024 * 1024
+DEAD_ROWS_MIN_TUPLES = DEFAULTS["dead_rows_min_tuples"]
+DEAD_ROWS_MIN_TABLE_BYTES = DEFAULTS["dead_rows_min_table_mb"] * 1024 * 1024
+
+
+def dead_rows_min_tuples() -> int:
+    return thresholds.get("dead_rows_min_tuples")
+
+
+def dead_rows_min_table_bytes() -> int:
+    return int(thresholds.get("dead_rows_min_table_mb") * 1024 * 1024)
+
+
+def dead_rows_counts(dead_tuples: int | None, table_bytes: int | None) -> bool:
+    """Whether a table is past both floors, so its dead-row share counts."""
+    if (dead_tuples or 0) < dead_rows_min_tuples():
+        return False
+    return table_bytes is None or table_bytes >= dead_rows_min_table_bytes()
 
 
 def dead_rows_severity(pct: float, dead_tuples: int | None, table_bytes: int | None) -> str:
-    if (dead_tuples or 0) < DEAD_ROWS_MIN_TUPLES:
-        return "healthy"
-    if table_bytes is not None and table_bytes < DEAD_ROWS_MIN_TABLE_BYTES:
+    if not dead_rows_counts(dead_tuples, table_bytes):
         return "healthy"
     return dead_pct_severity(pct)
 
@@ -49,19 +69,23 @@ def dead_rows_severity(pct: float, dead_tuples: int | None, table_bytes: int | N
 # XID wraparound: alert past 1 billion (of the 2.147 billion hard ceiling).
 # Multixact IDs are also 32-bit counters with the same ceiling, so mxid ages
 # use the same scale.
-WRAPAROUND_ATTENTION = 1_000_000_000
-WRAPAROUND_CRITICAL = 1_500_000_000
+WRAPAROUND_ATTENTION = DEFAULTS["wraparound_attention_millions"] * 1_000_000
+WRAPAROUND_CRITICAL = DEFAULTS["wraparound_critical_millions"] * 1_000_000
 # The hard ceiling the Dashboard tile shows the age as a share of (2^31):
 # PostgreSQL stops assigning new IDs shortly before it.
 WRAPAROUND_LIMIT = 2**31
 
 
+def wraparound_critical() -> int:
+    return thresholds.get("wraparound_critical_millions") * 1_000_000
+
+
 def wraparound_severity(xid_age: int | None) -> str:
     if xid_age is None:
         return "unknown"
-    if xid_age >= WRAPAROUND_CRITICAL:
+    if xid_age >= wraparound_critical():
         return "critical"
-    if xid_age >= WRAPAROUND_ATTENTION:
+    if xid_age >= thresholds.get("wraparound_attention_millions") * 1_000_000:
         return "attention"
     return "healthy"
 
@@ -70,9 +94,9 @@ def cache_hit_severity(pct: float | None) -> str:
     """Databank target: cache hit ratio should stay above 95%."""
     if pct is None:
         return "unknown"
-    if pct >= 95:
+    if pct >= thresholds.get("cache_hit_healthy_pct"):
         return "healthy"
-    if pct >= 85:
+    if pct >= thresholds.get("cache_hit_critical_pct"):
         return "attention"
     return "critical"
 
@@ -81,11 +105,11 @@ def cache_hit_severity(pct: float | None) -> str:
 # has read a real number of blocks from outside shared_buffers since the
 # stats reset: a rarely-read table with 3 of 10 reads from disk is 70% and
 # harmless (Sprint 10). Below this many heap block reads it stays neutral.
-TABLE_CACHE_HIT_MIN_BLOCK_READS = 10_000
+TABLE_CACHE_HIT_MIN_BLOCK_READS = DEFAULTS["table_cache_hit_min_block_reads"]
 
 
 def table_cache_hit_severity(pct: float | None, heap_blocks_read: int | None) -> str:
-    if heap_blocks_read is None or heap_blocks_read < TABLE_CACHE_HIT_MIN_BLOCK_READS:
+    if heap_blocks_read is None or heap_blocks_read < thresholds.get("table_cache_hit_min_block_reads"):
         return "unknown"
     return cache_hit_severity(pct)
 
@@ -106,16 +130,16 @@ def checkpoint_severity(timed: int, requested: int) -> str:
 
 # A session idle in a transaction holds locks and blocks vacuum on whatever
 # it has touched, even though it isn't running a query right now.
-IDLE_IN_TX_ATTENTION_SECONDS = 60
-IDLE_IN_TX_CRITICAL_SECONDS = 300
+IDLE_IN_TX_ATTENTION_SECONDS = DEFAULTS["idle_in_tx_attention_seconds"]
+IDLE_IN_TX_CRITICAL_SECONDS = DEFAULTS["idle_in_tx_critical_seconds"]
 
 
 def idle_in_tx_severity(seconds: int | None) -> str:
     if seconds is None:
         return "healthy"
-    if seconds >= IDLE_IN_TX_CRITICAL_SECONDS:
+    if seconds >= thresholds.get("idle_in_tx_critical_seconds"):
         return "critical"
-    if seconds >= IDLE_IN_TX_ATTENTION_SECONDS:
+    if seconds >= thresholds.get("idle_in_tx_attention_seconds"):
         return "attention"
     return "healthy"
 
@@ -126,16 +150,16 @@ def idle_in_tx_severity(seconds: int | None) -> str:
 # transaction with no query running at all), so it gets its own, more
 # generous thresholds: a five-minute query isn't unusual the way a
 # five-minute idle transaction is.
-LONG_RUNNING_QUERY_ATTENTION_SECONDS = 300
-LONG_RUNNING_QUERY_CRITICAL_SECONDS = 1800
+LONG_RUNNING_QUERY_ATTENTION_SECONDS = DEFAULTS["long_query_attention_seconds"]
+LONG_RUNNING_QUERY_CRITICAL_SECONDS = DEFAULTS["long_query_critical_seconds"]
 
 
 def long_running_query_severity(seconds: int | None) -> str:
     if seconds is None:
         return "healthy"
-    if seconds >= LONG_RUNNING_QUERY_CRITICAL_SECONDS:
+    if seconds >= thresholds.get("long_query_critical_seconds"):
         return "critical"
-    if seconds >= LONG_RUNNING_QUERY_ATTENTION_SECONDS:
+    if seconds >= thresholds.get("long_query_attention_seconds"):
         return "attention"
     return "healthy"
 
@@ -143,14 +167,14 @@ def long_running_query_severity(seconds: int | None) -> str:
 # Databank guidance (Connection Pooling.md): approaching max_connections risks
 # outright connection refusals for new sessions, so the warning band starts
 # well before the hard ceiling.
-CONNECTION_POOL_ATTENTION_PCT = 80
-CONNECTION_POOL_CRITICAL_PCT = 95
+CONNECTION_POOL_ATTENTION_PCT = DEFAULTS["connections_attention_pct"]
+CONNECTION_POOL_CRITICAL_PCT = DEFAULTS["connections_critical_pct"]
 
 
 def connection_pool_severity(used_pct: float) -> str:
-    if used_pct >= CONNECTION_POOL_CRITICAL_PCT:
+    if used_pct >= thresholds.get("connections_critical_pct"):
         return "critical"
-    if used_pct >= CONNECTION_POOL_ATTENTION_PCT:
+    if used_pct >= thresholds.get("connections_attention_pct"):
         return "attention"
     return "healthy"
 
@@ -199,8 +223,8 @@ def plan_regression_severity(ratio: float) -> str:
 # stale reads and a replica that's further from being a usable failover
 # target the longer it persists. Same order of magnitude as idle-in-tx,
 # since both are "how long has something been stuck" signals.
-REPLICATION_LAG_ATTENTION_SECONDS = 60
-REPLICATION_LAG_CRITICAL_SECONDS = 300
+REPLICATION_LAG_ATTENTION_SECONDS = DEFAULTS["replication_lag_attention_seconds"]
+REPLICATION_LAG_CRITICAL_SECONDS = DEFAULTS["replication_lag_critical_seconds"]
 
 
 def replication_lag_severity(lag_seconds: float | None) -> str:
@@ -209,9 +233,9 @@ def replication_lag_severity(lag_seconds: float | None) -> str:
     reported as unknown rather than guessed at."""
     if lag_seconds is None:
         return "unknown"
-    if lag_seconds >= REPLICATION_LAG_CRITICAL_SECONDS:
+    if lag_seconds >= thresholds.get("replication_lag_critical_seconds"):
         return "critical"
-    if lag_seconds >= REPLICATION_LAG_ATTENTION_SECONDS:
+    if lag_seconds >= thresholds.get("replication_lag_attention_seconds"):
         return "attention"
     return "healthy"
 
@@ -297,15 +321,15 @@ def pooler_severity(cl_waiting: int, maxwait_seconds: float) -> str:
 # finite staleness — its own Table Health finding
 # (table_health_advisor.py::find_never_vacuumed) already flags this per
 # table; this is the same signal rolled up to a single Dashboard tile.
-AUTOVACUUM_STALE_ATTENTION_DAYS = 7
-AUTOVACUUM_STALE_CRITICAL_DAYS = 30
+AUTOVACUUM_STALE_ATTENTION_DAYS = DEFAULTS["autovacuum_stale_attention_days"]
+AUTOVACUUM_STALE_CRITICAL_DAYS = DEFAULTS["autovacuum_stale_critical_days"]
 
 
 def autovacuum_staleness_severity(days_since_last_vacuum: float | None) -> str:
     if days_since_last_vacuum is None:
         return "critical"
-    if days_since_last_vacuum >= AUTOVACUUM_STALE_CRITICAL_DAYS:
+    if days_since_last_vacuum >= thresholds.get("autovacuum_stale_critical_days"):
         return "critical"
-    if days_since_last_vacuum >= AUTOVACUUM_STALE_ATTENTION_DAYS:
+    if days_since_last_vacuum >= thresholds.get("autovacuum_stale_attention_days"):
         return "attention"
     return "healthy"

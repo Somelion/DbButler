@@ -98,6 +98,27 @@ class TargetUpdate(BaseModel):
     read_only: bool | None = None
 
 
+class ThresholdOut(BaseModel):
+    # One severity threshold (app/thresholds.py): the value in force, its
+    # default and the allowed range, in `unit`.
+    key: str
+    group: str
+    value: float
+    default: float
+    minimum: float
+    maximum: float
+    unit: str
+
+
+class ThresholdsOut(BaseModel):
+    thresholds: list[ThresholdOut]
+
+
+class ThresholdsUpdate(BaseModel):
+    # key -> new value; only the thresholds sent change.
+    values: dict[str, float]
+
+
 class ConnectionTestRequest(BaseModel):
     host: str
     port: int = 5432

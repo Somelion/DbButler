@@ -174,6 +174,7 @@ ADMIN_ONLY = {
     ("PUT", "/api/ai/settings"),
     ("PUT", "/api/alerts/settings"),
     ("POST", "/api/alerts/test"),
+    ("PUT", "/api/thresholds"),
     ("PUT", "/api/scheduler/jobs/{job_name}"),
     ("POST", "/api/targets/{target_id}/pgbouncer/test"),
     ("POST", "/api/targets/{target_id}/pgbouncer"),

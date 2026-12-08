@@ -10,8 +10,8 @@ and the nightly deep scan (scheduler.py::run_deep_scan_cycle).
 
 from typing import NamedTuple
 
+from app import thresholds
 from app.forecasting import days_to_reach, fit_linear_trend
-from app.severity import DEAD_PCT_ATTENTION
 from app.sql_ident import quote_ident, quote_qualified
 
 CATEGORY = "table health"
@@ -128,7 +128,9 @@ def find_dead_tuple_finding(
 DEAD_TUPLE_FORECAST_HORIZON_DAYS = 14
 
 
-def find_dead_tuple_growth_forecast(schema_name, table_name, dead_pct, severity, history) -> list[dict]:
+def find_dead_tuple_growth_forecast(
+    schema_name, table_name, dead_pct, severity, history, counts: bool = True
+) -> list[dict]:
     """history: (collected_at, value) dead_pct samples for this table from
     pgdba-store's table_stat_snapshots (table_metrics_cycle's existing 5-minute
     collection — no new collector), oldest first. Fits a simple linear trend
@@ -136,8 +138,13 @@ def find_dead_tuple_growth_forecast(schema_name, table_name, dead_pct, severity,
     the table is still healthy today (find_dead_tuple_finding above already
     covers "already crossed") and the projected crossing falls within
     DEAD_TUPLE_FORECAST_HORIZON_DAYS, so this is additive signal, not a
-    louder duplicate of the existing check."""
-    if severity != "healthy":
+    louder duplicate of the existing check.
+
+    counts: whether the table is past the dead-row floors (rows and size,
+    severity.py::dead_rows_counts). A table below them is healthy whatever
+    its percentage — a few dead rows in a tiny table — so climbing toward a
+    percentage says nothing either."""
+    if severity != "healthy" or not counts:
         return []
 
     trend = fit_linear_trend(history)
@@ -145,7 +152,8 @@ def find_dead_tuple_growth_forecast(schema_name, table_name, dead_pct, severity,
         return []
     slope, span_days = trend  # dead_pct points per day
 
-    days_to_attention = days_to_reach(dead_pct, DEAD_PCT_ATTENTION, slope)
+    attention_pct = thresholds.get("dead_pct_attention")
+    days_to_attention = days_to_reach(dead_pct, attention_pct, slope)
     if days_to_attention is None or days_to_attention > DEAD_TUPLE_FORECAST_HORIZON_DAYS:
         return []
 
@@ -161,7 +169,7 @@ def find_dead_tuple_growth_forecast(schema_name, table_name, dead_pct, severity,
             "summary": (
                 f"Dead-row percentage has been climbing about {slope:.2f} points/day over the last "
                 f"{span_days:.1f} days — currently {dead_pct:.1f}%, heading toward the "
-                f"{DEAD_PCT_ATTENTION}% threshold."
+                f"{attention_pct}% threshold."
             ),
             "detail": (
                 f"dead_pct={dead_pct:.2f} slope_pct_per_day={slope:.3f} "

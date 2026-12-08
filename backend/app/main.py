@@ -5,6 +5,7 @@ import psycopg
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import thresholds
 from app.auth import require_auth
 from app.config import settings
 from app.db.migrate import run_migrations
@@ -60,6 +61,7 @@ from app.routers.security_advisor import router as security_advisor_router
 from app.routers.server_logs import router as server_logs_router
 from app.routers.table_health import router as table_health_router
 from app.routers.targets import router as targets_router
+from app.routers.thresholds import router as thresholds_router
 from app.routers.timeline import router as timeline_router
 from app.routers.users import router as users_router
 from app.routers.wait_events import router as wait_events_router
@@ -102,6 +104,12 @@ async def lifespan(app: FastAPI):
         "on" if settings.feature_workload_3d else "off",
     )
     run_migrations()
+    try:
+        thresholds.load()
+    except psycopg.Error as exc:
+        # The built-in thresholds work until the store answers; get()
+        # doesn't retry before load() has succeeded once.
+        logger.warning("Could not read the severity thresholds, using the defaults: %s", exc)
     bootstrap_admin()
     _fail_interrupted_ai_analyses()
     scheduler = start_scheduler()
@@ -161,6 +169,7 @@ app.include_router(maintenance_windows_router, dependencies=_AUTH)
 app.include_router(scheduler_settings_router, dependencies=_AUTH)
 app.include_router(ai_settings_router, dependencies=_AUTH)
 app.include_router(alert_settings_router, dependencies=_AUTH)
+app.include_router(thresholds_router, dependencies=_AUTH)
 app.include_router(query_analysis_router, dependencies=_AUTH)
 app.include_router(query_history_router, dependencies=_AUTH)
 app.include_router(plan_regressions_router, dependencies=_AUTH)

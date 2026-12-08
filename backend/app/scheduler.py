@@ -400,6 +400,8 @@ RETENTION_EXEMPT_TABLES = frozenset(
         "dashboard_settings",
         # One row per user: their own Dashboard layout (UX4).
         "user_dashboard_settings",
+        # One row per changed severity threshold (Settings → Thresholds).
+        "threshold_settings",
         "schema_migrations",
         # One row per target, overwritten on every read: the baseline the
         # next configuration diff compares against.
@@ -1661,6 +1663,19 @@ def run_table_health_deep_scan_now(target_id) -> None:
     if target_row is None:
         raise ValueError("Target not found")
     _run_deep_scan_checks(target_row, [("table health", _table_health_compute_fn(target_id))])
+
+
+def _recheck_target_findings(target_row) -> None:
+    _collect_live_findings(target_row)
+    _run_deep_scan_checks(target_row, [("table health", _table_health_compute_fn(target_row[0]))])
+
+
+def recheck_findings_now() -> None:
+    """Re-judges every active target's live and Table Health findings right
+    away — run after the severity thresholds change (routers/thresholds.py),
+    so a finding the new thresholds no longer support is resolved now
+    rather than at the next nightly deep scan."""
+    _for_each_target(_recheck_target_findings)
 
 
 def _collect_live_findings(target_row):

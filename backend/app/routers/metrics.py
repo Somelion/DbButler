@@ -17,7 +17,7 @@ from app.schemas import (
     TrendSeries,
     TrendsResponse,
 )
-from app.severity import WRAPAROUND_CRITICAL
+from app.severity import wraparound_critical
 
 router = APIRouter(prefix="/api/targets", tags=["metrics"])
 
@@ -72,7 +72,7 @@ def _build_forecast(metric_name: str, points: list[TrendPoint]) -> TrendForecast
     current_value = points[-1].value
 
     if metric_name in _WRAPAROUND_METRICS:
-        days = days_to_reach(current_value, WRAPAROUND_CRITICAL, slope)
+        days = days_to_reach(current_value, wraparound_critical(), slope)
         if days is None:
             return None
         return TrendForecast(

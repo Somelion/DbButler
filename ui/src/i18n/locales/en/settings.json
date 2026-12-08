@@ -60,6 +60,111 @@
       "description": "Builds each database's weekly health report (Monitor → Weekly Reports) and, if switched on below, posts its summary to the webhook."
     }
   },
+  "thresholds": {
+    "title": "Thresholds",
+    "description": "When a value turns a finding or Dashboard tile amber (attention) or red (critical). The defaults suit most databases.",
+    "loading": "Loading thresholds…",
+    "saved": "Thresholds saved. Findings are being re-checked.",
+    "default": "default {{value}}",
+    "isDefault": "default",
+    "useDefaults": "Use defaults",
+    "recheckNote": "Saving re-checks every database's Dashboard and Table Health findings straight away; the other advisors use the new values from their next run.",
+    "groups": {
+      "dead_rows": "Dead rows",
+      "wraparound": "Transaction ID wraparound",
+      "cache": "Cache hit ratio",
+      "sessions": "Sessions and connections",
+      "maintenance": "Maintenance",
+      "replication": "Replication"
+    },
+    "units": {
+      "%": "%",
+      "rows": "rows",
+      "MB": "MB",
+      "seconds": "seconds",
+      "days": "days",
+      "million": "million",
+      "blocks": "blocks"
+    },
+    "items": {
+      "dead_pct_attention": {
+        "label": "Attention at",
+        "hint": "Share of a table's rows that are dead (deleted or updated, not yet vacuumed)."
+      },
+      "dead_pct_critical": {
+        "label": "Critical at",
+        "hint": "Share of dead rows that makes it critical."
+      },
+      "dead_rows_min_tuples": {
+        "label": "Ignore tables with fewer dead rows than",
+        "hint": "A few dead rows cost nothing, whatever their share: 4 dead rows next to 0 live ones are not a problem."
+      },
+      "dead_rows_min_table_mb": {
+        "label": "Ignore tables smaller than",
+        "hint": "Dead rows in a small table don't slow anything down; autovacuum gets to them in its own time."
+      },
+      "wraparound_attention_millions": {
+        "label": "Attention at",
+        "hint": "Age of the oldest transaction ID, in millions. PostgreSQL stops at about 2,147 million."
+      },
+      "wraparound_critical_millions": {
+        "label": "Critical at",
+        "hint": "Age that makes it critical, in millions."
+      },
+      "cache_hit_healthy_pct": {
+        "label": "Healthy from",
+        "hint": "Share of reads served from memory; below this it needs attention."
+      },
+      "cache_hit_critical_pct": {
+        "label": "Critical below",
+        "hint": "Below this share of reads from memory it's critical."
+      },
+      "table_cache_hit_min_block_reads": {
+        "label": "Judge a table's cache hits after",
+        "hint": "Blocks read from disk before a table's own ratio counts, so a rarely-read table isn't flagged."
+      },
+      "idle_in_tx_attention_seconds": {
+        "label": "Idle in transaction: attention after",
+        "hint": "A session holding a transaction open without running anything."
+      },
+      "idle_in_tx_critical_seconds": {
+        "label": "Idle in transaction: critical after",
+        "hint": "It holds locks and keeps vacuum from cleaning up while it waits."
+      },
+      "long_query_attention_seconds": {
+        "label": "Long-running query: attention after",
+        "hint": "A query still running after this long."
+      },
+      "long_query_critical_seconds": {
+        "label": "Long-running query: critical after",
+        "hint": "A query running this long is critical."
+      },
+      "connections_attention_pct": {
+        "label": "Connections: attention at",
+        "hint": "Connections in use as a share of max_connections."
+      },
+      "connections_critical_pct": {
+        "label": "Connections: critical at",
+        "hint": "Close to the limit, new sessions get refused."
+      },
+      "autovacuum_stale_attention_days": {
+        "label": "Not vacuumed: attention after",
+        "hint": "Days since the least recently vacuumed table was vacuumed."
+      },
+      "autovacuum_stale_critical_days": {
+        "label": "Not vacuumed: critical after",
+        "hint": "Days without a vacuum that make it critical."
+      },
+      "replication_lag_attention_seconds": {
+        "label": "Replica lag: attention at",
+        "hint": "How far a replica is behind the primary."
+      },
+      "replication_lag_critical_seconds": {
+        "label": "Replica lag: critical at",
+        "hint": "Lag that makes it critical."
+      }
+    }
+  },
   "scheduler": {
     "title": "Scheduler",
     "description": "How often each background job runs. Saving takes effect immediately — no backend restart needed.",

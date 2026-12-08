@@ -300,6 +300,9 @@ export const api = {
     request(`/api/targets/${targetId}/deep-scan/findings${status ? `?status=${status}` : ""}`, opts),
   getAiSettings: (opts) => request("/api/ai/settings", opts),
   updateAiSettings: (payload) => request("/api/ai/settings", { method: "PUT", body: JSON.stringify(payload) }),
+  // Severity thresholds (Settings → Thresholds): send only the changed ones.
+  getThresholds: (opts) => request("/api/thresholds", opts),
+  updateThresholds: (values) => request("/api/thresholds", { method: "PUT", body: JSON.stringify({ values }) }),
   getAlertSettings: (opts) => request("/api/alerts/settings", opts),
   updateAlertSettings: (payload) => request("/api/alerts/settings", { method: "PUT", body: JSON.stringify(payload) }),
   testAlertWebhook: () => request("/api/alerts/test", { method: "POST" }),

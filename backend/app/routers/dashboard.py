@@ -37,13 +37,14 @@ from app.routers.table_health import fetch_table_health_rows, fetch_table_size_c
 from app.schema_filter import get_allowed_schemas
 from app.schemas import CategoryStatus, DashboardResponse, ExtensionStatusResponse, Finding
 from app.severity import (
-    DEAD_ROWS_MIN_TABLE_BYTES,
-    DEAD_ROWS_MIN_TUPLES,
     SEVERITY_RANK,
     autovacuum_staleness_severity,
     cache_hit_severity,
     checkpoint_severity,
     connection_pool_severity,
+    dead_rows_counts,
+    dead_rows_min_table_bytes,
+    dead_rows_min_tuples,
     dead_rows_severity,
     idle_in_tx_severity,
     long_running_query_severity,
@@ -596,7 +597,7 @@ def compute_health(cur, target_id: uuid.UUID) -> DashboardResponse:
         table_bytes = cached[0] if cached else None
         # Only tables past both floors take part, so a small table never
         # shows up here, not even as a green "99%".
-        if dead < DEAD_ROWS_MIN_TUPLES or (table_bytes is not None and table_bytes < DEAD_ROWS_MIN_TABLE_BYTES):
+        if not dead_rows_counts(dead, table_bytes):
             continue
         # Nor a queue or lock table, which lives with dead rows; the Bloat
         # tile watches its size (Sprint 12). Row [13] is n_tup_upd, [17]
@@ -614,7 +615,8 @@ def compute_health(cur, target_id: uuid.UUID) -> DashboardResponse:
         dead_severity, dead_value, dead_detail = (
             "healthy",
             "OK",
-            "no table of 10 MB+ with 1,000+ dead rows (queue tables aside)",
+            f"no table of {dead_rows_min_table_bytes() / (1024 * 1024):g} MB+ with {dead_rows_min_tuples():,}+ "
+            "dead rows (queue tables aside)",
         )
     else:
         dead_severity, dead_value, dead_detail = "unknown", "—", "no tables yet"

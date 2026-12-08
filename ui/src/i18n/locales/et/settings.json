@@ -60,6 +60,111 @@
       "description": "Koostab iga andmebaasi nädala tervisearuande (Jälgi → Nädalaaruanded) ja, kui see on allpool sisse lülitatud, postitab selle kokkuvõtte veebikonksu."
     }
   },
+  "thresholds": {
+    "title": "Lävendid",
+    "description": "Millal muutub leid või töölaua paan kollaseks (tähelepanu) või punaseks (kriitiline). Vaikeväärtused sobivad enamikule andmebaasidele.",
+    "loading": "Lävendite laadimine…",
+    "saved": "Lävendid salvestatud. Leide kontrollitakse uuesti.",
+    "default": "vaikimisi {{value}}",
+    "isDefault": "vaikimisi",
+    "useDefaults": "Kasuta vaikeväärtusi",
+    "recheckNote": "Salvestamine kontrollib kohe uuesti iga andmebaasi töölaua ja „Tabelite tervise“ leiud; teised nõustajad kasutavad uusi väärtusi järgmisel käivitusel.",
+    "groups": {
+      "dead_rows": "Surnud read",
+      "wraparound": "Tehingu-ID ümberpööre",
+      "cache": "Vahemälu tabamus",
+      "sessions": "Sessioonid ja ühendused",
+      "maintenance": "Hooldus",
+      "replication": "Replikatsioon"
+    },
+    "units": {
+      "%": "%",
+      "rows": "rida",
+      "MB": "MB",
+      "seconds": "sekundit",
+      "days": "päeva",
+      "million": "miljonit",
+      "blocks": "plokki"
+    },
+    "items": {
+      "dead_pct_attention": {
+        "label": "Tähelepanu alates",
+        "hint": "Tabeli surnud ridade (kustutatud või muudetud, veel vacuumimata) osakaal."
+      },
+      "dead_pct_critical": {
+        "label": "Kriitiline alates",
+        "hint": "Surnud ridade osakaal, mis teeb olukorra kriitiliseks."
+      },
+      "dead_rows_min_tuples": {
+        "label": "Eira tabeleid, kus surnud ridu on vähem kui",
+        "hint": "Mõni surnud rida ei maksa midagi, olgu osakaal milline tahes: 4 surnud rida 0 elava kõrval pole probleem."
+      },
+      "dead_rows_min_table_mb": {
+        "label": "Eira tabeleid, mis on väiksemad kui",
+        "hint": "Väikese tabeli surnud read ei aeglusta midagi; autovacuum jõuab nendeni omal ajal."
+      },
+      "wraparound_attention_millions": {
+        "label": "Tähelepanu alates",
+        "hint": "Vanima tehingu-ID vanus miljonites. PostgreSQL peatub umbes 2147 miljoni juures."
+      },
+      "wraparound_critical_millions": {
+        "label": "Kriitiline alates",
+        "hint": "Vanus miljonites, mis teeb olukorra kriitiliseks."
+      },
+      "cache_hit_healthy_pct": {
+        "label": "Terve alates",
+        "hint": "Mälust loetud lugemiste osakaal; sellest allpool vajab tähelepanu."
+      },
+      "cache_hit_critical_pct": {
+        "label": "Kriitiline alla",
+        "hint": "Sellest väiksema mälust lugemise osakaalu korral on olukord kriitiline."
+      },
+      "table_cache_hit_min_block_reads": {
+        "label": "Hinda tabeli vahemälu alates",
+        "hint": "Kettalt loetud plokke, enne kui tabeli enda suhe loeb, et harva loetavat tabelit ei märgitaks."
+      },
+      "idle_in_tx_attention_seconds": {
+        "label": "Jõude tehingus: tähelepanu pärast",
+        "hint": "Sessioon hoiab tehingut avatuna, kuid ei käivita midagi."
+      },
+      "idle_in_tx_critical_seconds": {
+        "label": "Jõude tehingus: kriitiline pärast",
+        "hint": "Ootamise ajal hoiab see lukke ja takistab vacuumi koristamist."
+      },
+      "long_query_attention_seconds": {
+        "label": "Pikk päring: tähelepanu pärast",
+        "hint": "Päring, mis töötab endiselt nii kaua."
+      },
+      "long_query_critical_seconds": {
+        "label": "Pikk päring: kriitiline pärast",
+        "hint": "Nii kaua töötav päring on kriitiline."
+      },
+      "connections_attention_pct": {
+        "label": "Ühendused: tähelepanu alates",
+        "hint": "Kasutusel ühenduste osakaal max_connections väärtusest."
+      },
+      "connections_critical_pct": {
+        "label": "Ühendused: kriitiline alates",
+        "hint": "Piiri lähedal keeldutakse uutest sessioonidest."
+      },
+      "autovacuum_stale_attention_days": {
+        "label": "Vacuumimata: tähelepanu pärast",
+        "hint": "Päevi viimasest vacuumist kõige kauem vacuumimata tabelil."
+      },
+      "autovacuum_stale_critical_days": {
+        "label": "Vacuumimata: kriitiline pärast",
+        "hint": "Päevi ilma vacuumita, mis teevad olukorra kriitiliseks."
+      },
+      "replication_lag_attention_seconds": {
+        "label": "Replika mahajäämus: tähelepanu alates",
+        "hint": "Kui palju replika primaarist maha jääb."
+      },
+      "replication_lag_critical_seconds": {
+        "label": "Replika mahajäämus: kriitiline alates",
+        "hint": "Mahajäämus, mis teeb olukorra kriitiliseks."
+      }
+    }
+  },
   "scheduler": {
     "title": "Ajastaja",
     "description": "Kui tihti iga taustatöö käivitub. Salvestamine rakendub kohe – serverit pole vaja taaskäivitada.",

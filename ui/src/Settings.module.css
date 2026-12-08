@@ -1,18 +1,166 @@
 .screen {
   display: flex;
   flex-direction: column;
-  gap: var(--space-18);
+  gap: var(--space-12);
 }
 
-/* Wraps the editable cards; disabled for anyone but an admin (Sprint 16). */
+/* A collapsible section (SettingsSection): a card whose header opens it. */
+.section {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-card);
+  min-width: 0;
+}
+
+.sectionHeading {
+  margin: 0;
+  font-size: inherit;
+}
+
+.sectionToggle {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  width: 100%;
+  padding: var(--space-16) var(--space-20);
+  text-align: left;
+  background: transparent;
+  border-radius: var(--radius-xl);
+}
+
+.sectionToggle:hover .sectionTitle {
+  color: var(--accent);
+}
+
+.sectionChevron {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--text-muted);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.sectionToggle[aria-expanded="true"] .sectionChevron {
+  transform: rotate(90deg);
+}
+
+.sectionText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.sectionTitle {
+  font-family: var(--font-display);
+  font-weight: var(--weight-semibold);
+  font-size: var(--font-size-lg);
+  color: var(--text);
+}
+
+.sectionDescription {
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-regular);
+  color: var(--text-muted);
+}
+
+.sectionBody {
+  padding: 0 var(--space-20) var(--space-18);
+}
+
+/* Wraps a section's forms; disabled for anyone but an admin (Sprint 16). */
 .fieldset {
   display: flex;
   flex-direction: column;
-  gap: var(--space-18);
+  gap: var(--space-12);
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+/* Thresholds */
+
+.thresholdForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.thresholdGroup {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.thresholdGroupTitle {
+  margin: 0;
+  padding: var(--space-8) var(--space-14);
+  font-family: var(--font-display);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-semibold);
+  background: var(--row-bg);
+}
+
+.thresholdRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+  padding: var(--space-10) var(--space-14);
+  border-top: 1px solid var(--border);
+}
+
+.thresholdText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.thresholdLabel {
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+}
+
+.thresholdHint {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.thresholdControl {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex-shrink: 0;
+}
+
+.thresholdInput {
+  width: 120px;
+  text-align: right;
+}
+
+.thresholdUnit {
+  min-width: 56px;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.thresholdDefault {
+  min-width: 110px;
+  font-size: var(--font-size-2xs);
+  color: var(--text-muted);
+}
+
+.thresholdNote {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
 }
 
 /* Scheduler */
