@@ -165,14 +165,20 @@
   line-height: var(--leading-normal);
 }
 
-.messageCell {
-  padding: var(--space-8) var(--space-10);
+/* Three levels: schema row, then the table rows one step in (nameCell),
+   then an opened table's details one step further — past the table's
+   name, with a guide line under the table's chevron tying them to it. */
+.healthTable td.detailCell {
+  padding: var(--space-14) var(--space-14) var(--space-14) 56px;
+  background:
+    linear-gradient(var(--border-strong), var(--border-strong)) no-repeat 34px 0 / 2px 100%,
+    var(--row-bg);
+  border-bottom: 1px solid var(--border);
 }
 
-.detailCell {
-  padding: var(--space-14);
-  background: var(--row-bg);
-  border-bottom: 1px solid var(--border);
+/* An action's error under a table row lines up with the details. */
+.healthTable td.messageCell {
+  padding: var(--space-8) var(--space-10) var(--space-8) 56px;
 }
 
 /* Schema group header: the expand toggle with "Analyze all" / "Vacuum all"
