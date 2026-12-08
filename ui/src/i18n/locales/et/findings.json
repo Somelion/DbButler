@@ -2,6 +2,7 @@
   "preview": {
     "rollback": "Salvestatakse enne, tagasivõtmiseks:",
     "noRollback": "pole midagi tagasi võtta (ainult statistika).",
+    "noRollbackReindex": "pole midagi tagasi võtta – sama indeks ehitatakse kohapeal uuesti, selle definitsioon ei muutu.",
     "verify": "Pärast kontrollitakse:"
   },
   "coveringVerdict": {
@@ -15,6 +16,7 @@
     "message": "See muudab andmebaasi otse.",
     "confirmLabel": "Kinnita ja käivita",
     "dropTitle": "Kustutada see indeks?",
+    "reindexTitle": "Ehitada see indeks uuesti?",
     "indexSize": "Vabanev kettaruum",
     "statsWindow": "Kasutamata",
     "statsWindowValue": "{{days}} päeva (alates kasutusstatistika viimasest lähtestamisest)",
@@ -35,6 +37,7 @@
   "openSince": "· avatud {{time}}",
   "running": "Käib…",
   "runVacuum": "Käivita VACUUM",
+  "runReindex": "Käivita REINDEX",
   "open": "Ava",
   "costInWhatIf": "Hinda What-if'is",
   "vacuumFailed": "Vacuum ebaõnnestus: {{error}}",
@@ -57,7 +60,7 @@
   "suggested": "Soovitus: {{action}}",
   "archivedAt": "Arhiveeritud {{time}}",
   "ddl": {
-    "applyAvailable": "Soovitatud DDL – kasuta ülal nuppu „Rakenda“ või kopeeri ja käivita ise",
+    "applyAvailable": "Soovitatud DDL – käivita see ülal oleva nupuga või kopeeri ja käivita ise",
     "manual": "Soovitatud DDL – automaatselt ei rakendata"
   },
   "coverageAnalysis": {

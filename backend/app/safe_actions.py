@@ -16,8 +16,9 @@
   checked against ROLLBACK_STATEMENT first.
 
 Supported statements: CREATE/DROP INDEX CONCURRENTLY, ALTER TABLE … ALTER
-COLUMN … SET STATISTICS n, ALTER TABLE … SET (storage parameters) and
-ANALYZE (nothing to undo). VACUUM, cancel and terminate aren't changes that
+COLUMN … SET STATISTICS n, ALTER TABLE … SET (storage parameters), and
+ANALYZE and REINDEX INDEX CONCURRENTLY (nothing to undo: statistics, or the
+same index rebuilt in place). VACUUM, cancel and terminate aren't changes that
 can be reversed or verified; they keep their own confirm dialog and audit
 line.
 """
@@ -40,6 +41,7 @@ from app.sql_ident import (
     quote_ident,
     quote_qualified,
 )
+from app.units import format_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +59,10 @@ SET_STATISTICS = re.compile(
 )
 SET_OPTIONS = re.compile(rf"^\s*ALTER\s+TABLE\s+(?:ONLY\s+)?({_QN})\s+SET\s*\((.+)\)\s*;?\s*$", re.IGNORECASE | re.DOTALL)
 ANALYZE = re.compile(rf"^\s*ANALYZE\s+({_QN})\s*;?\s*$", re.IGNORECASE)
+REINDEX = re.compile(rf"^\s*REINDEX\s+INDEX\s+CONCURRENTLY\s+({_QN})\s*;?\s*$", re.IGNORECASE)
+
+# REINDEX … CONCURRENTLY exists from PostgreSQL 12.
+REINDEX_CONCURRENTLY_MIN_VERSION = 120000
 
 # What an Undo may run: the rollbacks plan_statements() writes, nothing else.
 ROLLBACK_STATEMENT = re.compile(
@@ -73,6 +79,9 @@ KIND_CREATE_INDEX = "create_index"
 KIND_DROP_INDEX = "drop_index"
 KIND_ALTER_TABLE = "alter_table"
 KIND_ANALYZE = "analyze"
+KIND_REINDEX = "reindex"
+# Steps with nothing to undo, by design.
+NO_ROLLBACK_KINDS = (KIND_ANALYZE, KIND_REINDEX)
 
 INDEX_DEFINITION_SQL = """
     SELECT t.relname, pg_get_indexdef(c.oid), pg_relation_size(c.oid)
@@ -274,10 +283,37 @@ def plan_statements(cur, statements: list[str]) -> list[Step]:
                     verify="Nothing to check: ANALYZE only refreshes statistics.",
                 )
             )
+        elif match := REINDEX.match(statement):
+            # Generated REINDEX DDL is always schema-qualified, like DROP.
+            schema, index = _split_name(match.group(1), "public")
+            cur.execute("SELECT current_setting('server_version_num')::int")
+            if cur.fetchone()[0] < REINDEX_CONCURRENTLY_MIN_VERSION:
+                raise ActionPlanError(
+                    "REINDEX … CONCURRENTLY needs PostgreSQL 12 or newer. On this server, build a copy with "
+                    "CREATE INDEX CONCURRENTLY and drop the old index instead."
+                )
+            cur.execute(INDEX_DEFINITION_SQL, (schema, index))
+            row = cur.fetchone()
+            if row is None:
+                raise ActionPlanError(f"The index {schema}.{index} doesn't exist (any more).")
+            table, _definition, size = row
+            steps.append(
+                Step(
+                    statement=statement,
+                    kind=KIND_REINDEX,
+                    schema_name=schema,
+                    table_name=table,
+                    object_name=index,
+                    rollback=None,
+                    verify=f"The index {schema}.{index} is valid after the rebuild, and its new size.",
+                    object_bytes=size,
+                )
+            )
         else:
             raise ActionPlanError(
                 "This change isn't one DbButler can run and undo from here (CREATE/DROP INDEX CONCURRENTLY, "
-                "ALTER TABLE … SET STATISTICS or SET (…), ANALYZE). Review it and run it yourself if it's what you want."
+                "REINDEX INDEX CONCURRENTLY, ALTER TABLE … SET STATISTICS or SET (…), ANALYZE). Review it and run "
+                "it yourself if it's what you want."
             )
     return steps
 
@@ -300,6 +336,19 @@ def verify_step(cur, step: Step) -> tuple[bool | None, str]:
         if cur.fetchone() is not None:
             return False, f"The index {step.schema_name}.{step.object_name} is still there."
         return True, f"The index {step.schema_name}.{step.object_name} is gone."
+    if step.kind == KIND_REINDEX:
+        cur.execute(INDEX_STATE_SQL, (step.schema_name, step.object_name))
+        row = cur.fetchone()
+        if row is None:
+            return False, f"The index {step.schema_name}.{step.object_name} isn't there."
+        if not row[0]:
+            return False, f"The index {step.schema_name}.{step.object_name} is INVALID after the rebuild."
+        cur.execute(INDEX_DEFINITION_SQL, (step.schema_name, step.object_name))
+        size_row = cur.fetchone()
+        sizes = ""
+        if size_row is not None and step.object_bytes is not None:
+            sizes = f" Size {format_bytes(step.object_bytes)} → {format_bytes(size_row[2])}."
+        return True, f"The index {step.schema_name}.{step.object_name} was rebuilt and is valid.{sizes}"
     if step.kind == KIND_ALTER_TABLE and "statistics" in step.expect:
         cur.execute(ATTSTATTARGET_SQL, (step.schema_name, step.table_name, step.expect["column"]))
         row = cur.fetchone()
@@ -402,7 +451,7 @@ def run_steps(target_cur, target_id: uuid.UUID, steps: list[Step], source_findin
 def action_preview(steps: list[Step]) -> ActionPreview:
     return ActionPreview(
         steps=[ActionPreviewStep(statement=s.statement, rollback=s.rollback, verify=s.verify, kind=s.kind) for s in steps],
-        reversible=all(s.rollback is not None or s.kind == KIND_ANALYZE for s in steps),
+        reversible=all(s.rollback is not None or s.kind in NO_ROLLBACK_KINDS for s in steps),
         notes=preview_notes(steps),
     )
 
@@ -434,4 +483,12 @@ def preview_notes(steps: list[Step]) -> list[str]:
         )
     if any(s.kind == KIND_ALTER_TABLE for s in steps):
         notes.append("ALTER TABLE takes a brief lock on the table to update its catalog entry.")
+    for step in steps:
+        if step.kind == KIND_REINDEX:
+            size = f" (about {format_bytes(step.object_bytes)})" if step.object_bytes else ""
+            notes.append(
+                "REINDEX … CONCURRENTLY builds a new copy next to the old index and swaps them: reads and writes "
+                f"carry on, but it needs free disk about the size of the index{size} and can take minutes. If it "
+                f"is interrupted it leaves an INVALID {step.object_name}_ccnew behind — drop that before retrying."
+            )
     return notes

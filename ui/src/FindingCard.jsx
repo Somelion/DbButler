@@ -5,7 +5,7 @@ import { useMode } from "./ModeContext";
 import { screenPath } from "./routes";
 import { colorForColumn } from "./columnColor";
 import { formatBytes, formatDateTime, formatRelativeTime } from "./format";
-import { Alert, Badge, CopyButton, SeverityBadge, useConfirm } from "./components";
+import { Alert, Badge, CopyButton, SeverityBadge, useConfirm, useToast } from "./components";
 import tableStyles from "./components/Table.module.css";
 import IndexCoverageAnalysisPanel from "./IndexCoverageAnalysisPanel";
 import FindingStateDialog from "./FindingStateDialog";
@@ -64,6 +64,7 @@ export default function FindingCard({
   const { t: tp } = useTranslation("priorities");
   const mode = useMode();
   const confirm = useConfirm();
+  const toast = useToast();
   const titleId = useId();
   const [tracking, setTracking] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -92,6 +93,9 @@ export default function FindingCard({
   // exact statement shown. A DROP INDEX also shows what it saves, how long
   // the "unused" verdict is based on, and how to undo it (Sprint 9).
   const isDrop = /^\s*DROP\s+INDEX/i.test(finding.recommended_ddl ?? "");
+  // A REINDEX gets its own button label and dialog title: it rebuilds the
+  // index in place, there is nothing to undo.
+  const isReindex = /^\s*REINDEX\s/i.test(finding.recommended_ddl ?? "");
   // Sprint 16, the safe-action pipeline: preview SQL -> confirm -> run ->
   // save rollback -> verify. The preview comes from the backend (the same
   // plan Apply runs), with the rollback it will save for each statement and
@@ -111,7 +115,11 @@ export default function FindingCard({
       setApplying(false);
     }
     const ok = await confirm({
-      title: isDrop ? t("applyConfirm.dropTitle") : t("applyConfirm.title"),
+      title: isDrop
+        ? t("applyConfirm.dropTitle")
+        : isReindex
+          ? t("applyConfirm.reindexTitle")
+          : t("applyConfirm.title"),
       message: (
         <div className={styles.confirmBody}>
           <p>{t("applyConfirm.message")}</p>
@@ -131,6 +139,10 @@ export default function FindingCard({
       if (result && result.ok === false) {
         const failed = (result.steps ?? []).filter((s) => s.verified === false).map((s) => s.verify_message);
         setApplyError([result.message, ...failed].join(" "));
+      } else if (result) {
+        // What the check afterwards found (e.g. a rebuilt index's new size).
+        const checked = (result.steps ?? []).map((s) => s.verify_message).filter(Boolean);
+        toast(checked.join(" ") || result.message, { tone: "healthy", title: finding.title });
       }
     } catch (err) {
       setApplyError(err.message);
@@ -194,7 +206,7 @@ export default function FindingCard({
           {actions}
           {canApply && (
             <button type="button" className="button-secondary button-sm" onClick={handleApply} disabled={applying}>
-              {applying ? t("running") : t("common:actions.apply")}
+              {applying ? t("running") : isReindex ? t("runReindex") : t("common:actions.apply")}
             </button>
           )}
           {lifecycleTargetId && (
@@ -392,7 +404,13 @@ function PreviewSteps({ preview }) {
           <pre className={styles.code}>{step.statement}</pre>
           <p className={styles.previewLine}>
             <strong>{t("preview.rollback")}</strong>{" "}
-            {step.rollback ? <code>{step.rollback}</code> : t("preview.noRollback")}
+            {step.rollback ? (
+              <code>{step.rollback}</code>
+            ) : step.kind === "reindex" ? (
+              t("preview.noRollbackReindex")
+            ) : (
+              t("preview.noRollback")
+            )}
           </p>
           <p className={styles.previewLine}>
             <strong>{t("preview.verify")}</strong> {step.verify}

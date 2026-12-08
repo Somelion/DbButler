@@ -16,6 +16,7 @@
     "duplicateIndexes": "Topeltindeksid",
     "redundantIndexes": "Üleliigsed indeksid",
     "invalidIndexes": "Vigased indeksid",
+    "bloatedIndexes": "Paisunud indeksid",
     "seqScanHeavy": "Palju järjestikskannimisi",
     "seqScanNoIndex": "Järjestikskannimine – indeks puudub",
     "overIndexedTables": "Liiga paljude indeksitega tabelid",

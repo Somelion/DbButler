@@ -79,11 +79,14 @@ def test_critical_bloat_needs_both_share_and_size():
     assert table_bloat_severity(None) == "unknown"
 
 
-def test_index_bloat_finding_suggests_reindex_which_apply_never_runs():
+def test_index_bloat_finding_suggests_a_reindex_apply_can_run():
     rows = [("public", "orders", 'Orders "idx"', 100 * MB, 60 * MB, 60.0)]
     [finding] = find_bloated_indexes(rows)
     assert finding["recommended_ddl"] == 'REINDEX INDEX CONCURRENTLY public."Orders ""idx""";'
-    assert not ALLOWED_APPLY_STATEMENT.match(finding["recommended_ddl"])
+    assert ALLOWED_APPLY_STATEMENT.match(finding["recommended_ddl"])
+    # Only the CONCURRENTLY form: a plain REINDEX blocks writes.
+    assert not ALLOWED_APPLY_STATEMENT.match('REINDEX INDEX public."Orders ""idx""";')
+    assert not ALLOWED_APPLY_STATEMENT.match("REINDEX TABLE CONCURRENTLY public.orders;")
     assert index_bloat_severity(100 * MB, 30 * MB, 30.0) == "healthy"
 
 

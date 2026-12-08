@@ -377,6 +377,43 @@ def test_plan_storage_parameters_restore_or_reset():
     assert step.rollback == "ALTER TABLE public.jobs SET (fillfactor = 90), RESET (autovacuum_vacuum_scale_factor);"
 
 
+REINDEX_ANSWERS = {
+    "server_version_num": (170002,),
+    "pg_get_indexdef": ("orders", "CREATE INDEX orders_note_idx ON public.orders USING btree (note)", 80 * 1024 * 1024),
+}
+
+
+def test_plan_reindex_has_nothing_to_undo():
+    cur = FakeCursor(REINDEX_ANSWERS)
+    (step,) = safe_actions.plan_statements(cur, ["REINDEX INDEX CONCURRENTLY public.orders_note_idx;"])
+    assert step.kind == "reindex" and step.rollback is None
+    assert (step.schema_name, step.table_name, step.object_name) == ("public", "orders", "orders_note_idx")
+    preview = safe_actions.action_preview([step])
+    assert preview.reversible
+    assert any("orders_note_idx_ccnew" in note for note in preview.notes)
+
+
+def test_plan_reindex_needs_postgres_12():
+    cur = FakeCursor({**REINDEX_ANSWERS, "server_version_num": (110022,)})
+    with pytest.raises(safe_actions.ActionPlanError, match="PostgreSQL 12"):
+        safe_actions.plan_statements(cur, ["REINDEX INDEX CONCURRENTLY public.orders_note_idx;"])
+
+
+def test_plan_reindex_of_a_missing_index_is_refused():
+    cur = FakeCursor({"server_version_num": (170002,)})
+    with pytest.raises(safe_actions.ActionPlanError):
+        safe_actions.plan_statements(cur, ["REINDEX INDEX CONCURRENTLY public.gone;"])
+
+
+def test_run_reindex_reports_the_new_size(recorded):
+    cur = FakeCursor({**REINDEX_ANSWERS, "indisvalid": (True,)})
+    steps = safe_actions.plan_statements(cur, ["REINDEX INDEX CONCURRENTLY public.orders_note_idx;"])
+    (result,) = safe_actions.run_steps(cur, TARGET_ID, steps, "index-bloat-public-orders_note_idx")
+    # Nothing to undo, so no applied_actions row (like ANALYZE).
+    assert recorded == []
+    assert result.verified is True and "rebuilt" in result.verify_message and "→" in result.verify_message
+
+
 def test_plan_refuses_anything_else():
     with pytest.raises(safe_actions.ActionPlanError):
         safe_actions.plan_statements(FakeCursor(), ["DROP TABLE public.orders"])

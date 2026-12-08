@@ -40,7 +40,9 @@ _SAFE_BARE_IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_$]*$")
 _IDENT_PART = r'(?:"(?:[^"]|"")+"|[^\s".;(),]+)'
 QUALIFIED_NAME_PATTERN = rf"{_IDENT_PART}(?:\.{_IDENT_PART})*"
 
-ALLOWED_APPLY_STATEMENT = re.compile(r"^\s*(CREATE\s+INDEX\s+CONCURRENTLY|DROP\s+INDEX\s+CONCURRENTLY)\s", re.IGNORECASE)
+ALLOWED_APPLY_STATEMENT = re.compile(
+    r"^\s*(CREATE\s+INDEX\s+CONCURRENTLY|DROP\s+INDEX\s+CONCURRENTLY|REINDEX\s+INDEX\s+CONCURRENTLY)\s", re.IGNORECASE
+)
 
 # The only statement an Undo of a dropped index runs (routers/applied_actions.py).
 ROLLBACK_ALLOWED_STATEMENT = re.compile(r"^\s*CREATE\s+(UNIQUE\s+)?INDEX\s+CONCURRENTLY\s", re.IGNORECASE)

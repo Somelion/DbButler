@@ -16,6 +16,7 @@
     "duplicateIndexes": "Duplicate Indexes",
     "redundantIndexes": "Redundant Indexes",
     "invalidIndexes": "Invalid Indexes",
+    "bloatedIndexes": "Bloated Indexes",
     "seqScanHeavy": "Seq-Scan-Heavy",
     "seqScanNoIndex": "Seq Scan — No Index",
     "overIndexedTables": "Over-Indexed Tables",

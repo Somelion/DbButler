@@ -1967,7 +1967,7 @@ class ActionPreviewStep(BaseModel):
     rollback: str | None = None
     # What is checked after this statement runs.
     verify: str
-    # create_index | drop_index | alter_table
+    # create_index | drop_index | alter_table | analyze | reindex
     kind: str
 
 

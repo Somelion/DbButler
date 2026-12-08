@@ -31,9 +31,9 @@ function loadStoredSet(key) {
 }
 
 // Mirrors the backend's Apply allow-list (app/sql_ident.py::
-// ALLOWED_APPLY_STATEMENT): every statement a CREATE or DROP INDEX
+// ALLOWED_APPLY_STATEMENT): every statement a CREATE, DROP or REINDEX INDEX
 // CONCURRENTLY. Anything else would only come back as a 400.
-const APPLYABLE_STATEMENT = /^\s*(CREATE|DROP)\s+INDEX\s+CONCURRENTLY\s/i;
+const APPLYABLE_STATEMENT = /^\s*(CREATE\s+INDEX|DROP\s+INDEX|REINDEX\s+INDEX)\s+CONCURRENTLY\s/i;
 function isApplyableIndexDdl(ddl) {
   if (!ddl) return false;
   const statements = ddl.split(";").map((s) => s.trim()).filter(Boolean);
@@ -135,6 +135,7 @@ const INDEX_GROUPS = [
   { prefix: "duplicate-index-", label: "Duplicate Indexes", key: "duplicateIndexes" },
   { prefix: "redundant-index-", label: "Redundant Indexes", key: "redundantIndexes" },
   { prefix: "invalid-index-", label: "Invalid Indexes", key: "invalidIndexes" },
+  { prefix: "index-bloat-", label: "Bloated Indexes", key: "bloatedIndexes" },
   { prefix: "seq-scan-heavy-", label: "Seq-Scan-Heavy", key: "seqScanHeavy" },
   { prefix: "seq-scan-no-index-", label: "Seq Scan — No Index", key: "seqScanNoIndex" },
   { prefix: "over-indexed-", label: "Over-Indexed Tables", key: "overIndexedTables" },

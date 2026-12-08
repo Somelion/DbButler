@@ -2,6 +2,7 @@
   "preview": {
     "rollback": "Saved first, to undo it:",
     "noRollback": "nothing to undo (statistics only).",
+    "noRollbackReindex": "nothing to undo — the same index is rebuilt in place, its definition doesn't change.",
     "verify": "Checked afterwards:"
   },
   "coveringVerdict": {
@@ -15,6 +16,7 @@
     "message": "This changes the target directly.",
     "confirmLabel": "Confirm & run",
     "dropTitle": "Drop this index?",
+    "reindexTitle": "Rebuild this index?",
     "indexSize": "Disk space freed",
     "statsWindow": "Unused for",
     "statsWindowValue": "{{days}} days (since usage stats were last reset)",
@@ -35,6 +37,7 @@
   "openSince": "· open since {{time}}",
   "running": "Running…",
   "runVacuum": "Run VACUUM",
+  "runReindex": "Run REINDEX",
   "open": "Open",
   "costInWhatIf": "Cost in What-if",
   "vacuumFailed": "Vacuum failed: {{error}}",
@@ -57,7 +60,7 @@
   "suggested": "Suggested: {{action}}",
   "archivedAt": "Archived {{time}}",
   "ddl": {
-    "applyAvailable": "Suggested DDL — use Apply above, or copy to run yourself",
+    "applyAvailable": "Suggested DDL — run it with the button above, or copy to run yourself",
     "manual": "Suggested DDL — not applied automatically"
   },
   "coverageAnalysis": {

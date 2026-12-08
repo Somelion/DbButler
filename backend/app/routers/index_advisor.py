@@ -553,9 +553,9 @@ def apply_index_finding(target_id: uuid.UUID, payload: ApplyIndexFindingRequest)
     AI suggestion to apply. The DDL may hold several statements (a
     duplicate-index finding drops one index per redundant copy), split on
     semicolons outside quotes rather than by line, since a quoted identifier
-    may itself contain a newline. Every statement must be a CREATE/DROP
-    INDEX CONCURRENTLY — anything else is refused before any of them runs.
-    Both refuse to run inside a transaction block, so the connection runs
+    may itself contain a newline. Every statement must be a CREATE/DROP/
+    REINDEX INDEX CONCURRENTLY — anything else is refused before any of them
+    runs. All refuse to run inside a transaction block, so the connection runs
     autocommit, with the longer maintenance statement timeout (a CONCURRENTLY
     build on a big table legitimately takes minutes) and no lock timeout
     (CONCURRENTLY waits out older transactions by design; aborting that wait
@@ -597,7 +597,7 @@ def _index_apply_statements(ddl: str) -> list[str]:
     if not statements or not all(ALLOWED_APPLY_STATEMENT.match(statement) for statement in statements):
         raise HTTPException(
             status_code=400,
-            detail="This suggestion isn't a plain CREATE/DROP INDEX CONCURRENTLY change, so it can't be "
+            detail="This suggestion isn't a plain CREATE/DROP/REINDEX INDEX CONCURRENTLY change, so it can't be "
             "applied from here. Review it and run it manually if it's what you want.",
         )
     return statements

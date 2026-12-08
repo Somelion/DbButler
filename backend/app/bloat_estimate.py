@@ -426,8 +426,8 @@ def find_table_bloat(schema_name: str, table_name: str, bloat: Bloat | None, cat
 
 def find_bloated_indexes(index_bloat_rows: list[tuple]) -> list[dict]:
     """Index Advisor findings for B-tree indexes that are mostly empty
-    pages. The suggested REINDEX ... CONCURRENTLY is copy-and-run: Apply
-    only runs CREATE/DROP INDEX CONCURRENTLY, so it offers no button."""
+    pages. The suggested REINDEX INDEX CONCURRENTLY can be run with Apply
+    (app/safe_actions.py: nothing to undo, the index is checked afterwards)."""
     findings = []
     for schema, table, index, real_bytes, bloat_bytes, bloat_pct in index_bloat_rows:
         severity = index_bloat_severity(real_bytes, bloat_bytes, bloat_pct)
