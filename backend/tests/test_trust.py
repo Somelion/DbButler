@@ -237,6 +237,7 @@ WRITE_ENDPOINTS = [
     (f"/api/targets/{TARGET_ID}/maintenance/analyze-schema", {"schema_name": "public"}),
     (f"/api/targets/{TARGET_ID}/maintenance/vacuum-schema", {"schema_name": "public"}),
     (f"/api/targets/{TARGET_ID}/index-advisor/apply", {"finding_id": "unused-index-public-old_idx"}),
+    (f"/api/targets/{TARGET_ID}/index-advisor/apply-jobs", {"finding_id": "unused-index-public-old_idx"}),
     (f"/api/targets/{TARGET_ID}/index-testing/{SOME_ID}/drop", None),
     (f"/api/targets/{TARGET_ID}/table-health/apply", {**TABLE, "finding_id": "x"}),
     (f"/api/targets/{TARGET_ID}/applied-actions/{SOME_ID}/undo", None),

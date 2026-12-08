@@ -54,6 +54,12 @@ def set_current_actor(actor: Actor | None) -> contextvars.Token:
     return _current_actor.set(actor)
 
 
+def reset_current_actor(token: contextvars.Token) -> None:
+    """Undoes a set_current_actor() — for work done on a user's behalf
+    outside their request (a background job)."""
+    _current_actor.reset(token)
+
+
 def requires_role(role: str):
     """Marks an endpoint as needing a role other than the default (viewer
     for GET, dba otherwise). Put it under the @router decorator."""

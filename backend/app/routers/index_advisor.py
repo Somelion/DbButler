@@ -1,8 +1,12 @@
+import logging
+import threading
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import psycopg
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 
+from app.auth import current_actor, reset_current_actor, set_current_actor
 from app.bloat_estimate import fetch_index_bloat, find_bloated_indexes
 from app.config import settings
 from app.db.store import store_conn
@@ -40,6 +44,7 @@ from app.schemas import (
     ActionRunResult,
     ApplyIndexFindingRequest,
     IndexAdvisorResponse,
+    IndexApplyJob,
     IndexFinding,
 )
 from app.sql_ident import (
@@ -47,6 +52,8 @@ from app.sql_ident import (
     split_sql_statements,
 )
 from app.target_conn import MAINTENANCE_STATEMENT_TIMEOUT_MS, connect_to_target
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/targets", tags=["index-advisor"])
 
@@ -569,7 +576,12 @@ def apply_index_finding(target_id: uuid.UUID, payload: ApplyIndexFindingRequest)
     ensure_writable(target_id, "apply index finding")
     ddl, source_finding_id = _resolve_index_apply_ddl(target_id, payload)
     statements = _index_apply_statements(ddl)
+    return _run_index_apply(target_id, statements, source_finding_id, ddl)
 
+
+def _run_index_apply(target_id: uuid.UUID, statements: list[str], source_finding_id: str, ddl: str) -> ActionRunResult:
+    """Plans and runs the statements on the target (see apply_index_finding).
+    Raises HTTPException with the reason when it can't."""
     done: list[StepResult] = []
     try:
         with connect_to_target(
@@ -619,6 +631,107 @@ def preview_index_finding(target_id: uuid.UUID, payload: ApplyIndexFindingReques
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
     return action_preview(steps)
+
+
+# --- Apply as a background job ------------------------------------------------
+#
+# A CONCURRENTLY build or REINDEX of a big index runs for minutes, far past
+# the UI proxy's 60 s read timeout (ui/nginx/app.conf), so the screen starts
+# a job and polls it instead of waiting on one request. Everything that can
+# be refused (read-only, unknown finding, unsupported or unplannable
+# statement) is checked before the job starts, so those errors come back at
+# once. Jobs live in memory (one backend process) and are forgotten
+# APPLY_JOB_TTL after they finish; one job per finding at a time.
+
+APPLY_JOB_TTL = timedelta(hours=1)
+_apply_jobs: dict[str, dict] = {}
+_apply_jobs_lock = threading.Lock()
+
+
+def _apply_job_view(job: dict) -> IndexApplyJob:
+    return IndexApplyJob(**{key: value for key, value in job.items() if key not in ("target_id", "actor")})
+
+
+def _prune_apply_jobs(now: datetime) -> None:
+    with _apply_jobs_lock:
+        for job_id in [
+            job_id
+            for job_id, job in _apply_jobs.items()
+            if job["finished_at"] is not None and now - job["finished_at"] > APPLY_JOB_TTL
+        ]:
+            del _apply_jobs[job_id]
+
+
+def _run_apply_job(job_id: str) -> None:
+    with _apply_jobs_lock:
+        job = dict(_apply_jobs[job_id])
+    # The job runs after the response: who started it is restored, so the
+    # applied_actions row and the audit line still name them.
+    token = set_current_actor(job["actor"])
+    try:
+        result = _run_index_apply(job["target_id"], job["statements"], job["finding_id"], job["ddl"])
+        fields = {"status": "done", "result": result}
+    except HTTPException as exc:
+        fields = {"status": "error", "error": str(exc.detail)}
+    except Exception as exc:  # noqa: BLE001 — reported to the waiting screen
+        logger.exception("Apply job %s on target %s stopped", job_id, job["target_id"])
+        fields = {"status": "error", "error": str(exc)}
+    finally:
+        reset_current_actor(token)
+    with _apply_jobs_lock:
+        _apply_jobs[job_id].update(fields, finished_at=datetime.now(timezone.utc))
+
+
+@router.post("/{target_id}/index-advisor/apply-jobs", response_model=IndexApplyJob)
+def start_index_apply_job(target_id: uuid.UUID, payload: ApplyIndexFindingRequest, background_tasks: BackgroundTasks):
+    """Starts Apply in the background (same checks and pipeline as
+    POST …/index-advisor/apply); poll GET …/index-advisor/apply-jobs/{job_id}.
+    The same finding already being applied returns that job."""
+    ensure_writable(target_id, "apply index finding")
+    ddl, source_finding_id = _resolve_index_apply_ddl(target_id, payload)
+    statements = _index_apply_statements(ddl)
+    # Refused statements (a missing index, REINDEX on PostgreSQL 11, …) are
+    # reported now, not after the job has started.
+    try:
+        with connect_to_target(target_id) as conn, conn.cursor() as cur:
+            plan_statements(cur, statements)
+    except ActionPlanError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except psycopg.Error as exc:
+        raise HTTPException(status_code=502, detail=f"Could not reach target: {exc}") from exc
+
+    now = datetime.now(timezone.utc)
+    _prune_apply_jobs(now)
+    with _apply_jobs_lock:
+        for job in _apply_jobs.values():
+            if job["target_id"] == target_id and job["finding_id"] == source_finding_id and job["status"] == "running":
+                return _apply_job_view(job)
+        job_id = uuid.uuid4().hex
+        job = {
+            "job_id": job_id,
+            "target_id": target_id,
+            "actor": current_actor(),
+            "finding_id": source_finding_id,
+            "ddl": ddl,
+            "statements": statements,
+            "status": "running",
+            "result": None,
+            "error": None,
+            "started_at": now,
+            "finished_at": None,
+        }
+        _apply_jobs[job_id] = job
+    background_tasks.add_task(_run_apply_job, job_id)
+    return _apply_job_view(job)
+
+
+@router.get("/{target_id}/index-advisor/apply-jobs/{job_id}", response_model=IndexApplyJob)
+def get_index_apply_job(target_id: uuid.UUID, job_id: str):
+    with _apply_jobs_lock:
+        job = _apply_jobs.get(job_id)
+        if job is None or job["target_id"] != target_id:
+            raise HTTPException(status_code=404, detail="No such apply job (it may have finished over an hour ago).")
+        return _apply_job_view(job)
 
 
 def _after_index_steps(target_id, cur, steps, done, source_finding_id: str, ddl: str) -> None:

@@ -62,6 +62,34 @@ async function requestText(path, options = {}) {
   return res.text();
 }
 
+const APPLY_JOB_POLL_MS = 2000;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Starts an Index Advisor Apply job and polls it until it's done: resolves
+// with its ActionRunResult, or rejects with the reason it failed. A poll
+// that fails on the network is retried; the job keeps running server-side.
+async function runIndexApplyJob(targetId, body) {
+  let job = await request(`/api/targets/${targetId}/index-advisor/apply-jobs`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  let networkFailures = 0;
+  while (job.status === "running") {
+    await sleep(APPLY_JOB_POLL_MS);
+    try {
+      job = await request(`/api/targets/${targetId}/index-advisor/apply-jobs/${encodeURIComponent(job.job_id)}`);
+      networkFailures = 0;
+    } catch (err) {
+      // A 4xx (the job is gone, the session ended) won't change by asking again.
+      if (err?.status >= 400 && err?.status < 500) throw err;
+      networkFailures += 1;
+      if (networkFailures >= 5) throw err;
+    }
+  }
+  if (job.status === "error") throw new Error(job.error || "Apply failed.");
+  return job.result;
+}
+
 // Every read takes an optional trailing `opts` ({ signal }) — TanStack
 // Query passes an AbortSignal, so switching database or leaving a screen
 // cancels the in-flight request instead of letting a slow response from the
@@ -167,16 +195,12 @@ export const api = {
   // Same story as applyTableHealthFinding — the server re-derives the DDL
   // from finding_id (or, for an AI covering-index suggestion, looks it up
   // by analysis_id from what it already generated and stored itself).
-  applyIndexFinding: (targetId, findingId) =>
-    request(`/api/targets/${targetId}/index-advisor/apply`, {
-      method: "POST",
-      body: JSON.stringify({ finding_id: findingId }),
-    }),
-  applyIndexCoverageAnalysis: (targetId, analysisId) =>
-    request(`/api/targets/${targetId}/index-advisor/apply`, {
-      method: "POST",
-      body: JSON.stringify({ analysis_id: analysisId }),
-    }),
+  //
+  // Apply runs as a background job: a REINDEX or CONCURRENTLY build of a big
+  // index takes minutes, longer than the proxy waits for one request. These
+  // start the job and resolve with its result (ActionRunResult) once done.
+  applyIndexFinding: (targetId, findingId) => runIndexApplyJob(targetId, { finding_id: findingId }),
+  applyIndexCoverageAnalysis: (targetId, analysisId) => runIndexApplyJob(targetId, { analysis_id: analysisId }),
   getSchemaLint: (targetId, opts) => request(`/api/targets/${targetId}/schema-lint`, opts),
   getConfigAdvisor: (targetId, opts) => request(`/api/targets/${targetId}/config-advisor`, opts),
   getReplicationAdvisor: (targetId, opts) => request(`/api/targets/${targetId}/replication-advisor`, opts),

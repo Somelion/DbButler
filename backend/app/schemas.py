@@ -1990,6 +1990,21 @@ class ActionRunResult(BaseModel):
     steps: list[ActionStepResult] = []
 
 
+class IndexApplyJob(BaseModel):
+    """An Index Advisor Apply running in the background
+    (routers/index_advisor.py): poll it until status leaves "running"."""
+
+    job_id: str
+    finding_id: str
+    ddl: str
+    statements: list[str]
+    status: str  # running | done | error
+    result: ActionRunResult | None = None
+    error: str | None = None
+    started_at: datetime
+    finished_at: datetime | None = None
+
+
 # --- Sprint 16: assistant -----------------------------------------------------------
 
 
