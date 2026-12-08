@@ -88,27 +88,47 @@
   vertical-align: bottom;
 }
 
-/* The name's "_"-parts each on their own line (TableName in the .jsx), so
-   the name column stays narrow. The chevron lines up with the first line. */
+/* Tables sit one step in from their schema's header row, so an opened
+   schema reads as the next level down. */
+.healthTable td.nameCell {
+  padding-left: var(--space-28);
+}
+
 .nameButton {
-  align-items: flex-start;
   max-width: 100%;
   text-align: left;
 }
 
-.nameChevron {
-  margin-top: 0.2em;
+/* One line; names over 20 characters are cut with "…" (TableName in the
+   .jsx), the full name in the tooltip. */
+.tableName {
+  white-space: nowrap;
 }
 
-/* min-content: as wide as the longest "_"-part, breaking only at the <wbr>
-   after each "_". white-space: normal undoes the table cell's nowrap, which
-   would otherwise ignore the break points. No overflow-wrap: "anywhere"
-   counts every letter as a break point when sizing min-content, which put
-   one letter per line. */
-.tableName {
-  display: inline-block;
-  width: min-content;
-  white-space: normal;
+/* A row opened by a link from another screen: highlighted for a moment. */
+.linkedRow > td {
+  animation: linked-flash 2.5s var(--ease-standard);
+}
+
+.linkedRow > td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+@keyframes linked-flash {
+  0%,
+  60% {
+    background-color: var(--accent-tint);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .linkedRow > td {
+    animation: none;
+    background-color: var(--accent-tint);
+  }
 }
 
 .nowrap {

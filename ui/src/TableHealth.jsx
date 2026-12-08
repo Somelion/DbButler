@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -31,6 +31,8 @@ import tone from "./components/tone.module.css";
 import styles from "./TableHealth.module.css";
 
 const POLL_INTERVAL_MS = 15000;
+// How long a deep-linked row stays highlighted.
+const LINK_HIGHLIGHT_MS = 2500;
 
 // Shown when the live count is the catalog's estimate (app/live_tuples.py).
 // A translation key, translated at render.
@@ -293,9 +295,11 @@ export default function TableHealth({ targetId }) {
 
   const allSchemaNames = useMemo(() => grouped.map(([schemaName]) => schemaName), [grouped]);
 
+  // A schema hidden with the Schemas filter still shows while a link points
+  // at one of its tables — otherwise the linked row would be nowhere.
   const visibleGrouped = useMemo(
-    () => grouped.filter(([schemaName]) => !hiddenSchemas.has(schemaName)),
-    [grouped, hiddenSchemas]
+    () => grouped.filter(([schemaName]) => !hiddenSchemas.has(schemaName) || schemaName === linkedSchema),
+    [grouped, hiddenSchemas, linkedSchema]
   );
 
   const visibleTableCount = useMemo(
@@ -646,25 +650,23 @@ const ROW_ACTIONS = [
 // in the cell's tooltip.
 const COMPACT_NUMBER = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 
-// A table name with one line per "_"-separated part (order_line_items →
-// order_ / line_ / items), so the name column stays narrow and the other
-// columns fit on screen. The breaks are only break opportunities (<wbr>):
-// copying the name gives it back whole. The full schema.name is in the
-// tooltip.
+// A table name on one line, cut to its first TABLE_NAME_MAX characters and
+// "…" when longer, so the name column stays narrow. The full schema.name is
+// in the tooltip on hover, and read out in full to screen readers.
+const TABLE_NAME_MAX = 20;
+
 function TableName({ name, fullName }) {
-  const parts = name.split("_");
+  const shortened = name.length > TABLE_NAME_MAX;
   return (
     <span className={styles.tableName} title={fullName}>
-      {parts.map((part, index) => (
-        <Fragment key={index}>
-          {part}
-          {index < parts.length - 1 && (
-            <>
-              _<wbr />
-            </>
-          )}
-        </Fragment>
-      ))}
+      {shortened ? (
+        <>
+          <span aria-hidden="true">{`${name.slice(0, TABLE_NAME_MAX)}…`}</span>
+          <span className="sr-only">{name}</span>
+        </>
+      ) : (
+        name
+      )}
     </span>
   );
 }
@@ -704,10 +706,25 @@ function TableRow({
   const hasDetail = detail !== null;
 
   // Deep link (?table=): bring the row into view once it has rendered, and
-  // again when its findings arrive and push the layout around.
+  // again when its findings arrive and push the layout around. The row's
+  // button takes the focus (keyboard users land on it) and the row is
+  // highlighted for a moment, so the eye finds it at once.
+  const [highlighted, setHighlighted] = useState(false);
+  const expanderRef = useRef(null);
   useEffect(() => {
-    if (scrollIntoView) rowRef.current?.scrollIntoView({ block: "start" });
+    if (!scrollIntoView) return undefined;
+    const frame = requestAnimationFrame(() => {
+      rowRef.current?.scrollIntoView({ block: "start" });
+      expanderRef.current?.focus({ preventScroll: true });
+      setHighlighted(true);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [scrollIntoView, hasDetail]);
+  useEffect(() => {
+    if (!highlighted) return undefined;
+    const timer = setTimeout(() => setHighlighted(false), LINK_HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [highlighted]);
 
   // verb: "analyze" | "vacuum" | "resetStats" — also the row.<verb> translation keys.
   const runAction = async (verb, confirmOptions, fn) => {
@@ -797,20 +814,23 @@ function TableRow({
           expander button in the first cell, which does the same thing. */}
       <tr
         ref={rowRef}
-        className={`${tableStyles.row} ${rowClass} ${styles.scrollAnchor} ${styles.clickableRow}`}
+        className={`${tableStyles.row} ${rowClass} ${styles.scrollAnchor} ${styles.clickableRow} ${
+          highlighted ? styles.linkedRow : ""
+        }`}
         onClick={(event) => {
           if (isRowToggleClick(event)) onToggleExpand();
         }}
       >
-        <td className={`${tableStyles.td} ${tableStyles.mono}`}>
+        <td className={`${tableStyles.td} ${tableStyles.mono} ${styles.nameCell}`}>
           <button
+            ref={expanderRef}
             type="button"
             className={`${tableStyles.expander} ${styles.nameButton}`}
             aria-expanded={expanded}
             aria-controls={detailId}
             onClick={onToggleExpand}
           >
-            <ChevronRight size={14} className={`${tableStyles.chevron} ${styles.nameChevron}`} aria-hidden="true" />
+            <ChevronRight size={14} className={tableStyles.chevron} aria-hidden="true" />
             <TableName name={table.table_name} fullName={`${fullName} — ${t("row.showSuggestions")}`} />
           </button>
           <WorkloadClassChip workloadClass={table.workload_class} className={styles.classChip} />

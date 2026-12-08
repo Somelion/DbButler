@@ -59,8 +59,15 @@ const CATEGORY_DESTINATIONS = {
 const vacuumHelps = (finding) =>
   Boolean(finding.schema_name && finding.table_name) && !finding.id.startsWith("table-bloat-");
 
-const destinationPath = (destination, targetId) =>
-  destination ? screenPath(destination.view, targetId, destination.advisorTab) : undefined;
+// A finding about one table opens Table Health on that table (?table=).
+const destinationPath = (destination, targetId, finding) => {
+  if (!destination) return undefined;
+  const table =
+    destination.view === "table-health" && finding?.schema_name && finding?.table_name
+      ? `${finding.schema_name}.${finding.table_name}`
+      : null;
+  return screenPath(destination.view, targetId, destination.advisorTab, table ? { table } : undefined);
+};
 
 const destinationLabel = (destination, t) =>
   destination ? t("health.open", { screen: t(`common:screens.${destination.view}`) }) : undefined;
@@ -131,7 +138,7 @@ export default function HealthOverview({ targetId, hiddenCategories = EMPTY_HIDD
                 key={finding.id}
                 finding={finding}
                 firstSeenAt={firstSeenByFindingId[finding.id]}
-                navigateTo={destinationPath(destination, targetId)}
+                navigateTo={destinationPath(destination, targetId, finding)}
                 navigateLabel={destinationLabel(destination, t)}
                 onVacuum={vacuumHelps(finding) && !readOnly ? () => handleVacuum(finding) : undefined}
                 lifecycleTargetId={targetId}
