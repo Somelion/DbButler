@@ -144,6 +144,27 @@
   "params": {
     "legend": "Kohatäitjate väärtused",
     "note": "Selles päringus on parameetrite kohatäitjad – pg_stat_statements asendab enne päringu salvestamist literaalväärtused nendega. Enne käivitamist sisesta igaühele väärtus täpselt nii, nagu kirjutaksid selle SQL-is (nt <code>42</code>, <code>'active'</code>, <code>now()</code>).",
-    "valueFor": "Väärtus kohatäitjale"
+    "valueFor": "Väärtus kohatäitjale",
+    "suggest": "Soovita väärtusi",
+    "suggesting": "Otsin…",
+    "suggestTitle": "Leia iga parameetri tüüp ja veerg ning näidisväärtused PostgreSQL-i veerustatistikast. Päring ainult valmistatakse ette, seda ei käivitata.",
+    "column": "→ {{column}}",
+    "examples": "Näited:",
+    "useValue": "Kasuta seda väärtust",
+    "typeDefault": "Selle veeru kohta statistikat pole – täidetud neutraalse väärtusega selle tüübist.",
+    "limitDefault": "Ridade piirang – täidetud väikese väärtusega.",
+    "noExamples": "Näiteid ei leitud – täida ise.",
+    "privacy": "Näited pärinevad PostgreSQL-i veerustatistikast (pg_stats), seega on need päris väärtused sinu tabelitest. Neid näidatakse ainult siin ja ei salvestata.",
+    "context": {
+      "compare": "võrdlus",
+      "in": "loendis",
+      "any": "massiiv (= ANY)",
+      "like": "muster (LIKE)",
+      "between": "vahemik (BETWEEN)",
+      "insert": "lisatav",
+      "set": "kirjutatav (SET)",
+      "limit": "LIMIT",
+      "offset": "OFFSET"
+    }
   }
 }

@@ -473,6 +473,32 @@ class ExplainRequest(BaseModel):
     query: str
 
 
+class ParamHintsRequest(BaseModel):
+    # A normalized query with $1/$2/… placeholders.
+    query: str
+
+
+class ParamHintOut(BaseModel):
+    """One placeholder (app/param_hints.py). samples and suggested are SQL
+    literals, ready for the EXPLAIN form."""
+
+    number: int
+    type: str | None = None
+    # schema.table.column it's compared with or written to.
+    column: str | None = None
+    # compare | in | any | like | between | insert | set | limit | offset
+    context: str | None = None
+    samples: list[str] = []
+    suggested: str | None = None
+    # statistics (pg_stats) | type (a neutral value) | limit
+    source: str | None = None
+
+
+class ParamHintsResponse(BaseModel):
+    hints: list[ParamHintOut]
+    note: str | None = None
+
+
 class ExplainFinding(BaseModel):
     id: str
     category: str

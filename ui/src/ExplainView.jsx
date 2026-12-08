@@ -68,6 +68,8 @@ export default function ExplainView({ targetId, seedQuery, onSeedConsumed }) {
         </Field>
 
         <QueryParamsForm
+          targetId={targetId}
+          query={queryText}
           placeholders={placeholders}
           values={paramValues}
           onChange={(n, value) => setParamValues((prev) => ({ ...prev, [n]: value }))}

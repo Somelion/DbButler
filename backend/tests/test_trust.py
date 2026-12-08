@@ -259,6 +259,8 @@ def test_every_write_route_is_in_the_read_only_list():
     known_non_writes = {
         "/api/targets", "/api/targets/test", "/api/targets/schemas", "/api/targets/{target_id}/test",
         "/api/targets/{target_id}/advisor/archive", "/api/targets/{target_id}/explain",
+        # Only PREPAREs the query (never runs it), in a rolled-back READ ONLY transaction.
+        "/api/targets/{target_id}/param-hints",
         "/api/targets/{target_id}/hardware-profile", "/api/targets/{target_id}/index-coverage-analyses",
         "/api/targets/{target_id}/pgbouncer/test", "/api/targets/{target_id}/pgbouncer",
         "/api/targets/{target_id}/pgbouncer/retest", "/api/targets/{target_id}/anonymize-preview",

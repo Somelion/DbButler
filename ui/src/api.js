@@ -190,6 +190,10 @@ export const api = {
     request(`/api/targets/${targetId}/query-stats/${encodeURIComponent(queryid)}?hours=${hours}`, opts),
   explainQuery: (targetId, query) =>
     request(`/api/targets/${targetId}/explain`, { method: "POST", body: JSON.stringify({ query }) }),
+  // Type, column and example values (from pg_stats) for each $N of a
+  // normalized query. Nothing runs: the query is only prepared.
+  getParamHints: (targetId, query) =>
+    request(`/api/targets/${targetId}/param-hints`, { method: "POST", body: JSON.stringify({ query }) }),
   diagnose: (targetId, opts) => request(`/api/targets/${targetId}/diagnose`, opts),
   getIndexAdvisor: (targetId, opts) => request(`/api/targets/${targetId}/index-advisor`, opts),
   // Same story as applyTableHealthFinding — the server re-derives the DDL

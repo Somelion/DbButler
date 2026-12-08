@@ -16,10 +16,92 @@
   color: var(--info-text);
 }
 
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-10);
+}
+
+.suggest {
+  flex-shrink: 0;
+}
+
 .fields {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-10);
+}
+
+/* With hints: one row per placeholder, the hint beside its input. */
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+}
+
+.hint {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1 1 260px;
+  min-width: 0;
+  padding-top: var(--space-4);
+}
+
+.facts {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.samples {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.samplesLabel {
+  font-size: var(--font-size-2xs);
+  color: var(--text-muted);
+}
+
+.sample {
+  max-width: 280px;
+  padding: var(--space-2) var(--space-6);
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.sample:hover {
+  border-color: var(--accent);
+}
+
+.sampleChosen {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.privacy {
+  font-size: var(--font-size-2xs);
+  color: var(--text-muted);
 }
 
 .param {

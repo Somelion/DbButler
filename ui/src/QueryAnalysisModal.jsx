@@ -111,6 +111,8 @@ export default function QueryAnalysisModal({ targetId, query, onClose, onCreated
           </pre>
 
           <QueryParamsForm
+            targetId={targetId}
+            query={query}
             placeholders={placeholders}
             values={paramValues}
             onChange={(n, value) => setParamValues((prev) => ({ ...prev, [n]: value }))}
