@@ -66,9 +66,12 @@
     "compareUpTo_other": "Compare up to {{count}} tables at once."
   },
   "chart": {
-    "collecting": "Collecting data…",
+    "waitingNone": "No samples yet — a line needs {{needed}}",
+    "waitingSome_one": "{{count}} of {{needed}} samples so far (last {{time}})",
+    "waitingSome_other": "{{count}} of {{needed}} samples so far (last {{time}})",
+    "waitingLive": "Samples are collected in the background. This chart checks for new ones by itself and draws as soon as there are enough — no need to reload.",
+    "waitingLater": "Samples are collected in the background; the chart appears once there are enough. Check back in a few minutes.",
     "noDataInRange": "No data in this range.",
-    "notEnoughData": "Not enough data yet.",
     "resetZoom": "Reset zoom",
     "fullScreen": "Full screen",
     "exitFullScreen": "Exit full screen (Esc)",

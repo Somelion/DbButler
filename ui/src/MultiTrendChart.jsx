@@ -7,6 +7,7 @@ import { findNearestPoint, useTimeChartInteraction } from "./useTimeChartInterac
 import { useElementSize, useFullScreen } from "./useFullScreen";
 import ChartTooltip, { chartTooltipStyles } from "./ChartTooltip";
 import ChartFullScreenButton from "./ChartFullScreenButton";
+import ChartWaiting, { MIN_CHART_POINTS } from "./ChartWaiting";
 import { commonGaps, coverageText, segmentedPath, splitAtGaps } from "./chartGaps";
 
 // Default layout, in viewBox units; in full screen the viewBox is the
@@ -45,16 +46,18 @@ const colorAt = (i) => MULTI_TREND_PALETTE[i % MULTI_TREND_PALETTE.length];
 // `windowHours`: the range the screen asked for, for the "data covers …"
 // line (see chartGaps.js::coverageText). `title` names the chart in full
 // screen, where the caller's own card heading is out of sight.
-export default function MultiTrendChart({ unit, series, windowHours = null, showCoverage = true, title = null }) {
-  const { t } = useTranslation("trends");
+export default function MultiTrendChart({
+  unit,
+  series,
+  windowHours = null,
+  showCoverage = true,
+  title = null,
+  live = false,
+}) {
   const allPoints = series.flatMap((s) => s.points);
 
-  if (allPoints.length < 2) {
-    return (
-      <div className={styles.placeholder}>
-        <span className={styles.placeholderText}>{t("chart.notEnoughData")}</span>
-      </div>
-    );
+  if (allPoints.length < MIN_CHART_POINTS) {
+    return <ChartWaiting points={allPoints} live={live} className={styles.placeholder} />;
   }
 
   const times = allPoints.map((p) => new Date(p.ts).getTime());

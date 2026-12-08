@@ -7,6 +7,7 @@ import { findNearestPoint, useTimeChartInteraction } from "./useTimeChartInterac
 import { useElementSize, useFullScreen } from "./useFullScreen";
 import ChartTooltip, { chartTooltipStyles } from "./ChartTooltip";
 import ChartFullScreenButton from "./ChartFullScreenButton";
+import ChartWaiting, { MIN_CHART_POINTS } from "./ChartWaiting";
 import { coverageText, segmentedPath, splitAtGaps } from "./chartGaps";
 
 // Default layout, in viewBox units; in full screen the viewBox is the
@@ -32,6 +33,8 @@ function formatTick(ts) {
 // for every other caller, so this is a no-op change for them. `windowHours`
 // is the range the screen asked for, used by the "data covers …" line under
 // the chart (without it the window runs from the first sample to now).
+// `live`: the screen polls for new samples, so a chart still waiting for
+// enough of them says it will fill in by itself (ChartWaiting).
 export default function TrendChart({
   label,
   unit,
@@ -43,6 +46,7 @@ export default function TrendChart({
   windowHours = null,
   showCoverage = true,
   baseline = null,
+  live = false,
 }) {
   const { t } = useTranslation("trends");
   const latest = points.length ? points[points.length - 1].value : null;
@@ -71,10 +75,8 @@ export default function TrendChart({
         </span>
       </div>
 
-      {points.length < 2 ? (
-        <div className={styles.placeholder}>
-          <span className={styles.placeholderText}>{t("chart.collecting")}</span>
-        </div>
+      {points.length < MIN_CHART_POINTS ? (
+        <ChartWaiting points={points} live={live} className={styles.placeholder} />
       ) : (
         <Chart
           label={label}

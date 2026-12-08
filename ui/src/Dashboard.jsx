@@ -24,7 +24,7 @@ export default function Dashboard({ targetId }) {
       {isPending ? (
         <Skeleton height={170} label={t("cacheChart.loading")} />
       ) : (
-        <TrendChart bare label={t("cacheChart.label")} unit="%" points={points} />
+        <TrendChart bare label={t("cacheChart.label")} unit="%" points={points} live />
       )}
       {/* The chart's own "data covers …" line counts from the first of these
           samples to now, so a stopped collector shows up here too. */}

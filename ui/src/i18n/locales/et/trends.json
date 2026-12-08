@@ -66,9 +66,12 @@
     "compareUpTo_other": "Korraga saad võrrelda kuni {{count}} tabelit."
   },
   "chart": {
-    "collecting": "Andmete kogumine…",
+    "waitingNone": "Mõõtmisi veel pole – joone jaoks on vaja {{needed}}",
+    "waitingSome_one": "{{count}} mõõtmine {{needed}}-st (viimane {{time}})",
+    "waitingSome_other": "{{count}} mõõtmist {{needed}}-st (viimane {{time}})",
+    "waitingLive": "Mõõtmisi kogutakse taustal. See graafik kontrollib uusi ise ja joonistub, kui neid on piisavalt – lehte pole vaja uuendada.",
+    "waitingLater": "Mõõtmisi kogutakse taustal; graafik ilmub, kui neid on piisavalt. Vaata mõne minuti pärast uuesti.",
     "noDataInRange": "Selles ajavahemikus andmeid pole.",
-    "notEnoughData": "Andmeid pole veel piisavalt.",
     "resetZoom": "Lähtesta suum",
     "fullScreen": "Täisekraan",
     "exitFullScreen": "Välju täisekraanist (Esc)",

@@ -8,6 +8,7 @@ import { Alert, Card, EmptyState, SegmentedControl, Skeleton, TimeRangePicker, p
 import TrendChart from "./TrendChart";
 import MultiTrendChart, { MULTI_TREND_PALETTE } from "./MultiTrendChart";
 import TablePicker from "./TablePicker";
+import { MIN_CHART_POINTS } from "./ChartWaiting";
 import { formatMetricValue } from "./format";
 
 const RANGE_HOURS = [24, 24 * 7, 24 * 30];
@@ -30,6 +31,13 @@ const translateOptions = (options, t) => options.map(({ value, labelKey }) => ({
 const DEFAULT_TABLE_METRIC = "table_dead_pct";
 
 const DEFAULT_TABLE_SELECTION = 5;
+
+// A chart still short of samples fills in by itself: while any chart of a
+// query is waiting (ChartWaiting), the query is re-read this often.
+const WAITING_POLL_MS = 30_000;
+const thin = (points) => (points?.length ?? 0) < MIN_CHART_POINTS;
+const pollWhile = (isWaiting) => (query) =>
+  query.state.data && isWaiting(query.state.data) ? WAITING_POLL_MS : false;
 
 // Renders app/forecasting.py's linear-trend projection (routers/metrics.py's
 // TrendForecast, only ever set for database size and wraparound age) as a
@@ -97,6 +105,7 @@ export default function TrendsScreen({ targetId }) {
     queryKey: targetKey(targetId, "trends", hours),
     queryFn: ({ signal }) => api.getTrends(targetId, hours, { signal }),
     placeholderData: keepPreviousData,
+    refetchInterval: pollWhile((data) => data.series.some((s) => thin(s.points))),
   });
 
   // Sprint 14: host metrics (only with a host source) and Postgres I/O.
@@ -104,18 +113,21 @@ export default function TrendsScreen({ targetId }) {
     queryKey: targetKey(targetId, "host-trends", hours),
     queryFn: ({ signal }) => api.getHostTrends(targetId, hours, { signal }),
     placeholderData: keepPreviousData,
+    refetchInterval: pollWhile((data) => data.series.some((s) => thin(s.points))),
   });
 
   const ioQuery = useQuery({
     queryKey: targetKey(targetId, "io-trends", hours),
     queryFn: ({ signal }) => api.getIoTrends(targetId, hours, { signal }),
     placeholderData: keepPreviousData,
+    refetchInterval: pollWhile((data) => data.panels.some((panel) => thin(panel.series.flatMap((s) => s.points)))),
   });
 
   const waitEventsQuery = useQuery({
     queryKey: targetKey(targetId, "wait-event-trend", hours),
     queryFn: ({ signal }) => api.getWaitEventTrend(targetId, hours, { signal }),
     placeholderData: keepPreviousData,
+    refetchInterval: pollWhile((data) => thin(data.series.flatMap((s) => s.points))),
   });
 
   // Cheap: latest value per table only, regardless of table count or history
@@ -154,6 +166,7 @@ export default function TrendsScreen({ targetId }) {
     queryFn: ({ signal }) => api.getTableTrends(targetId, tableMetric, hours, selectedList, { signal }),
     enabled: selectedList.length > 0,
     placeholderData: keepPreviousData,
+    refetchInterval: pollWhile((data) => data.tables.some((table) => thin(table.points))),
   });
   const tableTrends = tableTrendsQuery.data;
 
@@ -213,6 +226,7 @@ export default function TrendsScreen({ targetId }) {
                   footer={forecastFooter(s, t)}
                   windowHours={hours}
                   baseline={s.baseline}
+                  live
                 />
               );
             })}
@@ -238,6 +252,7 @@ export default function TrendsScreen({ targetId }) {
                 points={s.points}
                 footer={forecastFooter(s, t)}
                 windowHours={hours}
+                live
               />
             ))}
           </div>
@@ -265,6 +280,7 @@ export default function TrendsScreen({ targetId }) {
                       unit={panel.unit}
                       series={panel.series.map((s) => ({ name: s.name, points: s.points }))}
                       windowHours={hours}
+                      live
                     />
                   </div>
                 );
@@ -276,6 +292,7 @@ export default function TrendsScreen({ targetId }) {
                   unit={panel.unit}
                   points={panel.series[0]?.points ?? []}
                   windowHours={hours}
+                  live
                 />
               );
             })}
@@ -304,6 +321,7 @@ export default function TrendsScreen({ targetId }) {
             // A category only gets a sample while some session waits on it,
             // so "data covers …" would read as an outage here.
             showCoverage={false}
+            live
           />
         )}
       </Card>
@@ -355,7 +373,13 @@ export default function TrendsScreen({ targetId }) {
             )}
 
             {selectedList.length > 0 && tableTrends && (
-              <MultiTrendChart title={t("tables.title")} unit={tableTrends.unit} series={chartSeries} windowHours={hours} />
+              <MultiTrendChart
+                title={t("tables.title")}
+                unit={tableTrends.unit}
+                series={chartSeries}
+                windowHours={hours}
+                live
+              />
             )}
           </>
         )}
