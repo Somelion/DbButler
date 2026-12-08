@@ -44,6 +44,11 @@
   overflow-wrap: anywhere;
 }
 
+.action {
+  display: flex;
+  margin-top: var(--space-8);
+}
+
 .title {
   display: block;
   font-weight: var(--weight-semibold);

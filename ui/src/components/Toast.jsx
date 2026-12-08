@@ -16,6 +16,8 @@ import tone from "./tone.module.css";
 //
 // tone: healthy | critical | attention | info, or none (a plain note).
 // A critical toast stays twice as long, so there's time to read the reason.
+// action: { label, onClick } adds a button (e.g. "Show result"); clicking
+// it also closes the toast.
 const ToastContext = createContext(null);
 const DEFAULT_DURATION_MS = 6000;
 
@@ -26,11 +28,13 @@ export function ToastProvider({ children }) {
   const dismiss = useCallback((id) => setToasts((list) => list.filter((t) => t.id !== id)), []);
 
   const show = useCallback(
-    (message, { tone: toneName, title, duration } = {}) => {
+    (message, { tone: toneName, title, duration, action } = {}) => {
       nextId.current += 1;
       const id = nextId.current;
-      setToasts((list) => [...list, { id, message, title, tone: toneName }]);
-      const ms = duration ?? (toneName === "critical" ? DEFAULT_DURATION_MS * 2 : DEFAULT_DURATION_MS);
+      setToasts((list) => [...list, { id, message, title, tone: toneName, action }]);
+      // A toast with a button stays longer: there's something to do.
+      const base = toneName === "critical" || action ? DEFAULT_DURATION_MS * 2 : DEFAULT_DURATION_MS;
+      const ms = duration ?? base;
       if (ms > 0) setTimeout(() => dismiss(id), ms);
       return id;
     },
@@ -52,6 +56,18 @@ export function ToastProvider({ children }) {
               <span className={styles.message}>
                 {t.title && <span className={styles.title}>{t.title}</span>}
                 {t.message}
+                {t.action && (
+                  <button
+                    type="button"
+                    className={`button-secondary button-sm ${styles.action}`}
+                    onClick={() => {
+                      dismiss(t.id);
+                      t.action.onClick();
+                    }}
+                  >
+                    {t.action.label}
+                  </button>
+                )}
               </span>
               <button
                 type="button"

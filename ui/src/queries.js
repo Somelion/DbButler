@@ -53,6 +53,17 @@ export const queryAnalysesQuery = (targetId) => ({
   queryFn: ({ signal }) => api.getQueryAnalyses(targetId, { signal }),
 });
 
+// EXPLAIN History (newest first, without plans). Shared by the screen, the
+// EXPLAIN form and the app-wide "EXPLAIN finished" watcher (App.jsx).
+export const explainRunsQuery = (targetId) => ({
+  queryKey: targetKey(targetId, "explain-runs"),
+  queryFn: ({ signal }) => api.listExplainRuns(targetId, { signal }),
+});
+export const EXPLAIN_RUN_POLL_MS = 3000;
+// Polled only while a run is still going.
+export const pollWhileExplainPending = (query) =>
+  query.state.data?.runs.some((run) => run.status === "pending") ? EXPLAIN_RUN_POLL_MS : false;
+
 export const extensionStatusQuery = (targetId) => ({
   queryKey: targetKey(targetId, "extension-status"),
   queryFn: ({ signal }) => api.getExtensionStatus(targetId, { signal }),

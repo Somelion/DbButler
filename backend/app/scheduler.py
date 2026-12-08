@@ -331,6 +331,11 @@ RETENTION_RULES: list[tuple[str, str, int]] = [
         RETENTION_DAYS,
     ),
     (
+        "explain_runs",
+        "DELETE FROM explain_runs WHERE created_at < now() - (%(days)s * interval '1 day')",
+        RETENTION_DAYS,
+    ),
+    (
         "index_coverage_analyses",
         "DELETE FROM index_coverage_analyses WHERE created_at < now() - (%(days)s * interval '1 day')",
         RETENTION_DAYS,

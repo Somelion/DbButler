@@ -134,6 +134,9 @@
     "query": "Query",
     "running": "Running…",
     "run": "Run EXPLAIN ANALYZE",
+    "started": "EXPLAIN ANALYZE started. You can carry on — you'll get a notice here when it's done.",
+    "openHistory": "Open EXPLAIN History",
+    "runningNote": "Running in the background — it's also listed in EXPLAIN History.",
     "executionTime": "Execution time: {{time}}",
     "noFindings": "No red flags found in this plan.",
     "openViewer": "Open in plan viewer",
@@ -165,6 +168,23 @@
       "set": "written (SET)",
       "limit": "LIMIT",
       "offset": "OFFSET"
+    }
+  },
+  "explainHistory": {
+    "title": "EXPLAIN History",
+    "description": "Every EXPLAIN ANALYZE run on this database, newest first. Kept for 30 days.",
+    "loading": "Loading EXPLAIN runs…",
+    "loadingRun": "Loading the plan…",
+    "emptyTitle": "No EXPLAIN runs yet",
+    "emptyText": "Run EXPLAIN ANALYZE from Query Intelligence; every run is listed here.",
+    "linkedGone": "The run you followed isn't here any more — runs are kept for 30 days.",
+    "stillRunning": "Still running — this page updates by itself.",
+    "findings_one": "{{count}} finding",
+    "findings_other": "{{count}} findings",
+    "status": {
+      "pending": "Running",
+      "done": "Done",
+      "error": "Failed"
     }
   }
 }

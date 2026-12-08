@@ -515,6 +515,28 @@ class ExplainResponse(BaseModel):
     findings: list[ExplainFinding]
 
 
+class ExplainRunOut(BaseModel):
+    """One EXPLAIN ANALYZE run in the background (routers/explain.py). The
+    list leaves plan_text and findings out (findings_count says how many)."""
+
+    id: uuid.UUID
+    target_id: uuid.UUID
+    query: str
+    status: str  # pending | done | error
+    plan_text: str | None = None
+    execution_time_ms: float | None = None
+    findings: list[ExplainFinding] | None = None
+    findings_count: int | None = None
+    error: str | None = None
+    created_by: str | None = None
+    created_at: datetime
+    completed_at: datetime | None = None
+
+
+class ExplainRunsResponse(BaseModel):
+    runs: list[ExplainRunOut]
+
+
 class DiagnosisStep(BaseModel):
     step_number: int
     label: str

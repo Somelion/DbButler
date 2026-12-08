@@ -261,6 +261,8 @@ def test_every_write_route_is_in_the_read_only_list():
         "/api/targets/{target_id}/advisor/archive", "/api/targets/{target_id}/explain",
         # Only PREPAREs the query (never runs it), in a rolled-back READ ONLY transaction.
         "/api/targets/{target_id}/param-hints",
+        # EXPLAIN in the background: the same read-only guard as …/explain.
+        "/api/targets/{target_id}/explain-runs",
         "/api/targets/{target_id}/hardware-profile", "/api/targets/{target_id}/index-coverage-analyses",
         "/api/targets/{target_id}/pgbouncer/test", "/api/targets/{target_id}/pgbouncer",
         "/api/targets/{target_id}/pgbouncer/retest", "/api/targets/{target_id}/anonymize-preview",

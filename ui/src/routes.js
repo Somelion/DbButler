@@ -14,6 +14,7 @@ import {
   History,
   LayoutDashboard,
   Lightbulb,
+  ListChecks,
   Network,
   Rewind,
   ScrollText,
@@ -78,6 +79,17 @@ export const SCREENS = [
     scope: "target",
     showMode: true,
     section: "queries",
+  },
+  // EXPLAIN ANALYZE runs started from Query Intelligence; works from the
+  // store, so also while the database can't be reached.
+  {
+    key: "explain-history",
+    label: "EXPLAIN History",
+    group: "analyze",
+    icon: ListChecks,
+    scope: "target",
+    section: "queries",
+    history: true,
   },
   {
     key: "query-history",

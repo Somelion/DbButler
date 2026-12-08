@@ -12,7 +12,14 @@ import TargetSwitcher from "./TargetSwitcher";
 import { ModeContext, MODE_STORAGE_KEY } from "./ModeContext";
 import { Unplug } from "lucide-react";
 import { Alert, EmptyState, ErrorBoundary, Skeleton, usePageTitle, useToast } from "./components";
-import { TARGETS_KEY, extensionStatusQuery, queryAnalysesQuery, useTargets } from "./queries";
+import {
+  TARGETS_KEY,
+  explainRunsQuery,
+  extensionStatusQuery,
+  pollWhileExplainPending,
+  queryAnalysesQuery,
+  useTargets,
+} from "./queries";
 import { HISTORY_SCREENS, SCREEN_BY_KEY, screenAvailable, screenPath, useCurrentScreen } from "./routes";
 import ConnectionsScreen from "./ConnectionsScreen";
 import DashboardScreen from "./DashboardScreen";
@@ -20,6 +27,7 @@ import ActivityScreen from "./ActivityScreen";
 import TableHealthScreen from "./TableHealthScreen";
 import QueryIntelligenceScreen from "./QueryIntelligenceScreen";
 import QueryHistoryScreen from "./QueryHistoryScreen";
+import ExplainHistoryScreen from "./ExplainHistoryScreen";
 import PlanRegressionsScreen from "./PlanRegressionsScreen";
 import AiAnalysisScreen from "./AiAnalysisScreen";
 import AdvisorScreen from "./AdvisorScreen";
@@ -116,6 +124,7 @@ export default function App() {
           <Route path="workload-map" element={<TargetScreen component={LazyWorkloadMap} />} />
           <Route path="table-health" element={<TargetScreen component={TableHealthScreen} />} />
           <Route path="query-intelligence" element={<TargetScreen component={QueryIntelligenceScreen} />} />
+          <Route path="explain-history" element={<TargetScreen component={ExplainHistoryScreen} />} />
           <Route path="query-history" element={<TargetScreen component={QueryHistoryScreen} />} />
           <Route path="plan-regressions" element={<TargetScreen component={PlanRegressionsScreen} />} />
           <Route path="ai-analysis" element={<TargetScreen component={AiAnalysisScreen} />} />
@@ -208,6 +217,47 @@ function Shell({ targets, loadError }) {
       if (newlyFailed > 0) toast(i18n.t("common:shell.aiFailed", { count: newlyFailed }), { tone: "critical" });
     });
   }, [connected, target?.id, queryClient, toast]);
+
+  // "EXPLAIN finished", on whatever screen the user is on, with a button to
+  // the result in EXPLAIN History. The list is polled only while a run is
+  // pending; the EXPLAIN form puts a new run in this cache as pending the
+  // moment it starts, so even a run that finishes before the next poll is
+  // seen going from pending to done.
+  useQuery({
+    ...explainRunsQuery(target?.id),
+    enabled: Boolean(target),
+    refetchInterval: pollWhileExplainPending,
+  });
+
+  const explainTargetId = target?.id;
+  useEffect(() => {
+    if (!explainTargetId) return undefined;
+    const watchedId = explainTargetId;
+    const seenStatuses = new Map();
+    return queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action?.type !== "success") return;
+      const [scope, id, resource] = event.query.queryKey;
+      if (scope !== "target" || id !== watchedId || resource !== "explain-runs") return;
+      for (const run of event.query.state.data?.runs ?? []) {
+        const previous = seenStatuses.get(run.id);
+        seenStatuses.set(run.id, run.status);
+        if (previous !== "pending" || run.status === "pending") continue;
+        const showResult = {
+          label: i18n.t("common:shell.explainShowResult"),
+          onClick: () => navigate(screenPath("explain-history", watchedId, null, { run: run.id })),
+        };
+        if (run.status === "done") {
+          toast(i18n.t("common:shell.explainReady"), { tone: "healthy", action: showResult });
+        } else {
+          toast(run.error || i18n.t("common:shell.explainFailed"), {
+            tone: "critical",
+            title: i18n.t("common:shell.explainFailed"),
+            action: showResult,
+          });
+        }
+      }
+    });
+  }, [explainTargetId, queryClient, toast, navigate]);
 
   // Every-screen banner for "this target has no pg_stat_statements" — the
   // Dashboard lists it as a finding, but that's invisible elsewhere.

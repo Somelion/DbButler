@@ -27,6 +27,7 @@ from app.routers.dashboard import router as dashboard_router
 from app.routers.dashboard_settings import router as dashboard_settings_router
 from app.routers.ddl_lint import router as ddl_lint_router
 from app.routers.diagnose import router as diagnose_router
+from app.routers.explain import fail_interrupted_explain_runs
 from app.routers.explain import router as explain_router
 from app.routers.extension_advisor import router as extension_advisor_router
 from app.routers.features import router as features_router
@@ -82,6 +83,8 @@ def _fail_interrupted_ai_analyses() -> None:
     for name, fail in (
         ("query", fail_interrupted_query_analyses),
         ("index coverage", fail_interrupted_coverage_analyses),
+        # Not AI, but the same kind of background run (EXPLAIN History).
+        ("EXPLAIN", fail_interrupted_explain_runs),
     ):
         try:
             count = fail()

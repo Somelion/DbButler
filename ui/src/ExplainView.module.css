@@ -13,7 +13,26 @@
 
 .actions {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-8);
+}
+
+/* Scrolled to when a run finishes. */
+.resultAnchor {
+  scroll-margin-top: var(--space-24);
+}
+
+/* EXPLAIN History: the run's full query. */
+.detailQuery {
+  margin: 0;
+  padding: var(--space-10) var(--space-12);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--row-bg);
+  border-radius: var(--radius-md);
 }
 
 .result {

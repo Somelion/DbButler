@@ -134,6 +134,9 @@
     "query": "Päring",
     "running": "Käib…",
     "run": "Käivita EXPLAIN ANALYZE",
+    "started": "EXPLAIN ANALYZE käivitati. Võid edasi töötada – kui see on valmis, saad siia teate.",
+    "openHistory": "Ava EXPLAIN-i ajalugu",
+    "runningNote": "Käib taustal – see on ka EXPLAIN-i ajaloos.",
     "executionTime": "Täitmisaeg: {{time}}",
     "noFindings": "Selles plaanis ohumärke ei leitud.",
     "openViewer": "Ava plaanivaaturis",
@@ -165,6 +168,23 @@
       "set": "kirjutatav (SET)",
       "limit": "LIMIT",
       "offset": "OFFSET"
+    }
+  },
+  "explainHistory": {
+    "title": "EXPLAIN-i ajalugu",
+    "description": "Kõik selle andmebaasi EXPLAIN ANALYZE käivitused, uuemad eespool. Hoitakse 30 päeva.",
+    "loading": "EXPLAIN-i käivituste laadimine…",
+    "loadingRun": "Plaani laadimine…",
+    "emptyTitle": "EXPLAIN-i käivitusi veel pole",
+    "emptyText": "Käivita EXPLAIN ANALYZE päringuanalüüsist; iga käivitus on siin kirjas.",
+    "linkedGone": "Käivitust, millele link viitas, siin enam pole – käivitusi hoitakse 30 päeva.",
+    "stillRunning": "Käib veel – leht uueneb ise.",
+    "findings_one": "{{count}} leid",
+    "findings_other": "{{count}} leidu",
+    "status": {
+      "pending": "Käib",
+      "done": "Valmis",
+      "error": "Ebaõnnestus"
     }
   }
 }

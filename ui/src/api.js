@@ -190,6 +190,12 @@ export const api = {
     request(`/api/targets/${targetId}/query-stats/${encodeURIComponent(queryid)}?hours=${hours}`, opts),
   explainQuery: (targetId, query) =>
     request(`/api/targets/${targetId}/explain`, { method: "POST", body: JSON.stringify({ query }) }),
+  // EXPLAIN ANALYZE in the background, kept in EXPLAIN History.
+  startExplainRun: (targetId, query) =>
+    request(`/api/targets/${targetId}/explain-runs`, { method: "POST", body: JSON.stringify({ query }) }),
+  listExplainRuns: (targetId, opts) => request(`/api/targets/${targetId}/explain-runs`, opts),
+  getExplainRun: (targetId, runId, opts) =>
+    request(`/api/targets/${targetId}/explain-runs/${encodeURIComponent(runId)}`, opts),
   // Type, column and example values (from pg_stats) for each $N of a
   // normalized query. Nothing runs: the query is only prepared.
   getParamHints: (targetId, query) =>

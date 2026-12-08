@@ -1,20 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
 import { api } from "./api";
-import { formatMs } from "./format";
-import FindingCard from "./FindingCard";
+import ExplainResult from "./ExplainResult";
 import QueryParamsForm from "./QueryParamsForm";
 import { applyPlaceholderValues, extractPlaceholders } from "./queryParams";
-import { Workflow } from "lucide-react";
-import { Alert, Card, Dialog, Field, PlanViewerFrame } from "./components";
+import { EXPLAIN_RUN_POLL_MS, explainRunsQuery } from "./queries";
+import { targetKey } from "./queryClient";
+import { screenPath } from "./routes";
+import { Alert, Card, Field, useToast } from "./components";
 import styles from "./ExplainView.module.css";
 
+// EXPLAIN ANALYZE runs in the background (EXPLAIN History): starting it
+// says so in a toast; when it finishes, the app-wide watcher (App.jsx)
+// shows a toast that links to the result, and — if this form is still on
+// screen — the result appears under it and is scrolled into view.
 export default function ExplainView({ targetId, seedQuery, onSeedConsumed }) {
   const { t } = useTranslation("queries");
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const toast = useToast();
   const [queryText, setQueryText] = useState("");
   const [paramValues, setParamValues] = useState({});
-  const [viewerOpen, setViewerOpen] = useState(false);
+  // The run this form started last; its result is shown below.
+  const [runId, setRunId] = useState(null);
 
   // A query handed over from the Query Intelligence table replaces whatever
   // is in the editor. Taken into local state while rendering (React's
@@ -58,25 +68,58 @@ export default function ExplainView({ targetId, seedQuery, onSeedConsumed }) {
   const placeholders = useMemo(() => extractPlaceholders(queryText), [queryText]);
   const allParamsFilled = placeholders.every((n) => (paramValues[n] ?? "").trim() !== "");
 
-  // EXPLAIN ANALYZE actually runs the query, so it's only ever user-triggered:
-  // a mutation, not a query. Starting a new run clears the previous result.
-  const explain = useMutation({
-    mutationFn: (finalQuery) => api.explainQuery(targetId, finalQuery),
+  const runsKey = explainRunsQuery(targetId).queryKey;
+  const start = useMutation({
+    mutationFn: (finalQuery) => api.startExplainRun(targetId, finalQuery),
+    onSuccess: (run) => {
+      setRunId(run.id);
+      // Put the pending run in the shared list straight away, so the
+      // app-wide watcher sees it pending — even if it finishes before the
+      // next refetch — and starts polling.
+      queryClient.setQueryData(runsKey, (prev) => ({ runs: [run, ...(prev?.runs ?? [])] }));
+      queryClient.invalidateQueries({ queryKey: runsKey });
+      toast(t("explain.started"), {
+        tone: "info",
+        action: {
+          label: t("explain.openHistory"),
+          onClick: () => navigate(screenPath("explain-history", targetId, null, { run: run.id })),
+        },
+      });
+    },
   });
-  const result = explain.data;
-  const canRun = !explain.isPending && queryText.trim() !== "" && allParamsFilled;
+
+  // This form's own run, followed until it's done.
+  const runQuery = useQuery({
+    queryKey: targetKey(targetId, "explain-run", runId),
+    queryFn: ({ signal }) => api.getExplainRun(targetId, runId, { signal }),
+    enabled: runId != null,
+    refetchInterval: (query) => (query.state.data?.status === "pending" ? EXPLAIN_RUN_POLL_MS : false),
+  });
+  const run = runQuery.data?.id === runId ? runQuery.data : null;
+  const running =
+    start.isPending || run?.status === "pending" || (runId != null && !run && !runQuery.error);
+  const canRun = !running && queryText.trim() !== "" && allParamsFilled;
+
+  // When the run finishes while this form is on screen, bring the result
+  // into view.
+  const resultRef = useRef(null);
+  const finishedId = run && run.status !== "pending" ? run.id : null;
+  useEffect(() => {
+    if (!finishedId) return undefined;
+    const frame = requestAnimationFrame(() =>
+      resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [finishedId]);
 
   const handleSubmit = (event) => {
     event.preventDefault();
     if (!canRun) return;
-    explain.mutate(placeholders.length > 0 ? applyPlaceholderValues(queryText, paramValues) : queryText);
+    start.mutate(placeholders.length > 0 ? applyPlaceholderValues(queryText, paramValues) : queryText);
   };
 
   return (
-    <Card
-      title="EXPLAIN ANALYZE"
-      description={t("explain.description")}
-    >
+    <Card title="EXPLAIN ANALYZE" description={t("explain.description")}>
       <form ref={formRef} className={styles.form} onSubmit={handleSubmit}>
         <Field label={t("explain.query")}>
           <textarea
@@ -98,54 +141,19 @@ export default function ExplainView({ targetId, seedQuery, onSeedConsumed }) {
 
         <div className={styles.actions}>
           <button type="submit" className="button-primary" disabled={!canRun}>
-            {explain.isPending ? t("explain.running") : t("explain.run")}
+            {running ? t("explain.running") : t("explain.run")}
           </button>
+          {running && <span className={styles.meta}>{t("explain.runningNote")}</span>}
         </div>
       </form>
 
-      {explain.error && <Alert tone="critical">{explain.error.message}</Alert>}
+      {start.error && <Alert tone="critical">{start.error.message}</Alert>}
+      {runQuery.error && <Alert tone="critical">{runQuery.error.message}</Alert>}
 
-      {result && (
-        <div className={styles.result}>
-          <p className={styles.meta}>
-            {t("explain.executionTime", {
-              time: result.execution_time_ms != null ? formatMs(result.execution_time_ms) : "—",
-            })}
-          </p>
-
-          {result.findings.length === 0 ? (
-            <p className={styles.empty}>{t("explain.noFindings")}</p>
-          ) : (
-            <div className={styles.findings}>
-              {result.findings.map((finding) => (
-                <FindingCard key={finding.id} finding={finding} />
-              ))}
-            </div>
-          )}
-
-          <div className={styles.actions}>
-            <button type="button" className="button-secondary button-sm" onClick={() => setViewerOpen(true)}>
-              <Workflow size={13} aria-hidden="true" />
-              {t("explain.openViewer")}
-            </button>
-          </div>
-
-          <details>
-            <summary className={styles.rawSummary}>{t("explain.rawPlan")}</summary>
-            <pre className={styles.rawPlan}>{result.plan_text}</pre>
-          </details>
-        </div>
-      )}
-
-      <Dialog
-        open={viewerOpen && Boolean(result)}
-        onClose={() => setViewerOpen(false)}
-        size="xl"
-        title={t("explain.viewerTitle")}
-        description={t("explain.viewerDescription")}
-      >
-        {result && <PlanViewerFrame plan={result.plan_text} query={explain.variables ?? ""} />}
-      </Dialog>
+      <div ref={resultRef} className={styles.resultAnchor}>
+        {run?.status === "error" && <Alert tone="critical">{run.error}</Alert>}
+        {run?.status === "done" && <ExplainResult result={run} query={run.query} />}
+      </div>
     </Card>
   );
 }
