@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly run so newly published advisories (pip-audit / npm audit) show up
+  # even when nobody pushes. Mondays 06:00 UTC.
+  schedule:
+    - cron: "0 6 * * 1"
 
 permissions:
   contents: read
@@ -36,6 +40,9 @@ jobs:
         run: pytest
       - name: pip-audit
         run: pip-audit --require-hashes --disable-pip -r requirements.txt
+      # Dev/CI tooling runs on developer machines and in CI, so audit it too.
+      - name: pip-audit (dev tooling)
+        run: pip-audit --require-hashes --disable-pip -r requirements-dev.txt
 
   ui:
     name: UI — lint, build, audit
