@@ -7,8 +7,6 @@ test_ecosystem.py, test_query_guard.py)."""
 import re
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -86,16 +84,16 @@ def test_csp_allows_scripts_from_this_origin_only():
     assert csp["connect-src"] == ["'self'"]
 
 
-def test_security_headers_are_on_every_response_and_assets_allow_the_sandboxed_viewer():
+def test_security_headers_are_on_every_response_and_assets_are_not_cors_open():
     app_conf = _code(_read("ui/nginx/app.conf"))
     include = "include /etc/nginx/dbbutler/security-headers.conf;"
     server_level = app_conf.split("location", 1)[0]
     assert include in server_level
-    assets = app_conf.split("location /assets/ {", 1)[1].split("}", 1)[0]
-    # A location with its own add_header loses the server-level ones.
-    assert include in assets
-    assert 'add_header Access-Control-Allow-Origin "*" always;' in assets
-    # Any other location that adds headers must include them too.
+    # Nothing is framed from an opaque origin any more (pev2 removed), so
+    # the assets need no CORS header.
+    assert "Access-Control-Allow-Origin" not in app_conf
+    # A location with its own add_header loses the server-level ones, so it
+    # must include them again.
     for block in re.findall(r"location[^{]*\{([^}]*)\}", app_conf):
         if "add_header" in block:
             assert include in block
@@ -103,24 +101,18 @@ def test_security_headers_are_on_every_response_and_assets_allow_the_sandboxed_v
     assert "COPY nginx/security-headers.conf /etc/nginx/dbbutler/security-headers.conf" in dockerfile
 
 
-@pytest.mark.parametrize("page", ["ui/index.html", "ui/plan-viewer.html"])
-def test_pages_have_no_inline_script(page):
-    html = _read(page)
+def test_pages_have_no_inline_script():
+    html = _read("ui/index.html")
     for attributes, body in re.findall(r"<script([^>]*)>(.*?)</script>", html, flags=re.DOTALL):
-        assert "src=" in attributes and not body.strip(), f"inline script in {page}"
+        assert "src=" in attributes and not body.strip(), "inline script in ui/index.html"
 
 
-def test_plan_viewer_iframe_is_sandboxed_without_same_origin():
-    frame = _read("ui/src/components/PlanViewerFrame.jsx")
-    sandbox = re.search(r'sandbox="([^"]*)"', frame)
-    assert sandbox is not None
-    assert sandbox.group(1).split() == ["allow-scripts"]
-    # Replies only from the sandboxed (opaque-origin) frame's own window.
-    assert 'event.origin !== "null"' in frame
-    assert "event.source !== frameRef.current?.contentWindow" in frame
-
-    viewer = _read("ui/src/planViewer/main.js")
-    assert "event.origin !== parentOrigin" in viewer and "event.source !== window.parent" in viewer
-    # The storage stand-in must load before pev2 reads localStorage.
-    imports = re.findall(r'^import .*?"([^"]+)";', viewer, flags=re.MULTILINE)
-    assert imports.index("./storageShim.js") < imports.index("pev2")
+def test_plans_are_rendered_by_our_own_code_not_an_outside_viewer():
+    # pev2 (with Vue and Bootstrap) was replaced by PlanStats/planParser:
+    # plan text is only ever rendered as React text, never as HTML.
+    package = _read("ui/package.json")
+    for dependency in ('"pev2"', '"vue"', '"bootstrap"'):
+        assert dependency not in package
+    assert not (ROOT / "ui" / "plan-viewer.html").exists()
+    for source in ("ui/src/PlanStats.jsx", "ui/src/planParser.js"):
+        assert "dangerouslySetInnerHTML" not in _read(source)

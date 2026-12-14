@@ -152,7 +152,7 @@ export default function ExplainView({ targetId, seedQuery, onSeedConsumed }) {
 
       <div ref={resultRef} className={styles.resultAnchor}>
         {run?.status === "error" && <Alert tone="critical">{run.error}</Alert>}
-        {run?.status === "done" && <ExplainResult result={run} query={run.query} />}
+        {run?.status === "done" && <ExplainResult result={run} />}
       </div>
     </Card>
   );

@@ -5,11 +5,11 @@ import { api } from "./api";
 import { formatBytes, formatMs } from "./format";
 import { targetKey } from "./queryClient";
 import TrendChart from "./TrendChart";
+import PlanStats from "./PlanStats";
 import {
   Alert,
   CopyButton,
   Dialog,
-  PlanViewerFrame,
   Skeleton,
   Stat,
   TimeRangePicker,
@@ -31,7 +31,7 @@ function series(points, pick) {
 }
 
 // Slow runs of this statement found in the server log (Sprint 15), with
-// their auto_explain plan (literals masked) opened in the plan viewer.
+// their auto_explain plan (literals masked) shown as plan statistics.
 function LogPlans({ targetId, queryid }) {
   const { t, i18n } = useTranslation("queries");
   const [openId, setOpenId] = useState(null);
@@ -74,7 +74,7 @@ function LogPlans({ targetId, queryid }) {
           ))}
         </ul>
       )}
-      {open?.plan && <PlanViewerFrame plan={open.plan} query={open.query ?? ""} />}
+      {open?.plan && <PlanStats plan={open.plan} />}
     </section>
   );
 }

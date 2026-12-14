@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -21,15 +20,6 @@ export default defineConfig({
     // Workload Map (cytoscape + fcose, ~590 kB) and its 3D view (three.js,
     // ~1.4 MB / ~390 kB gzipped). The main bundle stays near 500 kB.
     chunkSizeWarningLimit: 1500,
-    rolldownOptions: {
-      // Two pages: the app, and the pev2 plan viewer it shows in an iframe
-      // (src/planViewer/main.js) — kept apart so Vue and Bootstrap's global
-      // CSS never load into the app itself.
-      input: {
-        main: fileURLToPath(new URL("./index.html", import.meta.url)),
-        planViewer: fileURLToPath(new URL("./plan-viewer.html", import.meta.url)),
-      },
-    },
   },
   server: {
     host: true,

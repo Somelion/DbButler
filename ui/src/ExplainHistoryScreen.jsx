@@ -128,7 +128,7 @@ function RunRow({ targetId, run, linked }) {
               {detail.error.message}
             </Alert>
           )}
-          {full?.status === "done" && <ExplainResult result={full} query={full.query} />}
+          {full?.status === "done" && <ExplainResult result={full} />}
         </div>
       )}
     </li>

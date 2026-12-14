@@ -10,9 +10,7 @@
     "description": "Planeerija hinnangud üldisele plaanile (EXPLAIN ilma ANALYZE'ita) – midagi ei käivitatud.",
     "whichPlan": "Milline plaan",
     "before": "Praegu (kulu {{cost}})",
-    "after": "Indeksiga (kulu {{cost}})",
-    "frameTitleWith": "Päringuplaan indeksiga",
-    "frameTitleWithout": "Päringuplaan ilma indeksita"
+    "after": "Indeksiga (kulu {{cost}})"
   },
   "stats": {
     "estimatedSize": "Hinnanguline suurus",

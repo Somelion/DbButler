@@ -137,12 +137,8 @@
     "started": "EXPLAIN ANALYZE started. You can carry on — you'll get a notice here when it's done.",
     "openHistory": "Open EXPLAIN History",
     "runningNote": "Running in the background — it's also listed in EXPLAIN History.",
-    "executionTime": "Execution time: {{time}}",
     "noFindings": "No red flags found in this plan.",
-    "openViewer": "Open in plan viewer",
-    "rawPlan": "Raw plan",
-    "viewerTitle": "Plan viewer",
-    "viewerDescription": "pev2 by Dalibo — node timings, buffers and the critical path of this EXPLAIN ANALYZE run."
+    "rawPlan": "Raw plan"
   },
   "params": {
     "legend": "Placeholder values",

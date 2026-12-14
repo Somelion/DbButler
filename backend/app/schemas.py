@@ -1598,7 +1598,7 @@ class WhatIfQueryResult(BaseModel):
     new_cost: float
     change_pct: float  # negative = cheaper with the index
     uses_index: bool
-    # Full EXPLAIN (FORMAT JSON) before/after, for the plan viewer — only on
+    # Full EXPLAIN (FORMAT JSON) before/after, for the plan statistics — only on
     # the queries whose plan picked the hypothetical index.
     plan_before: list | None = None
     plan_after: list | None = None

@@ -10,9 +10,7 @@
     "description": "Planner estimates for a generic plan (EXPLAIN without ANALYZE) — nothing was executed.",
     "whichPlan": "Which plan",
     "before": "Today (cost {{cost}})",
-    "after": "With the index (cost {{cost}})",
-    "frameTitleWith": "Query plan, with the index",
-    "frameTitleWithout": "Query plan, without the index"
+    "after": "With the index (cost {{cost}})"
   },
   "stats": {
     "estimatedSize": "Estimated size",

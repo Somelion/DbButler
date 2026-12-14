@@ -137,12 +137,8 @@
     "started": "EXPLAIN ANALYZE käivitati. Võid edasi töötada – kui see on valmis, saad siia teate.",
     "openHistory": "Ava EXPLAIN-i ajalugu",
     "runningNote": "Käib taustal – see on ka EXPLAIN-i ajaloos.",
-    "executionTime": "Täitmisaeg: {{time}}",
     "noFindings": "Selles plaanis ohumärke ei leitud.",
-    "openViewer": "Ava plaanivaaturis",
-    "rawPlan": "Toorplaan",
-    "viewerTitle": "Plaanivaatur",
-    "viewerDescription": "pev2 (Dalibo) – sõlmede ajad, puhvrid ja kriitiline tee selle EXPLAIN ANALYZE käivituse kohta."
+    "rawPlan": "Toorplaan"
   },
   "params": {
     "legend": "Kohatäitjate väärtused",

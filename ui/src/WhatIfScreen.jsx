@@ -8,6 +8,7 @@ import tableStyles from "./components/Table.module.css";
 import { api } from "./api";
 import { formatBytes, formatMs } from "./format";
 import { targetKey } from "./queryClient";
+import PlanStats from "./PlanStats";
 import {
   Alert,
   Badge,
@@ -16,7 +17,6 @@ import {
   Dialog,
   EmptyState,
   Field,
-  PlanViewerFrame,
   SegmentedControl,
   Stat,
 } from "./components";
@@ -45,7 +45,7 @@ function parseCandidate(tableText, columnsText) {
 
 const candidateLabel = (c) => `${c.schema_name}.${c.table_name} (${c.columns.join(", ")})`;
 
-// Before/after plans of one query, in pev2.
+// Before/after plans of one query, as plan statistics.
 function PlanCompareDialog({ row, onClose }) {
   const { t } = useTranslation("whatIf");
   const [side, setSide] = useState("after");
@@ -69,11 +69,7 @@ function PlanCompareDialog({ row, onClose }) {
             value={side}
             onChange={setSide}
           />
-          <PlanViewerFrame
-            plan={plan}
-            query={row.query}
-            title={side === "after" ? t("planDialog.frameTitleWith") : t("planDialog.frameTitleWithout")}
-          />
+          <PlanStats key={side} plan={plan} />
         </>
       )}
     </Dialog>

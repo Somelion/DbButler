@@ -34,10 +34,9 @@ def test_ui_pages_load_nothing_from_other_hosts():
     ui = REPO / "ui"
     if not ui.is_dir():  # backend-only checkout
         return
-    for page in ("index.html", "plan-viewer.html"):
-        path = ui / page
-        if path.exists():
-            assert not _EXTERNAL_ASSET.search(path.read_text(encoding="utf-8")), page
+    path = ui / "index.html"
+    if path.exists():
+        assert not _EXTERNAL_ASSET.search(path.read_text(encoding="utf-8"))
 
 
 def test_ui_sources_use_no_cdn_or_web_fonts():

@@ -47,8 +47,9 @@ every screen without connecting anything real.
 - **What-if Indexes** — estimates what a candidate index would do for the tracked queries using
   HypoPG hypothetical indexes, without building anything. It shows the cost change per query, the
   size, and the plans before and after.
-- **Plan viewer** — Explain results and What-if plans open in pev2 (Dalibo), and Plan Regressions
-  compare two captured plan shapes side by side.
+- **Plan statistics** — Explain results (and EXPLAIN History), auto_explain plans and What-if plans
+  show timings, buffers, row-estimate misses, where the time goes and the node tree, worked out by
+  DbButler itself. Plan Regressions compare two captured plan shapes side by side.
 - **Index Testing** — after you build an index for real, check whether it actually helped.
 - **Trends** — cache hit rate, connections, worst-table bloat, and database size over 24h/7d/30d,
   plus per-table history for up to 6 selected tables at once.
