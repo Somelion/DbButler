@@ -248,6 +248,12 @@ function Shell({ targets, loadError }) {
         };
         if (run.status === "done") {
           toast(i18n.t("common:shell.explainReady"), { tone: "healthy", action: showResult });
+        } else if (run.status === "cancelled") {
+          toast(run.error || i18n.t("common:shell.explainStopped"), {
+            tone: "info",
+            title: i18n.t("common:shell.explainStopped"),
+            action: showResult,
+          });
         } else {
           toast(run.error || i18n.t("common:shell.explainFailed"), {
             tone: "critical",

@@ -522,7 +522,7 @@ class ExplainRunOut(BaseModel):
     id: uuid.UUID
     target_id: uuid.UUID
     query: str
-    status: str  # pending | done | error
+    status: str  # pending | done | error | cancelled (stopped by a user)
     plan_text: str | None = None
     execution_time_ms: float | None = None
     findings: list[ExplainFinding] | None = None

@@ -279,8 +279,10 @@ def test_every_write_route_is_in_the_read_only_list():
         # Sprint 16: previews read the catalog only; the assistant is an AI run.
         "/api/targets/{target_id}/index-advisor/preview", "/api/targets/{target_id}/table-health/preview",
         "/api/targets/{target_id}/assistant",
-        # Stopping an AI analysis only updates its row in the store.
+        # Stopping an AI analysis or an EXPLAIN run updates its row in the
+        # store and cancels DbButler's own read-only EXPLAIN on the target.
         "/api/targets/{target_id}/query-analyses/{analysis_id}/cancel",
+        "/api/targets/{target_id}/explain-runs/{run_id}/stop",
     }
     covered = {path.replace(str(TARGET_ID), "{target_id}") for path, _body in WRITE_ENDPOINTS}
     covered = {p.replace("/123/", "/{pid}/").replace(SOME_ID, "{id}") for p in covered}

@@ -1,36 +1,63 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { ChevronRight, ListChecks } from "lucide-react";
 import { api } from "./api";
+import { useCan } from "./CurrentUser";
 import ExplainResult from "./ExplainResult";
 import { formatMs, formatRelativeTime } from "./format";
 import { explainRunsQuery, pollWhileExplainPending } from "./queries";
 import { targetKey } from "./queryClient";
-import { Alert, Badge, Card, EmptyState, Skeleton } from "./components";
+import { Alert, Badge, Card, EmptyState, Skeleton, useConfirm } from "./components";
 import tableStyles from "./components/Table.module.css";
 import listStyles from "./AiAnalysisScreen.module.css";
 import styles from "./ExplainView.module.css";
 
-const STATUS_TONE = { pending: "attention", done: "healthy", error: "critical" };
+const STATUS_TONE = { pending: "attention", done: "healthy", error: "critical", cancelled: "neutral" };
 
 // Every EXPLAIN ANALYZE run on this database (kept 30 days), newest first.
 // ?run=<id> — where the "EXPLAIN finished" toast links — opens that run
-// and scrolls to it.
+// and scrolls to it. A run still going can be stopped (dba, like starting
+// one): its statement is cancelled on the database, freeing its place
+// under the limit of EXPLAINs at once.
 export default function ExplainHistoryScreen({ targetId }) {
   const { t } = useTranslation("queries");
+  const queryClient = useQueryClient();
+  const confirm = useConfirm();
+  const canStop = useCan("dba");
   const [searchParams] = useSearchParams();
   const linkedRunId = searchParams.get("run");
+  const runsQuery = explainRunsQuery(targetId);
   const { data, error, isPending } = useQuery({
-    ...explainRunsQuery(targetId),
+    ...runsQuery,
     refetchInterval: pollWhileExplainPending,
   });
   const runs = data?.runs;
 
+  const stopMutation = useMutation({
+    mutationFn: (runId) => api.stopExplainRun(targetId, runId),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: runsQuery.queryKey }),
+  });
+  const stoppingId = stopMutation.isPending ? stopMutation.variables : null;
+
+  const handleStop = async (run) => {
+    const confirmed = await confirm({
+      title: t("explainHistory.stop.confirmTitle"),
+      message: t("explainHistory.stop.confirmMessage"),
+      confirmLabel: t("explainHistory.stop.confirm"),
+      cancelLabel: t("explainHistory.stop.keep"),
+      tone: "danger",
+    });
+    if (confirmed) stopMutation.mutate(run.id);
+  };
+
   return (
     <Card title={t("explainHistory.title")} description={t("explainHistory.description")}>
       {error && <Alert tone="critical">{error.message}</Alert>}
+      {stopMutation.error && (
+        <Alert tone="critical">{t("explainHistory.stop.failed", { message: stopMutation.error.message })}</Alert>
+      )}
       {isPending && <Skeleton lines={4} label={t("explainHistory.loading")} />}
       {runs && runs.length === 0 && (
         <EmptyState icon={ListChecks} title={t("explainHistory.emptyTitle")}>
@@ -51,6 +78,8 @@ export default function ExplainHistoryScreen({ targetId }) {
               targetId={targetId}
               run={run}
               linked={run.id === linkedRunId}
+              onStop={canStop && run.status === "pending" ? handleStop : undefined}
+              stopping={stoppingId === run.id}
             />
           ))}
         </ul>
@@ -59,7 +88,7 @@ export default function ExplainHistoryScreen({ targetId }) {
   );
 }
 
-function RunRow({ targetId, run, linked }) {
+function RunRow({ targetId, run, linked, onStop, stopping }) {
   const { t } = useTranslation("queries");
   const [expanded, setExpanded] = useState(linked);
   const detailsId = useId();
@@ -111,6 +140,17 @@ function RunRow({ targetId, run, linked }) {
             </Badge>
           </button>
         </h3>
+        {/* Outside the row's toggle button: a button can't contain another. */}
+        {onStop && (
+          <button
+            type="button"
+            className={`button-danger button-sm ${listStyles.stopButton}`}
+            onClick={() => onStop(run)}
+            disabled={stopping}
+          >
+            {stopping ? t("explainHistory.stop.stopping") : t("explainHistory.stop.button")}
+          </button>
+        )}
       </div>
 
       {expanded && (
@@ -120,6 +160,11 @@ function RunRow({ targetId, run, linked }) {
           {run.status === "error" && (
             <Alert tone="critical" compact>
               {run.error}
+            </Alert>
+          )}
+          {run.status === "cancelled" && (
+            <Alert tone="info" compact>
+              {run.error ?? t("explainHistory.stop.stopped")}
             </Alert>
           )}
           {run.status === "done" && detail.isPending && <Skeleton lines={4} label={t("explainHistory.loadingRun")} />}

@@ -62,7 +62,7 @@
   },
   "thresholds": {
     "title": "Lävendid",
-    "description": "Millal muutub leid või töölaua paan kollaseks (tähelepanu) või punaseks (kriitiline). Vaikeväärtused sobivad enamikule andmebaasidele.",
+    "description": "Millal muutub leid või töölaua paan kollaseks (tähelepanu) või punaseks (kriitiline) ning piirangud koormusele, mida DbButler ise andmebaasile paneb. Vaikeväärtused sobivad enamikule andmebaasidele.",
     "loading": "Lävendite laadimine…",
     "saved": "Lävendid salvestatud. Leide kontrollitakse uuesti.",
     "default": "vaikimisi {{value}}",
@@ -75,7 +75,8 @@
       "cache": "Vahemälu tabamus",
       "sessions": "Sessioonid ja ühendused",
       "maintenance": "Hooldus",
-      "replication": "Replikatsioon"
+      "replication": "Replikatsioon",
+      "limits": "Piirangud"
     },
     "units": {
       "%": "%",
@@ -84,7 +85,8 @@
       "seconds": "sekundit",
       "days": "päeva",
       "million": "miljonit",
-      "blocks": "plokki"
+      "blocks": "plokki",
+      "runs": "korraga"
     },
     "items": {
       "dead_pct_attention": {
@@ -162,6 +164,10 @@
       "replication_lag_critical_seconds": {
         "label": "Replika mahajäämus: kriitiline alates",
         "hint": "Mahajäämus, mis teeb olukorra kriitiliseks."
+      },
+      "explain_max_active": {
+        "label": "EXPLAIN ANALYZE käivitusi andmebaasi kohta",
+        "hint": "EXPLAIN ANALYZE käivitab päringu päriselt. Kui ühes andmebaasis käib juba nii palju korraga, lükatakse uus tagasi; arvesse lähevad ka tehisaru päringuanalüüsid. Käivat saab peatada EXPLAIN-i ajaloos."
       }
     }
   },

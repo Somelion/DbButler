@@ -6,6 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException
 from psycopg import Error as PsycopgError
 from psycopg.types.json import Jsonb
 
+from app import explain_slots
 from app.ai_providers import (
     INTERRUPTED_MESSAGE,
     UNDECRYPTABLE_API_KEY_MESSAGE,
@@ -18,6 +19,7 @@ from app.crypto import decrypt
 from app.db.store import store_conn
 from app.query_anonymizer import anonymize_query_and_plan
 from app.query_guard import ensure_read_only, run_explain_analyze
+from app.routers.explain import acquire_explain_slot
 from app.schemas import (
     AnonymizePreviewRequest,
     AnonymizePreviewResponse,
@@ -106,27 +108,34 @@ def create_query_analysis(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    with store_conn() as conn, conn.cursor() as cur:
-        # Sprint 14: a cloud provider only ever gets masked data, whatever
-        # the switch said. (_run_analysis checks again, in case the provider
-        # changes in between.)
-        cur.execute("SELECT provider FROM ai_settings WHERE id = 1")
-        settings_row = cur.fetchone()
-        anonymize = payload.anonymize or is_cloud_provider(settings_row[0] if settings_row else None)
-        cur.execute(
-            f"""
-            INSERT INTO query_analyses (target_id, original_query, anonymize)
-            VALUES (%s, %s, %s)
-            RETURNING {_COLUMNS}
-            """,
-            (target_id, payload.query, anonymize),
-        )
-        row = cur.fetchone()
-        conn.commit()
+    # The analysis runs EXPLAIN ANALYZE, so it counts against the database's
+    # limit of EXPLAINs going at once (429 when it's reached).
+    slot = acquire_explain_slot(target_id)
+    try:
+        with store_conn() as conn, conn.cursor() as cur:
+            # Sprint 14: a cloud provider only ever gets masked data, whatever
+            # the switch said. (_run_analysis checks again, in case the provider
+            # changes in between.)
+            cur.execute("SELECT provider FROM ai_settings WHERE id = 1")
+            settings_row = cur.fetchone()
+            anonymize = payload.anonymize or is_cloud_provider(settings_row[0] if settings_row else None)
+            cur.execute(
+                f"""
+                INSERT INTO query_analyses (target_id, original_query, anonymize)
+                VALUES (%s, %s, %s)
+                RETURNING {_COLUMNS}
+                """,
+                (target_id, payload.query, anonymize),
+            )
+            row = cur.fetchone()
+            conn.commit()
+    except BaseException:
+        slot.release()
+        raise
 
     # Returns immediately; the EXPLAIN + AI call happen after the response is
     # sent, so the caller isn't blocked on however long the AI provider takes.
-    background_tasks.add_task(_run_analysis, row[0])
+    background_tasks.add_task(_run_analysis, row[0], slot)
     return _row_to_out(row)
 
 
@@ -171,9 +180,10 @@ def _is_pending(analysis_id: uuid.UUID) -> bool:
 
 @router.post("/{target_id}/query-analyses/{analysis_id}/cancel", response_model=QueryAnalysisOut)
 def cancel_query_analysis(target_id: uuid.UUID, analysis_id: uuid.UUID):
-    """Stops a pending analysis. The background task can't be interrupted
-    mid-call, but it checks the row before calling the AI and only ever
-    writes to a pending row, so a late result is dropped."""
+    """Stops a pending analysis. A running EXPLAIN is cancelled on the
+    target (which frees its slot); an AI call can't be interrupted, but the
+    task checks the row before calling the AI and only ever writes to a
+    pending row, so a late result is dropped."""
     actor = current_actor()
     who = actor.username if actor else "system"
     with store_conn() as conn, conn.cursor() as cur:
@@ -199,6 +209,7 @@ def cancel_query_analysis(target_id: uuid.UUID, analysis_id: uuid.UUID):
         raise HTTPException(status_code=404, detail="No such analysis.")
     if row is None:
         raise HTTPException(status_code=409, detail="This analysis has already finished.")
+    explain_slots.request_stop(analysis_id)
     return _row_to_out(row)
 
 
@@ -216,24 +227,29 @@ def fail_interrupted_analyses() -> int:
     return count
 
 
-def _run_analysis(analysis_id: uuid.UUID) -> None:
+def _run_analysis(analysis_id: uuid.UUID, slot: explain_slots.Slot | None = None) -> None:
     """Runs entirely outside the request/response cycle (FastAPI
     BackgroundTasks) — a one-off per user click, not a recurring job, so
     this doesn't belong in scheduler.py alongside the interval/cron jobs.
 
     Never leaves the row 'pending': an exception FastAPI would otherwise
-    only log becomes the analysis's error, so the UI sees it."""
+    only log becomes the analysis's error, so the UI sees it. Always gives
+    back the EXPLAIN slot the request took."""
     try:
-        _run_analysis_steps(analysis_id)
+        _run_analysis_steps(analysis_id, slot)
     except Exception as exc:  # noqa: BLE001 — must never leave the analysis stuck in "pending" forever
         logger.exception("AI query analysis %s failed unexpectedly", analysis_id)
         try:
             _record_error(analysis_id, f"Unexpected error: {exc}")
         except Exception:  # noqa: BLE001 — the store itself is unreachable; the log line above is all we can do
             logger.exception("Could not record the failure of AI query analysis %s", analysis_id)
+    finally:
+        explain_slots.unregister(analysis_id)
+        if slot is not None:
+            slot.release()
 
 
-def _run_analysis_steps(analysis_id: uuid.UUID) -> None:
+def _run_analysis_steps(analysis_id: uuid.UUID, slot: explain_slots.Slot | None = None) -> None:
     with store_conn() as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT target_id, original_query, anonymize, status FROM query_analyses WHERE id = %s",
@@ -273,7 +289,10 @@ def _run_analysis_steps(analysis_id: uuid.UUID) -> None:
 
     try:
         with connect_to_target(target_id, statement_timeout_ms=EXPLAIN_ANALYZE_STATEMENT_TIMEOUT_MS) as target_conn:
+            if not explain_slots.register_connection(analysis_id, target_conn):
+                return  # stopped before the EXPLAIN began
             plan_text = run_explain_analyze(target_conn, query)
+            explain_slots.unregister(analysis_id)
 
             anonymized = None
             if anonymize:
@@ -282,6 +301,11 @@ def _run_analysis_steps(analysis_id: uuid.UUID) -> None:
     except Exception as exc:  # noqa: BLE001 — target unreachable, permissions, bad query, etc. all land here
         _record_error(analysis_id, f"Could not run EXPLAIN against the target: {exc}")
         return
+    finally:
+        # The EXPLAIN is over: the AI call that follows doesn't load the
+        # database, so it doesn't hold the slot.
+        if slot is not None:
+            slot.release()
 
     query_for_ai = anonymized.query if anonymized else query
     plan_for_ai = anonymized.plan if anonymized else plan_text

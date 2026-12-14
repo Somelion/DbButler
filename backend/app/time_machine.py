@@ -8,7 +8,11 @@ Nothing here talks to a database; the SQL lives with its callers.
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from app.query_anonymizer import LiteralMasker
+from app.query_anonymizer import (  # noqa: F401 — re-exported for server_logs.py and the tests
+    TRUNCATED_LITERAL,
+    LiteralMasker,
+    strip_comments_and_open_literal,
+)
 from app.setting_secrets import same_snapshot_value, shown_value
 
 QUERY_TEXT_LIMIT = 1000
@@ -37,46 +41,10 @@ LOCK_TREE_COLUMNS = (
 )
 
 
-TRUNCATED_LITERAL = "'…'"
 
-
-def strip_comments_and_open_literal(text: str) -> str:
-    """Removes comments (sqlcommenter tags and the like can carry user ids)
-    and cuts off a string literal left open at the end — pg_stat_activity
-    truncates query text at track_activity_query_size, often mid-literal,
-    and a literal without its closing quote would slip past the masker.
-    A small scanner rather than regexes, so a quote inside a comment or a
-    comment marker inside a string doesn't fool it."""
-    out: list[str] = []
-    i, n = 0, len(text)
-    while i < n:
-        ch = text[i]
-        if ch == "'":
-            end = i + 1
-            while end < n:
-                if text[end] == "'":
-                    if end + 1 < n and text[end + 1] == "'":
-                        end += 2
-                        continue
-                    break
-                end += 1
-            if end >= n:  # never closed: the text was cut inside it
-                out.append(TRUNCATED_LITERAL)
-                break
-            out.append(text[i : end + 1])
-            i = end + 1
-        elif text.startswith("--", i):
-            newline = text.find("\n", i)
-            out.append(" ")
-            i = n if newline == -1 else newline
-        elif text.startswith("/*", i):
-            close = text.find("*/", i + 2)
-            out.append(" ")
-            i = n if close == -1 else close + 2
-        else:
-            out.append(ch)
-            i += 1
-    return "".join(out)
+# strip_comments_and_open_literal and TRUNCATED_LITERAL live in
+# app/query_anonymizer.py (the AI paths need them too, and that module
+# can't import this one); imported above and still available from here.
 
 
 def mask_query(text: str | None) -> str | None:

@@ -180,7 +180,18 @@
     "status": {
       "pending": "Käib",
       "done": "Valmis",
-      "error": "Ebaõnnestus"
+      "error": "Ebaõnnestus",
+      "cancelled": "Peatatud"
+    },
+    "stop": {
+      "button": "Peata",
+      "stopping": "Peatamine…",
+      "confirmTitle": "Kas peatada see EXPLAIN?",
+      "confirmMessage": "Päring katkestatakse andmebaasis ja plaani ei salvestata. Selle koht korraga lubatud EXPLAIN-ide piiris vabaneb.",
+      "confirm": "Peata EXPLAIN",
+      "keep": "Jätka",
+      "stopped": "Peatatud.",
+      "failed": "EXPLAIN-i ei õnnestunud peatada: {{message}}"
     }
   }
 }

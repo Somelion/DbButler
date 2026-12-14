@@ -219,6 +219,7 @@
     "aiReady_other": "{{count}} tehisaru päringuanalüüsi on valmis – vaata ekraani „Tehisaru analüüs“.",
     "explainReady": "EXPLAIN ANALYZE on valmis.",
     "explainFailed": "EXPLAIN ANALYZE ebaõnnestus",
+    "explainStopped": "EXPLAIN ANALYZE peatati",
     "explainShowResult": "Näita tulemust",
     "aiFailed_one": "Tehisaru päringuanalüüs ebaõnnestus – põhjust näed ekraanil „Tehisaru analüüs“.",
     "aiFailed_other": "{{count}} tehisaru päringuanalüüsi ebaõnnestus – põhjust näed ekraanil „Tehisaru analüüs“.",

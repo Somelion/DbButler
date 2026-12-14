@@ -180,7 +180,18 @@
     "status": {
       "pending": "Running",
       "done": "Done",
-      "error": "Failed"
+      "error": "Failed",
+      "cancelled": "Stopped"
+    },
+    "stop": {
+      "button": "Stop",
+      "stopping": "Stopping…",
+      "confirmTitle": "Stop this EXPLAIN?",
+      "confirmMessage": "The query is cancelled on the database and no plan is kept. Its place under the limit of EXPLAINs at once is freed.",
+      "confirm": "Stop EXPLAIN",
+      "keep": "Keep running",
+      "stopped": "Stopped.",
+      "failed": "Couldn't stop the EXPLAIN: {{message}}"
     }
   }
 }

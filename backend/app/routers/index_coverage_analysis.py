@@ -10,7 +10,13 @@ from app.ai_providers import INTERRUPTED_MESSAGE, UNDECRYPTABLE_API_KEY_MESSAGE,
 from app.crypto import decrypt
 from app.db.store import store_conn
 from app.index_analysis import build_covering_index_ddl, queries_referencing_table
-from app.query_anonymizer import anonymize_text, build_identifier_map, deanonymize_text
+from app.query_anonymizer import (
+    LiteralMasker,
+    anonymize_text,
+    build_identifier_map,
+    deanonymize_text,
+    strip_comments_and_open_literal,
+)
 from app.routers.index_advisor import RECENT_QUERIES_QUERY, fetch_index_rows
 from app.schemas import (
     IndexCoverageAnalysesResponse,
@@ -257,7 +263,17 @@ def _run_covering_analysis_steps(analysis_id: uuid.UUID) -> None:
         return
 
     trailing_columns = columns[1:]
-    queries_for_ai = "\n".join(anonymize_text(q, mapping) for q in matched_queries) or "(none found)"
+    # pg_stat_statements text isn't always normalised (utility statements,
+    # some lists) and keeps its comments, which can carry user ids or
+    # e-mails: comments are dropped and every literal masked before the
+    # identifiers are, so the AI never sees a real value (security audit M8).
+    literals = LiteralMasker()
+    queries_for_ai = (
+        "\n".join(
+            anonymize_text(literals.mask_query(strip_comments_and_open_literal(q)), mapping) for q in matched_queries
+        )
+        or "(none found)"
+    )
     prompt = PROMPT_TEMPLATE.format(
         index_name=anonymize_text(index_name, mapping),
         table=anonymize_text(table_name, mapping),
@@ -287,7 +303,7 @@ def _run_covering_analysis_steps(analysis_id: uuid.UUID) -> None:
     # column names, so the AI's RECOMMENDATION line names placeholders, not
     # real columns; validating against real trailing_columns needs it
     # translated back first.
-    final_response = deanonymize_text(raw_response, mapping)
+    final_response = literals.restore(deanonymize_text(raw_response, mapping))
 
     recommended_ddl = None
     include_match = RECOMMENDATION_INCLUDE_PATTERN.search(final_response)

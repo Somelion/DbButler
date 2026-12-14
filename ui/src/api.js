@@ -196,6 +196,9 @@ export const api = {
   listExplainRuns: (targetId, opts) => request(`/api/targets/${targetId}/explain-runs`, opts),
   getExplainRun: (targetId, runId, opts) =>
     request(`/api/targets/${targetId}/explain-runs/${encodeURIComponent(runId)}`, opts),
+  // Stops a run that is still going: its statement is cancelled on the database.
+  stopExplainRun: (targetId, runId) =>
+    request(`/api/targets/${targetId}/explain-runs/${encodeURIComponent(runId)}/stop`, { method: "POST" }),
   // Type, column and example values (from pg_stats) for each $N of a
   // normalized query. Nothing runs: the query is only prepared.
   getParamHints: (targetId, query) =>

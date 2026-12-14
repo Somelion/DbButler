@@ -159,6 +159,48 @@ def _replace_all(chunk: str, patterns: list[tuple[re.Pattern, str]]) -> str:
     return chunk
 
 
+TRUNCATED_LITERAL = "'…'"
+
+
+def strip_comments_and_open_literal(text: str) -> str:
+    """Removes comments (sqlcommenter tags and the like can carry user ids)
+    and cuts off a string literal left open at the end — pg_stat_activity
+    truncates query text at track_activity_query_size, often mid-literal,
+    and a literal without its closing quote would slip past the masker.
+    A small scanner rather than regexes, so a quote inside a comment or a
+    comment marker inside a string doesn't fool it."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "'":
+            end = i + 1
+            while end < n:
+                if text[end] == "'":
+                    if end + 1 < n and text[end + 1] == "'":
+                        end += 2
+                        continue
+                    break
+                end += 1
+            if end >= n:  # never closed: the text was cut inside it
+                out.append(TRUNCATED_LITERAL)
+                break
+            out.append(text[i : end + 1])
+            i = end + 1
+        elif text.startswith("--", i):
+            newline = text.find("\n", i)
+            out.append(" ")
+            i = n if newline == -1 else newline
+        elif text.startswith("/*", i):
+            close = text.find("*/", i + 2)
+            out.append(" ")
+            i = n if close == -1 else close + 2
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
 def deanonymize_text(text: str, mapping: dict[str, str]) -> str:
     """Reverses anonymize_text for display — swaps each placeholder back to
     its real identifier so the AI's recommendations read naturally, even
@@ -300,10 +342,12 @@ def anonymize_facts(cur, facts: str, application_names) -> MaskedFacts:
 
 
 def anonymize_query_and_plan(cur, query: str, plan_text: str) -> AnonymizedQuery:
-    """Masks literals first (so a value can't be mistaken for an identifier,
-    or vice versa), then identifiers, in both texts with shared maps."""
+    """Drops the query's comments (they can carry user ids, e-mails or
+    other tags), then masks literals (so a value can't be mistaken for an
+    identifier, or vice versa), then identifiers, in both texts with shared
+    maps."""
     literals = LiteralMasker()
-    masked_query = literals.mask_query(query)
+    masked_query = literals.mask_query(strip_comments_and_open_literal(query))
     masked_plan = literals.mask_plan(plan_text)
     identifiers = build_identifier_map(cur, masked_query, masked_plan)
     return AnonymizedQuery(

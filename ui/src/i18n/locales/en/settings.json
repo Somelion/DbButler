@@ -62,7 +62,7 @@
   },
   "thresholds": {
     "title": "Thresholds",
-    "description": "When a value turns a finding or Dashboard tile amber (attention) or red (critical). The defaults suit most databases.",
+    "description": "When a value turns a finding or Dashboard tile amber (attention) or red (critical), and limits on the load DbButler itself puts on a database. The defaults suit most databases.",
     "loading": "Loading thresholds…",
     "saved": "Thresholds saved. Findings are being re-checked.",
     "default": "default {{value}}",
@@ -75,7 +75,8 @@
       "cache": "Cache hit ratio",
       "sessions": "Sessions and connections",
       "maintenance": "Maintenance",
-      "replication": "Replication"
+      "replication": "Replication",
+      "limits": "Limits"
     },
     "units": {
       "%": "%",
@@ -84,7 +85,8 @@
       "seconds": "seconds",
       "days": "days",
       "million": "million",
-      "blocks": "blocks"
+      "blocks": "blocks",
+      "runs": "at once"
     },
     "items": {
       "dead_pct_attention": {
@@ -162,6 +164,10 @@
       "replication_lag_critical_seconds": {
         "label": "Replica lag: critical at",
         "hint": "Lag that makes it critical."
+      },
+      "explain_max_active": {
+        "label": "EXPLAIN ANALYZE runs per database",
+        "hint": "EXPLAIN ANALYZE really runs the query. More than this many at once on one database is refused; AI query analyses count too. A running one can be stopped in EXPLAIN History."
       }
     }
   },

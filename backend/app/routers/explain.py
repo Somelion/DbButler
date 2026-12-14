@@ -5,9 +5,11 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from psycopg.types.json import Jsonb
 
+from app import explain_slots
 from app.auth import current_actor
 from app.db.store import store_conn
 from app.explain_analysis import analyze_plan, extract_execution_time_ms
+from app.logging_setup import audit
 from app.param_hints import build_hints, parse_single_statement
 from app.query_guard import ensure_read_only, run_explain_analyze
 from app.schemas import (
@@ -25,6 +27,15 @@ from app.target_conn import EXPLAIN_ANALYZE_STATEMENT_TIMEOUT_MS, connect_to_tar
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/targets", tags=["explain"])
+
+
+def acquire_explain_slot(target_id: uuid.UUID) -> explain_slots.Slot:
+    """A slot for one EXPLAIN ANALYZE on this target, or 429 when the
+    database already has as many going as allowed (app/explain_slots.py)."""
+    try:
+        return explain_slots.acquire(target_id)
+    except explain_slots.ExplainLimitReached as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
 
 
 @router.post("/{target_id}/param-hints", response_model=ParamHintsResponse)
@@ -59,7 +70,10 @@ def explain_query(target_id: uuid.UUID, payload: ExplainRequest):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     try:
-        with connect_to_target(target_id, statement_timeout_ms=EXPLAIN_ANALYZE_STATEMENT_TIMEOUT_MS) as conn:
+        with (
+            acquire_explain_slot(target_id),
+            connect_to_target(target_id, statement_timeout_ms=EXPLAIN_ANALYZE_STATEMENT_TIMEOUT_MS) as conn,
+        ):
             plan_text = run_explain_analyze(conn, query)
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail=f"Could not run EXPLAIN: {exc}") from exc
@@ -118,10 +132,17 @@ def _finish_run(run_id: uuid.UUID, **fields) -> None:
         conn.commit()
 
 
-def _run_explain(run_id: uuid.UUID, target_id: uuid.UUID, query: str) -> None:
-    """After the response; never leaves the row pending."""
+def _run_explain(
+    run_id: uuid.UUID, target_id: uuid.UUID, query: str, slot: explain_slots.Slot | None = None
+) -> None:
+    """After the response; never leaves the row pending. Gives back the
+    slot the request took, whatever happens. A stop (stop_explain_run) has
+    already marked the row cancelled, so whatever this run writes after it
+    is dropped (_finish_run only touches a pending row)."""
     try:
         with connect_to_target(target_id, statement_timeout_ms=EXPLAIN_ANALYZE_STATEMENT_TIMEOUT_MS) as conn:
+            if not explain_slots.register_connection(run_id, conn):
+                return  # stopped before the EXPLAIN began
             plan_text = run_explain_analyze(conn, query)
         findings = analyze_plan(plan_text)
         _finish_run(
@@ -139,6 +160,10 @@ def _run_explain(run_id: uuid.UUID, target_id: uuid.UUID, query: str) -> None:
             _finish_run(run_id, status="error", error=f"Unexpected error: {exc}")
         except Exception:  # noqa: BLE001 — the store itself is unreachable
             logger.exception("Could not record the failure of EXPLAIN run %s", run_id)
+    finally:
+        explain_slots.unregister(run_id)
+        if slot is not None:
+            slot.release()
 
 
 def fail_interrupted_explain_runs() -> int:
@@ -157,20 +182,60 @@ def fail_interrupted_explain_runs() -> int:
 @router.post("/{target_id}/explain-runs", response_model=ExplainRunOut, status_code=201)
 def start_explain_run(target_id: uuid.UUID, payload: ExplainRequest, background_tasks: BackgroundTasks):
     """Starts EXPLAIN ANALYZE in the background (same read-only checks as
-    POST …/explain); poll GET …/explain-runs/{run_id} or the list."""
+    POST …/explain); poll GET …/explain-runs/{run_id} or the list. Refused
+    with 429, before anything is stored, when the database already has as
+    many EXPLAINs going as allowed."""
     try:
         query = ensure_read_only(payload.query)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    slot = acquire_explain_slot(target_id)
+    try:
+        actor = current_actor()
+        with store_conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                f"INSERT INTO explain_runs (target_id, query, created_by) VALUES (%s, %s, %s) RETURNING {RUN_COLUMNS}",
+                (target_id, query, actor.username if actor else None),
+            )
+            row = cur.fetchone()
+            conn.commit()
+    except BaseException:
+        slot.release()
+        raise
+    background_tasks.add_task(_run_explain, row[0], target_id, query, slot)
+    return _row_to_run(row)
+
+
+@router.post("/{target_id}/explain-runs/{run_id}/stop", response_model=ExplainRunOut)
+def stop_explain_run(target_id: uuid.UUID, run_id: uuid.UUID):
+    """Stops a run that is still going (dba, like starting one). The row is
+    marked cancelled first, so the run's own late result is dropped; then
+    its statement is cancelled on the target, which also frees its slot."""
     actor = current_actor()
+    who = actor.username if actor else "system"
     with store_conn() as conn, conn.cursor() as cur:
         cur.execute(
-            f"INSERT INTO explain_runs (target_id, query, created_by) VALUES (%s, %s, %s) RETURNING {RUN_COLUMNS}",
-            (target_id, query, actor.username if actor else None),
+            f"""
+            UPDATE explain_runs
+            SET status = 'cancelled', error = %s, completed_at = now()
+            WHERE id = %s AND target_id = %s AND status = 'pending'
+            RETURNING {RUN_COLUMNS}
+            """,
+            (f"Stopped by {who}.", run_id, target_id),
         )
         row = cur.fetchone()
+        exists = row is not None
+        if not exists:
+            cur.execute("SELECT 1 FROM explain_runs WHERE id = %s AND target_id = %s", (run_id, target_id))
+            exists = cur.fetchone() is not None
         conn.commit()
-    background_tasks.add_task(_run_explain, row[0], target_id, query)
+
+    if not exists:
+        raise HTTPException(status_code=404, detail="No such EXPLAIN run (runs are kept for 30 days).")
+    if row is None:
+        raise HTTPException(status_code=409, detail="This EXPLAIN run has already finished.")
+    explain_slots.request_stop(run_id)
+    audit("stop EXPLAIN run", target_id, f"run {run_id}")
     return _row_to_run(row)
 
 

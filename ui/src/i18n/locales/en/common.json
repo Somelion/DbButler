@@ -219,6 +219,7 @@
     "aiReady_other": "{{count}} AI query analyses are ready — check the AI Analysis screen.",
     "explainReady": "EXPLAIN ANALYZE finished.",
     "explainFailed": "EXPLAIN ANALYZE failed",
+    "explainStopped": "EXPLAIN ANALYZE stopped",
     "explainShowResult": "Show result",
     "aiFailed_one": "An AI query analysis failed — the AI Analysis screen shows why.",
     "aiFailed_other": "{{count}} AI query analyses failed — the AI Analysis screen shows why.",

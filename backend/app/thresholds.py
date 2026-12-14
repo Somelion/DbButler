@@ -1,4 +1,6 @@
-"""User-adjustable severity thresholds (Settings → Thresholds).
+"""User-adjustable severity thresholds (Settings → Thresholds), plus the
+"limits" group: admin-adjustable numbers that aren't severities but are
+stored and edited the same way (explain_max_active, app/explain_slots.py).
 
 Every threshold has a default here, the value DbButler shipped with before
 they could be changed; an admin can override any of them from the Settings
@@ -67,6 +69,9 @@ THRESHOLDS: tuple[Threshold, ...] = (
     Threshold("autovacuum_stale_critical_days", "maintenance", 30, 1, 3_650, "days"),
     Threshold("replication_lag_attention_seconds", "replication", 60, 1, 86_400, "seconds"),
     Threshold("replication_lag_critical_seconds", "replication", 300, 1, 86_400, "seconds"),
+    # Not a severity: how many EXPLAIN ANALYZE runs (which really execute the
+    # query) may be going against one database at a time (app/explain_slots.py).
+    Threshold("explain_max_active", "limits", 2, 1, 20, "runs"),
 )
 
 BY_KEY = {threshold.key: threshold for threshold in THRESHOLDS}
