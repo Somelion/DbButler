@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException
 
+from app.ai_providers import is_cloud_provider
 from app.auth import requires_role
 from app.crypto import encrypt
 from app.db.store import store_conn
@@ -20,6 +21,7 @@ def _row_to_out(row) -> AiSettingsOut:
         model_name=model_name,
         has_api_key=bool(encrypted_api_key),
         updated_at=updated_at,
+        masking_forced=is_cloud_provider(provider, endpoint_url),
     )
 
 

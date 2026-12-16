@@ -6,6 +6,10 @@ than the google-generativeai SDK — one dependency instead of a provider-
 specific one, and the local-model path needs a generic HTTP client anyway.
 """
 
+import ipaddress
+import socket
+from urllib.parse import urlsplit
+
 import requests
 
 from app.url_safety import redact_secret
@@ -17,12 +21,79 @@ AI_REQUEST_TIMEOUT_SECONDS = 120
 # masked data: AI Query Analysis forces Anonymize on, index coverage
 # analysis is always masked, and the Time Machine's facts have every name
 # replaced (app/query_anonymizer.py::anonymize_facts). The local provider
-# stays inside the network and needs neither.
+# stays inside the network and needs neither — as long as its endpoint
+# really is inside it (see is_cloud_provider).
 CLOUD_PROVIDERS = frozenset({"gemini"})
 
+# Addresses that are inside an organisation's own network: RFC 1918,
+# loopback, link-local, and their IPv6 counterparts (unique local, link-
+# local, loopback). Deliberately a fixed list rather than ipaddress's
+# is_private, whose meaning has shifted between Python releases. Carrier-
+# grade NAT (100.64.0.0/10) is left out on purpose: it may be someone
+# else's network, and a wrong "outside" verdict only means more masking.
+INTERNAL_NETWORKS = tuple(
+    ipaddress.ip_network(network)
+    for network in (
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "::1/128",
+        "fc00::/7",
+        "fe80::/10",
+    )
+)
 
-def is_cloud_provider(provider: str | None) -> bool:
-    return provider in CLOUD_PROVIDERS
+
+def _is_internal_address(address: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(address.split("%", 1)[0])  # drop an IPv6 zone id
+    except ValueError:
+        return False
+    if ip.version == 6 and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return any(ip in network for network in INTERNAL_NETWORKS)
+
+
+def _resolve(host: str) -> set[str]:
+    """Every address the host resolves to (the tests replace this)."""
+    return {info[4][0] for info in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)}
+
+
+def endpoint_is_internal(url: str | None) -> bool:
+    """True only when the endpoint's host resolves, and every address it
+    resolves to is inside the network (INTERNAL_NETWORKS). A host that
+    doesn't resolve, a malformed URL, or one public address among private
+    ones all count as outside — the safe direction, since "outside" only
+    means the data is masked (security audit 2026-12-14, L14)."""
+    if not url:
+        return False
+    try:
+        host = urlsplit(url).hostname
+    except ValueError:
+        return False
+    if not host:
+        return False
+    try:
+        addresses = _resolve(host)
+    except (OSError, UnicodeError):
+        return False
+    return bool(addresses) and all(_is_internal_address(address) for address in addresses)
+
+
+def is_cloud_provider(provider: str | None, endpoint_url: str | None = None) -> bool:
+    """Whether data sent to this provider leaves the network, so must be
+    masked. Gemini always does. The "local" provider (any OpenAI-compatible
+    endpoint) counts as cloud unless its endpoint resolves to internal
+    addresses only — an admin pointing it at a public service such as
+    api.openai.com gets masking, not a silent leak. Checked again before
+    every call, so a DNS change is picked up. No provider: nothing is sent."""
+    if provider in CLOUD_PROVIDERS:
+        return True
+    if provider == "local":
+        return not endpoint_is_internal(endpoint_url)
+    return False
 
 
 # Shown on an AI analysis whose stored key fails to decrypt (cryptography's

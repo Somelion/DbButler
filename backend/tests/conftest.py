@@ -18,3 +18,34 @@ def audit_rows(monkeypatch):
     rows: list[dict] = []
     monkeypatch.setattr(logging_setup, "write_audit_row", rows.append)
     return rows
+
+
+# Names the AI endpoint check (app/ai_providers.py::endpoint_is_internal)
+# may look up in tests: a fixed answer instead of real DNS, so results don't
+# depend on the machine. Anything else doesn't resolve.
+FAKE_DNS = {
+    "localhost": ["127.0.0.1", "::1"],
+    "ollama": ["172.18.0.5"],
+    "llm.internal.example": ["10.20.30.40"],
+    "api.openai.com": ["104.18.6.192"],
+    "split.example": ["10.0.0.7", "104.18.6.193"],
+}
+
+
+@pytest.fixture(autouse=True)
+def fake_dns(monkeypatch):
+    import ipaddress
+    import socket
+
+    from app import ai_providers
+
+    def resolve(host):
+        if host in FAKE_DNS:
+            return set(FAKE_DNS[host])
+        try:  # an address literal resolves to itself, as with real DNS
+            ipaddress.ip_address(host.split("%", 1)[0])
+        except ValueError:
+            raise socket.gaierror(socket.EAI_NONAME, "Name or service not known") from None
+        return {host}
+
+    monkeypatch.setattr(ai_providers, "_resolve", resolve)

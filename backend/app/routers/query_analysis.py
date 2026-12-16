@@ -116,9 +116,9 @@ def create_query_analysis(
             # Sprint 14: a cloud provider only ever gets masked data, whatever
             # the switch said. (_run_analysis checks again, in case the provider
             # changes in between.)
-            cur.execute("SELECT provider FROM ai_settings WHERE id = 1")
+            cur.execute("SELECT provider, endpoint_url FROM ai_settings WHERE id = 1")
             settings_row = cur.fetchone()
-            anonymize = payload.anonymize or is_cloud_provider(settings_row[0] if settings_row else None)
+            anonymize = payload.anonymize or (settings_row is not None and is_cloud_provider(*settings_row))
             cur.execute(
                 f"""
                 INSERT INTO query_analyses (target_id, original_query, anonymize)
@@ -276,7 +276,9 @@ def _run_analysis_steps(analysis_id: uuid.UUID, slot: explain_slots.Slot | None 
     if provider == "gemini" and not api_key:
         _record_error(analysis_id, "No Gemini API key is configured. Add one in Settings.")
         return
-    anonymize = anonymize or is_cloud_provider(provider)
+    # Checked again here: the provider, its endpoint or what the endpoint's
+    # name resolves to may have changed since the request.
+    anonymize = anonymize or is_cloud_provider(provider, endpoint_url)
     if provider == "local" and not endpoint_url:
         _record_error(analysis_id, "No local model endpoint URL is configured. Add one in Settings.")
         return

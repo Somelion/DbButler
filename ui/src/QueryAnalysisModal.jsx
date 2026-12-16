@@ -19,13 +19,16 @@ export default function QueryAnalysisModal({ targetId, query, onClose, onCreated
   const [anonymizeChoice, setAnonymize] = useState(true);
   const [paramValues, setParamValues] = useState({});
 
-  // A cloud provider (Gemini) only ever gets masked data: the switch is
-  // locked on, and the backend enforces the same.
+  // A provider outside the network (Gemini, or a "local" endpoint that
+  // isn't on an internal address) only ever gets masked data: the switch
+  // is locked on, and the backend enforces the same. masking_forced comes
+  // from the backend; an older one without it still locks for Gemini.
   const aiSettings = useQuery({
     queryKey: ["settings", "ai"],
     queryFn: ({ signal }) => api.getAiSettings({ signal }),
   });
-  const cloudProvider = aiSettings.data?.provider === "gemini";
+  const cloudProvider = aiSettings.data?.masking_forced ?? aiSettings.data?.provider === "gemini";
+  const isGemini = aiSettings.data?.provider === "gemini";
   const anonymize = anonymizeChoice || cloudProvider;
 
   const placeholders = useMemo(() => extractPlaceholders(query), [query]);
@@ -121,7 +124,11 @@ export default function QueryAnalysisModal({ targetId, query, onClose, onCreated
           <Checkbox checked={anonymize} disabled={cloudProvider} onChange={(e) => setAnonymize(e.target.checked)}>
             {t("modal.anonymize")}
           </Checkbox>
-          {cloudProvider && <p className={styles.footnote}>{t("modal.anonymizeLocked")}</p>}
+          {cloudProvider && (
+            <p className={styles.footnote}>
+              {isGemini ? t("modal.anonymizeLocked") : t("modal.anonymizeLockedOutside")}
+            </p>
+          )}
 
           {error && <Alert tone="critical">{error.message}</Alert>}
 

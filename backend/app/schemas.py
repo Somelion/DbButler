@@ -1020,6 +1020,10 @@ class AiSettingsOut(BaseModel):
     model_name: str
     has_api_key: bool
     updated_at: datetime
+    # Whether data sent to this provider is always masked: Gemini, or a
+    # "local" endpoint that doesn't resolve to internal addresses only
+    # (ai_providers.is_cloud_provider). The UI locks Anonymize on with it.
+    masking_forced: bool = False
 
 
 class AiSettingsUpdate(BaseModel):

@@ -16,7 +16,7 @@ from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 
 from app import mcp_tools
-from app.ai_providers import CLOUD_PROVIDERS, AiProviderError, call_ai
+from app.ai_providers import AiProviderError, call_ai, is_cloud_provider
 from app.assistant import (
     ASSISTANT_PROMPT,
     annotate_answer,
@@ -106,7 +106,7 @@ def ask_assistant(target_id: uuid.UUID, request: AssistantRequest, background_ta
             "window_start": window.start,
             "window_end": window.end,
             "provider": settings_row[0],
-            "masked": settings_row[0] in CLOUD_PROVIDERS,
+            "masked": is_cloud_provider(settings_row[0], settings_row[1]),
         }
     audit("ask the assistant", target_id, f"provider {settings_row[0]}")
     background_tasks.add_task(_run, job_id, target_id, request.question, window, settings_row)
@@ -179,14 +179,14 @@ def _run(job_id: str, target_id: uuid.UUID, question: str, window, settings_row)
 
     masked = None
     sent_question, sent_facts = question, facts
-    if provider in CLOUD_PROVIDERS:
+    if is_cloud_provider(provider, endpoint_url):
         try:
             masked = mask_facts_for_cloud(target_id, f"{question}{_SEPARATOR}{facts}", application_names)
         except Exception as exc:  # noqa: BLE001 — unmasked facts must never be sent instead
             _finish(
                 job_id,
                 status="error",
-                error="Gemini only gets masked data, and masking needs this database's table names — it couldn't "
+                error="An AI provider outside your network only gets masked data, and masking needs this database's table names — it couldn't "
                 f"be reached ({exc}). Nothing was sent.",
             )
             return

@@ -499,7 +499,10 @@ def test_anonymize_facts_masks_tables_apps_gids_and_slots():
 
 def test_cloud_provider_classification():
     assert is_cloud_provider("gemini")
-    assert not is_cloud_provider("local")
+    assert not is_cloud_provider("local", "http://ollama:11434/v1/chat/completions")
+    # A "local" endpoint is only trusted once it's shown to be inside the
+    # network (security audit L14): without a URL it can't be.
+    assert is_cloud_provider("local")
     assert not is_cloud_provider(None)
 
 

@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 
-from app.ai_providers import CLOUD_PROVIDERS, AiProviderError, call_ai
+from app.ai_providers import AiProviderError, call_ai, is_cloud_provider
 from app.crypto import decrypt
 from app.db.store import store_conn
 from app.query_anonymizer import MaskedFacts, anonymize_facts
@@ -552,7 +552,7 @@ def _run_explain(job_id: str, target_id, start: datetime, end: datetime, setting
         return
     provider, endpoint_url, model_name, encrypted_api_key = settings_row
     masked = None
-    if provider in CLOUD_PROVIDERS:
+    if is_cloud_provider(provider, endpoint_url):
         try:
             masked = mask_facts_for_cloud(target_id, facts, application_names)
         except Exception as exc:  # noqa: BLE001 — unmasked facts must never be sent instead
@@ -560,7 +560,7 @@ def _run_explain(job_id: str, target_id, start: datetime, end: datetime, setting
                 job_id,
                 status="error",
                 error=(
-                    "Gemini only gets masked data, and masking needs this database's table names — it couldn't "
+                    "An AI provider outside your network only gets masked data, and masking needs this database's table names — it couldn't "
                     f"be reached ({exc}). Nothing was sent."
                 ),
             )

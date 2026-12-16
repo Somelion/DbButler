@@ -36,6 +36,7 @@
     "anonymizing": "Anonymizing…",
     "anonymize": "Anonymize table/column names",
     "anonymizeLocked": "Always on with Gemini: a cloud provider only ever gets masked data.",
+    "anonymizeLockedOutside": "Always on: the AI endpoint isn't on an address inside your network, so it only ever gets masked data.",
     "footnote": "Runs EXPLAIN (ANALYZE, BUFFERS) against your database, then sends the query and plan to the AI provider configured in Settings. Only literal values are already redacted (pg_stat_statements normalizes those to $1/$2/... before this app ever sees the query) — anonymizing here additionally hides real table/column names.",
     "started": "Analysis started. It's running in the background — you'll see a notification on the AI Analysis tab when it's ready, or check there any time."
   }

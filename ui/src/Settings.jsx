@@ -520,6 +520,17 @@ function AiProviderForm({ settings }) {
       .finally(() => setSaving(false));
   };
 
+  // Where the data goes. A saved "local" endpoint that isn't on an address
+  // inside the network is treated like a cloud provider (security audit
+  // L14); the backend tells us with masking_forced. An edited, unsaved URL
+  // isn't judged until it's saved.
+  const localOutside =
+    provider === "local" &&
+    settings.provider === "local" &&
+    settings.masking_forced === true &&
+    endpointUrl === (settings.endpoint_url ?? "");
+  const boundary = provider === "gemini" ? "boundaryCloud" : localOutside ? "boundaryLocalOutside" : "boundaryLocal";
+
   return (
     <form onSubmit={handleSubmit} className={styles.form}>
       {error && (
@@ -536,8 +547,8 @@ function AiProviderForm({ settings }) {
       </Field>
 
       {/* Where the data goes (Sprint 14: on-prem, local by default). */}
-      <Alert tone={provider === "gemini" ? "attention" : "healthy"} compact>
-        {provider === "gemini" ? t("ai.boundaryCloud") : t("ai.boundaryLocal")}
+      <Alert tone={boundary === "boundaryLocal" ? "healthy" : "attention"} compact>
+        {t(`ai.${boundary}`)}
       </Alert>
 
       {provider === "local" && (
