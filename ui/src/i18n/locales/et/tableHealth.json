@@ -40,6 +40,28 @@
     },
     "actions": {
       "label": "Toimingud"
+    },
+    "status": {
+      "label": "Olek",
+      "help": "Mis selle tabeli juures tähelepanu vajab: surnud read, paisumine, tehingu ID vanus või vahemälu tabamus. Vali Täpsem, et näha numbreid."
+    }
+  },
+  "simple": {
+    "healthyHidden_one": "Näidatud on tähelepanu vajavad tabelid · {{count}} korras tabel on peidetud",
+    "healthyHidden_other": "Näidatud on tähelepanu vajavad tabelid · {{count}} korras tabelit on peidetud",
+    "showingAll_one": "Näidatud on ainus tabel",
+    "showingAll_other": "Näidatud on kõik {{count}} tabelit",
+    "showAll": "Näita kõiki tabeleid",
+    "showProblems": "Näita ainult tähelepanu vajavaid tabeleid",
+    "allHealthy_one": "Ainus tabel on korras",
+    "allHealthy_other": "Kõik {{count}} tabelit on korras",
+    "allHealthyHint": "Üheski tabelis pole liiga palju surnud ridu ega paisumist, tehingu ID vanus pole kõrge ja vahemälu tabamus pole madal. Süvaskannimise soovitused on iga tabeli all: vali „Näita kõiki tabeleid“.",
+    "healthy": "Korras",
+    "issues": {
+      "wraparound": "Tehingu ID vanus on kõrge",
+      "deadPct": "{{pct}}% surnud ridu",
+      "bloat": "{{pct}}% paisumist",
+      "cacheHit": "Vahemälu tabamus {{pct}}%"
     }
   },
   "tableCount_one": "{{count}} tabel",

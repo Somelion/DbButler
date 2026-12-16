@@ -169,7 +169,15 @@ function Shell({ targets, loadError }) {
   const connected = Boolean(target?.last_test_ok);
   const screen = SCREEN_BY_KEY[screenKey] ?? SCREEN_BY_KEY.connections;
 
-  const [mode, setModeState] = useState(() => (readStored(MODE_STORAGE_KEY) === "advanced" ? "advanced" : "simple"));
+  // Detail level: what this browser last picked; before any pick, Advanced
+  // for dba and admin (they work with the technical detail) and Simple for
+  // viewers.
+  const canAct = useCan("dba");
+  const [mode, setModeState] = useState(() => {
+    const stored = readStored(MODE_STORAGE_KEY);
+    if (stored === "advanced" || stored === "simple") return stored;
+    return canAct ? "advanced" : "simple";
+  });
   const setMode = (next) => {
     setModeState(next);
     writeStored(MODE_STORAGE_KEY, next);

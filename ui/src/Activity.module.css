@@ -3,6 +3,13 @@
   color: var(--text-muted);
 }
 
+/* Simple mode's session summary */
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-12);
+}
+
 /* State filter chips + group-by (Sprint 10) */
 .toolbar {
   display: flex;

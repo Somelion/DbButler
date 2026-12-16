@@ -4,6 +4,7 @@ import FindingCard from "./FindingCard";
 import { useFindingStates } from "./findingLifecycle";
 import CollapsibleGroup from "./CollapsibleGroup";
 import HeaderHint from "./HeaderHint";
+import { useMode } from "./ModeContext";
 import WorkloadClassChip from "./WorkloadClassChip";
 import tableStyles from "./components/Table.module.css";
 import styles from "./TableHealthDetail.module.css";
@@ -78,9 +79,13 @@ export default function TableHealthDetail({
   const { findings, columns, storage, autovacuum } = detail;
   const groups = groupFindings(findings);
   const toastPct = storage.total_bytes > 0 ? (100 * storage.toast_bytes) / storage.total_bytes : 0;
+  // Simple shows only the suggestions; the storage, autovacuum, workload and
+  // per-column statistics behind them are Advanced.
+  const advanced = useMode() === "advanced";
 
   return (
     <div className={styles.detail}>
+      {advanced && (
       <div className={styles.statGroups}>
         <StatGroup title={t("detail.storage.title")}>
           <Stat label={t("detail.storage.heap")} hint={t("detail.storage.heapHint")} value={formatBytes(storage.heap_bytes)} />
@@ -196,8 +201,9 @@ export default function TableHealthDetail({
           </StatGroup>
         )}
       </div>
+      )}
 
-      {columns.length > 0 && (
+      {advanced && columns.length > 0 && (
         <div className={styles.section}>
           <h3 className={styles.sectionTitle}>{t("detail.columnsTitle")}</h3>
           <div className={tableStyles.wrap}>

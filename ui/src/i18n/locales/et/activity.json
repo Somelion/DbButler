@@ -19,6 +19,14 @@
     "user": "Kasutaja järgi",
     "header": "{{name}} · {{active}} aktiivset"
   },
+  "simple": {
+    "blockedLabel": "Blokeeritud",
+    "blocked_one": "{{count}} seanss ootab lukku, mida hoiab teine seanss.",
+    "blocked_other": "{{count}} seanssi ootavad lukke, mida hoiavad teised seansid.",
+    "longestQuery": "Kõige kauem kestev päring",
+    "longestIdleTx": "Kõige kauem jõude tehing",
+    "advancedHint": "Vali Täpsem, et näha iga seanssi, selle päringut ja seda, kes keda blokeerib."
+  },
   "loading": "Seansside laadimine…",
   "empty": "Teisi seansse praegu pole.",
   "byApplication": "Seansid rakenduse järgi",

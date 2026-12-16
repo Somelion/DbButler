@@ -6,8 +6,9 @@ import { Circle, CornerDownRight } from "lucide-react";
 import { api } from "./api";
 import { useReadOnly } from "./queries";
 import { targetKey } from "./queryClient";
-import { Alert, Badge, Card, EmptyState, SegmentedControl, Skeleton, useConfirm } from "./components";
+import { Alert, Badge, Card, EmptyState, SegmentedControl, Skeleton, Stat, useConfirm } from "./components";
 import CollapsibleGroup from "./CollapsibleGroup";
+import { useMode } from "./ModeContext";
 import tone from "./components/tone.module.css";
 import styles from "./Activity.module.css";
 
@@ -35,6 +36,10 @@ export default function Activity({ targetId }) {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const readOnly = useReadOnly(targetId);
+  // Simple: a summary of the sessions (counts, blocked, longest running).
+  // Advanced: the session list itself, with pids, queries, lock chains and
+  // the Cancel/Terminate buttons.
+  const advanced = useMode() === "advanced";
   const activityKey = targetKey(targetId, "activity");
   const [states, setStates] = useState(DEFAULT_STATES);
   const [groupBy, setGroupBy] = useState("none");
@@ -102,6 +107,25 @@ export default function Activity({ targetId }) {
       ))}
     </ul>
   );
+
+  if (!advanced) {
+    return (
+      <Card
+        actions={!isPending && <span className={styles.meta}>{t("sessions", { count: sessions.length })}</span>}
+      >
+        {error && (
+          <Alert tone="critical" compact>
+            {error.message}
+          </Alert>
+        )}
+        {isPending && <Skeleton lines={2} label={t("loading")} />}
+        {data && sessions.length === 0 && <EmptyState title={t("empty")} />}
+        {sessions.length > 0 && <ActivitySummary sessions={sessions} counts={counts} />}
+        <ApplicationBreakdown sessions={sessions} />
+        {sessions.length > 0 && <p className={styles.meta}>{t("simple.advancedHint")}</p>}
+      </Card>
+    );
+  }
 
   return (
     <Card
@@ -226,6 +250,44 @@ function TerminateDetails({ session }) {
 // sat in that state (query_start is the *last* query, long finished).
 const sessionDuration = (session) =>
   session.state === "active" ? session.query_duration_seconds : session.state_duration_seconds;
+
+// Simple mode's view of the sessions: how many in each state, how many are
+// blocked, and the longest running query and idle transaction, the two
+// that usually turn into trouble.
+function ActivitySummary({ sessions, counts }) {
+  const { t } = useTranslation("activity");
+  const blocked = sessions.filter((s) => s.blocked_by_pids.length > 0).length;
+  const longest = (list, pick) => {
+    const values = list.map(pick).filter((v) => v != null);
+    return values.length ? Math.max(...values) : null;
+  };
+  const longestQuery = longest(
+    sessions.filter((s) => s.state === "active"),
+    (s) => s.query_duration_seconds
+  );
+  const longestIdleTx = longest(
+    sessions.filter((s) => stateGroup(s.state) === "idle in transaction"),
+    (s) => s.state_duration_seconds
+  );
+
+  return (
+    <>
+      {blocked > 0 && (
+        <Alert tone="critical" compact>
+          {t("simple.blocked", { count: blocked })}
+        </Alert>
+      )}
+      <div className={styles.summary}>
+        <Stat label={t("filter.active")} value={counts.active} />
+        <Stat label={t("filter.idleInTransaction")} value={counts["idle in transaction"]} />
+        <Stat label={t("filter.idle")} value={counts.idle} />
+        <Stat label={t("simple.blockedLabel")} value={blocked} tone={blocked > 0 ? "critical" : undefined} />
+        <Stat label={t("simple.longestQuery")} value={formatDuration(longestQuery)} />
+        <Stat label={t("simple.longestIdleTx")} value={formatDuration(longestIdleTx)} />
+      </div>
+    </>
+  );
+}
 
 // A quick "which app is actually connected here" summary — pure
 // client-side aggregation of sessions the screen already fetched, no

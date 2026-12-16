@@ -62,7 +62,11 @@ export default function FindingCard({
 }) {
   const { t } = useTranslation("findings");
   const { t: tp } = useTranslation("priorities");
-  const mode = useMode();
+  // Simple keeps what's wrong and what to do (severity, title, summary,
+  // suggestion, the buttons); Advanced adds the evidence behind it: score,
+  // matching queries, indexes, column analysis, the SQL and the raw detail.
+  // Apply still shows its SQL in the confirmation in both.
+  const advanced = useMode() === "advanced";
   const confirm = useConfirm();
   const toast = useToast();
   const titleId = useId();
@@ -180,7 +184,7 @@ export default function FindingCard({
               {t("openSince", { time: formatRelativeTime(firstSeenAt) })}
             </span>
           )}
-          {finding.priority && (
+          {advanced && finding.priority && (
             <span className={styles.priority} title={tp("scoreHelp")}>
               {tp("scoreShort", { score: Math.round(finding.priority.score) })}
               <span className={styles.priorityReason}> · {priorityReason(finding.priority, tp)}</span>
@@ -198,7 +202,7 @@ export default function FindingCard({
               {navigateLabel || t("open")}
             </Link>
           )}
-          {whatIfPath && (
+          {advanced && whatIfPath && (
             <Link to={whatIfPath} className={`button-secondary button-sm ${styles.linkButton}`}>
               {t("costInWhatIf")}
             </Link>
@@ -251,7 +255,7 @@ export default function FindingCard({
         )}
       </div>
 
-      {finding.occurrences && finding.occurrences.length > 0 && (
+      {advanced && finding.occurrences && finding.occurrences.length > 0 && (
         <details>
           <summary className={styles.summaryToggle}>
             {t("matchingQueries", { count: finding.occurrences.length })}
@@ -272,7 +276,7 @@ export default function FindingCard({
         </details>
       )}
 
-      {finding.index_columns && finding.index_columns.length > 0 && (
+      {advanced && finding.index_columns && finding.index_columns.length > 0 && (
         <details>
           <summary className={styles.summaryToggle}>
             {t("indexesOnTable", { count: finding.index_columns.length })}
@@ -325,7 +329,7 @@ export default function FindingCard({
         </details>
       )}
 
-      {finding.covering_analysis && (
+      {advanced && finding.covering_analysis && (
         <div className={styles.section}>
           <h4 className={styles.sectionLabel}>
             {t("columnUsage", {
@@ -360,11 +364,11 @@ export default function FindingCard({
         </ul>
       )}
 
-      {canWrite && finding.id.startsWith("covering-index-") && targetId && onApplyAnalysis && (
+      {advanced && canWrite && finding.id.startsWith("covering-index-") && targetId && onApplyAnalysis && (
         <IndexCoverageAnalysisPanel targetId={targetId} findingId={finding.id} onApplyAnalysis={onApplyAnalysis} />
       )}
 
-      {mode === "advanced" && (
+      {advanced && (
         <details open>
           <summary className={styles.summaryToggle}>{t("technicalDetail")}</summary>
           <div className={`${styles.detailsBody} ${styles.technical}`}>
@@ -375,7 +379,7 @@ export default function FindingCard({
 
       <p className={styles.suggested}>{t("suggested", { action: finding.suggested_action })}</p>
 
-      {finding.recommended_ddl && <DdlBlock ddl={finding.recommended_ddl} applyAvailable={canApply} />}
+      {advanced && finding.recommended_ddl && <DdlBlock ddl={finding.recommended_ddl} applyAvailable={canApply} />}
 
       {archivedAt && (
         <p className={styles.archived}>{t("archivedAt", { time: formatDateTime(archivedAt) })}</p>

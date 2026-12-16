@@ -19,6 +19,14 @@
     "user": "By user",
     "header": "{{name}} · {{active}} active"
   },
+  "simple": {
+    "blockedLabel": "Blocked",
+    "blocked_one": "{{count}} session is waiting for a lock held by another session.",
+    "blocked_other": "{{count}} sessions are waiting for locks held by other sessions.",
+    "longestQuery": "Longest running query",
+    "longestIdleTx": "Longest idle transaction",
+    "advancedHint": "Switch to Advanced to see each session, its query and who is blocking whom."
+  },
   "loading": "Loading sessions…",
   "empty": "No other sessions right now.",
   "byApplication": "Sessions by application",

@@ -19,6 +19,15 @@
   border-radius: var(--radius-md);
 }
 
+/* Simple mode: "N healthy tables hidden" + Show all */
+.simpleBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-10);
+}
+
 /* Schema group header row */
 .schemaName {
   font-family: var(--font-display);

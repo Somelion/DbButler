@@ -40,6 +40,28 @@
     },
     "actions": {
       "label": "Actions"
+    },
+    "status": {
+      "label": "Status",
+      "help": "What needs attention on this table: dead rows, bloat, transaction ID age or cache hit rate. Switch to Advanced to see the numbers."
+    }
+  },
+  "simple": {
+    "healthyHidden_one": "Showing the tables that need attention · {{count}} healthy table hidden",
+    "healthyHidden_other": "Showing the tables that need attention · {{count}} healthy tables hidden",
+    "showingAll_one": "Showing the only table",
+    "showingAll_other": "Showing all {{count}} tables",
+    "showAll": "Show all tables",
+    "showProblems": "Show only tables that need attention",
+    "allHealthy_one": "The only table looks healthy",
+    "allHealthy_other": "All {{count}} tables look healthy",
+    "allHealthyHint": "No table has too many dead rows, too much bloat, a high transaction ID age or a low cache hit rate. Suggestions from the deep scan are under each table: use Show all tables.",
+    "healthy": "Healthy",
+    "issues": {
+      "wraparound": "Transaction ID age is high",
+      "deadPct": "{{pct}}% dead rows",
+      "bloat": "{{pct}}% bloat",
+      "cacheHit": "Cache hit rate {{pct}}%"
     }
   },
   "tableCount_one": "{{count}} table",

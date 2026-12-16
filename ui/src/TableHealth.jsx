@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, Eraser, RefreshCw } from "lucide-react";
 import { api } from "./api";
 import { useReadOnly } from "./queries";
 import { useCan } from "./CurrentUser";
+import { useMode } from "./ModeContext";
 import { targetKey } from "./queryClient";
 import { formatBytes, formatRelativeTime } from "./format";
 import HeaderHint from "./HeaderHint";
@@ -69,6 +70,8 @@ function selectTables(data) {
     ...t,
     last_vacuum_at: mostRecent(t.last_vacuum, t.last_autovacuum),
     last_analyze_at: mostRecent(t.last_analyze, t.last_autoanalyze),
+    // Sort key of Simple mode's Status column.
+    status_rank: SEVERITY_RANK[worstSeverity(t)] ?? 0,
   }));
 }
 
@@ -97,9 +100,20 @@ const COLUMNS = [
   { key: "", label: "columns.actions.label" },
 ];
 
+// Simple mode: the table, what's wrong with it in words, and its size. The
+// numbers, the vacuum times and the maintenance actions are Advanced.
+const SIMPLE_COLUMNS = [
+  { key: "table_name", label: "columns.table.label", help: "columns.table.help" },
+  { key: "status_rank", label: "columns.status.label", help: "columns.status.help" },
+  { key: "total_bytes", label: "columns.size.label", help: "columns.size.help" },
+];
+
 // ?sort= is validated against these; anything else falls back to the default.
-const SORT_KEYS = new Set(COLUMNS.map((col) => col.key).filter(Boolean));
+const SORT_KEYS = new Set([...COLUMNS, ...SIMPLE_COLUMNS].map((col) => col.key).filter(Boolean));
 const DEFAULT_SORT_KEY = "dead_pct";
+const SIMPLE_DEFAULT_SORT_KEY = "status_rank";
+
+const isFlagged = (severity) => severity === "critical" || severity === "attention";
 
 export default function TableHealth({ targetId }) {
   const { t } = useTranslation("tableHealth");
@@ -109,11 +123,16 @@ export default function TableHealth({ targetId }) {
   // A deep scan only reads, so a read-only connection may run one; it still
   // needs the dba role (Sprint 16), like every POST.
   const canRunScan = useCan("dba");
+  // Simple lists only the tables with a flagged number (until "Show all"),
+  // in three columns, without the maintenance actions.
+  const advanced = useMode() === "advanced";
+  const [showAllTables, setShowAllTables] = useState(false);
+  const columns = advanced ? COLUMNS : SIMPLE_COLUMNS;
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const sortParam = searchParams.get("sort");
   const dirParam = searchParams.get("dir");
-  const sortKey = SORT_KEYS.has(sortParam) ? sortParam : DEFAULT_SORT_KEY;
+  const sortKey = SORT_KEYS.has(sortParam) ? sortParam : advanced ? DEFAULT_SORT_KEY : SIMPLE_DEFAULT_SORT_KEY;
   const sortDir = dirParam === "asc" || dirParam === "desc" ? dirParam : "desc";
   // ?table=<schema>.<table> — the most recently expanded row. Shareable:
   // opening the URL expands (and scrolls to) that table.
@@ -227,21 +246,37 @@ export default function TableHealth({ targetId }) {
     );
   };
 
+  // Simple mode, until "Show all": only the tables with a flagged number,
+  // plus a deep-linked one so the link still lands on its row.
+  const filtering = !advanced && !showAllTables;
+  const shown = useMemo(
+    () =>
+      filtering
+        ? sorted.filter((t) => isFlagged(worstSeverity(t)) || fullNameOf(t) === scrollTarget || fullNameOf(t) === tableParam)
+        : sorted,
+    [sorted, filtering, scrollTarget, tableParam]
+  );
+  const healthyHidden = sorted.length - shown.length;
+
+  // The filtered list is short, so its schemas start open; this set holds
+  // the ones the user closed there, apart from the full list's own state.
+  const [filteredCollapsed, setFilteredCollapsed] = useState(() => new Set());
+
   // Partitions the already-sorted list by schema, preserving each table's
   // position relative to others in the same schema — grouping never
   // disturbs whatever column/direction is currently sorted.
   const grouped = useMemo(() => {
     const bySchema = new Map();
-    for (const table of sorted) {
+    for (const table of shown) {
       if (!bySchema.has(table.schema_name)) bySchema.set(table.schema_name, []);
       bySchema.get(table.schema_name).push(table);
     }
     return [...bySchema.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [sorted]);
+  }, [shown]);
 
   const toggleSchema = (schemaName, isCollapsed) => {
     setScrollTarget(null);
-    setCollapsedSchemas((prev) => {
+    (filtering ? setFilteredCollapsed : setCollapsedSchemas)((prev) => {
       const next = new Set(prev);
       if (isCollapsed) next.delete(schemaName);
       else next.add(schemaName);
@@ -293,7 +328,12 @@ export default function TableHealth({ targetId }) {
     persistHiddenSchemas(next);
   };
 
-  const allSchemaNames = useMemo(() => grouped.map(([schemaName]) => schemaName), [grouped]);
+  // From every table, not just the shown ones: the Schemas filter must list
+  // schemas whose tables Simple mode is hiding as healthy, too.
+  const allSchemaNames = useMemo(
+    () => [...new Set((tables ?? []).map((t) => t.schema_name))].sort((a, b) => a.localeCompare(b)),
+    [tables]
+  );
 
   // A schema hidden with the Schemas filter still shows while a link points
   // at one of its tables — otherwise the linked row would be nowhere.
@@ -365,7 +405,24 @@ export default function TableHealth({ targetId }) {
       )}
       {tablesQuery.isPending && <Skeleton lines={6} label={t("loadingTables")} />}
       {tables && tables.length === 0 && <EmptyState title={t("noTables")}>{t("noTablesHint")}</EmptyState>}
-      {tables && tables.length > 0 && visibleGrouped.length === 0 && (
+      {!advanced && tables && tables.length > 0 && (
+        <div className={styles.simpleBar}>
+          <span className={styles.meta}>
+            {filtering
+              ? t("simple.healthyHidden", { count: healthyHidden })
+              : t("simple.showingAll", { count: tables.length })}
+          </span>
+          {(healthyHidden > 0 || !filtering) && (
+            <button type="button" className="button-secondary button-sm" onClick={() => setShowAllTables(filtering)}>
+              {filtering ? t("simple.showAll") : t("simple.showProblems")}
+            </button>
+          )}
+        </div>
+      )}
+      {filtering && tables && tables.length > 0 && shown.length === 0 && (
+        <EmptyState title={t("simple.allHealthy", { count: tables.length })}>{t("simple.allHealthyHint")}</EmptyState>
+      )}
+      {tables && shown.length > 0 && visibleGrouped.length === 0 && (
         <p className={styles.note}>{t("allSchemasHidden")}</p>
       )}
       {visibleGrouped.length > 0 && (
@@ -373,7 +430,7 @@ export default function TableHealth({ targetId }) {
           <table className={`${tableStyles.table} ${styles.healthTable}`}>
             <thead>
               <tr>
-                {COLUMNS.map((col) =>
+                {columns.map((col) =>
                   col.key ? (
                     <SortHeader
                       key={col.key}
@@ -394,7 +451,7 @@ export default function TableHealth({ targetId }) {
               </tr>
             </thead>
             {visibleGrouped.map(([schemaName, schemaTables], groupIndex) => {
-              const isCollapsed = collapsedSchemas?.has(schemaName) ?? false;
+              const isCollapsed = (filtering ? filteredCollapsed : collapsedSchemas)?.has(schemaName) ?? false;
               const worstInSchema = schemaTables.reduce(
                 (worst, t) => ((SEVERITY_RANK[worstSeverity(t)] ?? 0) >= (SEVERITY_RANK[worst] ?? 0) ? worstSeverity(t) : worst),
                 "healthy"
@@ -410,9 +467,10 @@ export default function TableHealth({ targetId }) {
                   severity={worstInSchema}
                   isCollapsed={isCollapsed}
                   groupId={groupId}
+                  colCount={columns.length}
                   onToggle={() => toggleSchema(schemaName, isCollapsed)}
                   action={
-                    readOnly ? null : (
+                    readOnly || !advanced ? null : (
                       <SchemaMaintenanceActions
                         targetId={targetId}
                         schemaName={schemaName}
@@ -442,6 +500,8 @@ export default function TableHealth({ targetId }) {
                           onChanged={refreshTables}
                           firstSeenByFindingId={firstSeenByFindingId}
                           readOnly={readOnly}
+                          advanced={advanced}
+                          colCount={columns.length}
                         />
                       );
                     })}
@@ -455,7 +515,7 @@ export default function TableHealth({ targetId }) {
   );
 }
 
-function SchemaGroup({ schemaName, tableCount, severity, isCollapsed, groupId, onToggle, action, children }) {
+function SchemaGroup({ schemaName, tableCount, severity, isCollapsed, groupId, colCount, onToggle, action, children }) {
   const { t } = useTranslation("tableHealth");
   const flagged = severity === "critical" || severity === "attention";
   return (
@@ -469,7 +529,7 @@ function SchemaGroup({ schemaName, tableCount, severity, isCollapsed, groupId, o
             if (isRowToggleClick(event)) onToggle();
           }}
         >
-          <td colSpan={COLUMNS.length} className={tableStyles.td}>
+          <td colSpan={colCount} className={tableStyles.td}>
             <div className={styles.schemaHeader}>
               <button
                 type="button"
@@ -631,6 +691,35 @@ function SeverityValue({ severity, children }) {
   );
 }
 
+// Simple mode's Status cell: what is wrong with the table, in words, worst
+// first; "Healthy" when nothing is flagged.
+function TableStatus({ table, severity }) {
+  const { t } = useTranslation("tableHealth");
+  const issues = [
+    { severity: table.wraparound_severity, text: t("simple.issues.wraparound") },
+    { severity: table.dead_pct_severity, text: t("simple.issues.deadPct", { pct: table.dead_pct.toFixed(0) }) },
+    {
+      severity: table.bloat_severity,
+      text: t("simple.issues.bloat", { pct: (table.bloat_pct ?? 0).toFixed(0) }),
+    },
+    {
+      severity: table.cache_hit_pct_severity,
+      text: t("simple.issues.cacheHit", { pct: (table.cache_hit_pct ?? 0).toFixed(0) }),
+    },
+  ]
+    .filter((issue) => isFlagged(issue.severity))
+    .sort((a, b) => (SEVERITY_RANK[b.severity] ?? 0) - (SEVERITY_RANK[a.severity] ?? 0));
+
+  if (!isFlagged(severity) || issues.length === 0) {
+    return <span className={styles.secondary}>{t("simple.healthy")}</span>;
+  }
+  return (
+    <SeverityValue severity={severity}>
+      <span>{issues.map((issue) => issue.text).join(" · ")}</span>
+    </SeverityValue>
+  );
+}
+
 // The row's Actions menu. verb is also the row.<verb> translation key.
 const ROW_ACTIONS = [
   { verb: "analyze", run: (targetId, table) => api.analyzeTable(targetId, table.schema_name, table.table_name) },
@@ -680,6 +769,8 @@ function TableRow({
   onChanged,
   firstSeenByFindingId,
   readOnly,
+  advanced,
+  colCount,
 }) {
   const { t } = useTranslation("tableHealth");
   const queryClient = useQueryClient();
@@ -833,8 +924,20 @@ function TableRow({
             <ChevronRight size={14} className={tableStyles.chevron} aria-hidden="true" />
             <TableName name={table.table_name} fullName={`${fullName} — ${t("row.showSuggestions")}`} />
           </button>
-          <WorkloadClassChip workloadClass={table.workload_class} className={styles.classChip} />
+          {advanced && <WorkloadClassChip workloadClass={table.workload_class} className={styles.classChip} />}
         </td>
+        {!advanced && (
+          <>
+            <td className={tableStyles.td}>
+              <TableStatus table={table} severity={severity} />
+            </td>
+            <td className={`${tableStyles.td} ${styles.secondary}`}>
+              {table.total_bytes_as_of ? formatBytes(table.total_bytes) : t("row.pending")}
+            </td>
+          </>
+        )}
+        {advanced && (
+          <>
         <td
           className={`${tableStyles.td} ${tableStyles.mono} ${styles.secondary}`}
           title={table.live_tuples_estimated ? t(ESTIMATED_ROWS_HINT) : undefined}
@@ -936,10 +1039,12 @@ function TableRow({
             </Popover>
           )}
         </td>
+          </>
+        )}
       </tr>
       {actionError && (
         <tr>
-          <td colSpan={COLUMNS.length} className={styles.messageCell}>
+          <td colSpan={colCount} className={styles.messageCell}>
             <Alert tone="critical" compact>
               {actionError}
             </Alert>
@@ -948,7 +1053,7 @@ function TableRow({
       )}
       {expanded && (
         <tr id={detailId}>
-          <td colSpan={COLUMNS.length} className={styles.detailCell}>
+          <td colSpan={colCount} className={styles.detailCell}>
             {findingsQuery.isPending && <Skeleton lines={4} label={t("row.loadingDetails", { name: fullName })} />}
             {findingsError && (
               <Alert tone="critical" compact onRetry={findingsQuery.error ? findingsQuery.refetch : undefined}>
