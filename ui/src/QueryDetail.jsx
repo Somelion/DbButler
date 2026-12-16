@@ -6,6 +6,7 @@ import { formatBytes, formatMs } from "./format";
 import { targetKey } from "./queryClient";
 import TrendChart from "./TrendChart";
 import PlanStats from "./PlanStats";
+import { useMode } from "./ModeContext";
 import {
   Alert,
   CopyButton,
@@ -85,6 +86,10 @@ function LogPlans({ targetId, queryid }) {
 // the view can be shared.
 export default function QueryDetail({ targetId, queryid, onClose, onExplain, onAnalyzeWithAi }) {
   const { t } = useTranslation("queries");
+  // Simple: the query, calls, mean, max and DB time, and the mean and calls
+  // charts. Advanced adds the queryid, spread, tail, planning time, I/O,
+  // the slow runs from the log and the other charts.
+  const advanced = useMode() === "advanced";
   // Starts on the range last used for this database (UX3), within 24 h / 7 days.
   const [hours, setHours] = useState(() => pickTimeRange(null, targetId, RANGE_HOURS, DEFAULT_HOURS));
 
@@ -141,7 +146,7 @@ export default function QueryDetail({ targetId, queryid, onClose, onExplain, onA
                 <pre className={styles.query}>{live.query}</pre>
                 <CopyButton text={live.query} label={t("detail.copyQuery")} />
               </div>
-              <p className={styles.meta}>{t("detail.queryid", { id: data.queryid })}</p>
+              {advanced && <p className={styles.meta}>{t("detail.queryid", { id: data.queryid })}</p>}
 
               <section aria-labelledby="query-detail-latency">
                 <h3 id="query-detail-latency" className={styles.groupTitle}>
@@ -150,15 +155,16 @@ export default function QueryDetail({ targetId, queryid, onClose, onExplain, onA
                 <div className={styles.stats}>
                   <Stat label={t("detail.calls")} value={live.calls.toLocaleString()} />
                   <Stat label={t("detail.mean")} value={formatMs(live.mean_exec_ms)} />
-                  <Stat label={t("detail.stddev")} value={formatMs(live.stddev_exec_ms)} />
-                  <Stat label={t("detail.min")} value={formatMs(live.min_exec_ms)} />
+                  {advanced && <Stat label={t("detail.stddev")} value={formatMs(live.stddev_exec_ms)} />}
+                  {advanced && <Stat label={t("detail.min")} value={formatMs(live.min_exec_ms)} />}
                   <Stat label={t("detail.max")} value={formatMs(live.max_exec_ms)} hint={t("detail.maxHint")} />
-                  <Stat label={t("detail.tail")} value={formatMs(tail)} hint={t("detail.tailHint")} />
-                  <Stat label={t("detail.plan")} value={formatMs(planMean)} />
+                  {advanced && <Stat label={t("detail.tail")} value={formatMs(tail)} hint={t("detail.tailHint")} />}
+                  {advanced && <Stat label={t("detail.plan")} value={formatMs(planMean)} />}
                   <Stat label={t("detail.dbTime")} value={pct(live.db_time_pct)} />
                 </div>
               </section>
 
+              {advanced && (
               <section aria-labelledby="query-detail-io">
                 <h3 id="query-detail-io" className={styles.groupTitle}>
                   {t("detail.io")}
@@ -178,10 +184,11 @@ export default function QueryDetail({ targetId, queryid, onClose, onExplain, onA
                   />
                 </div>
               </section>
+              )}
             </>
           )}
 
-          <LogPlans targetId={targetId} queryid={queryid} />
+          {advanced && <LogPlans targetId={targetId} queryid={queryid} />}
 
           <section aria-labelledby="query-detail-history" className={styles.history}>
             <div className={styles.historyHeader}>
@@ -208,30 +215,36 @@ export default function QueryDetail({ targetId, queryid, onClose, onExplain, onA
                   points={series(points, (p) => p.mean_exec_ms)}
                   showCoverage={false}
                 />
-                <TrendChart
-                  label={t("detail.chart.spread")}
-                  unit="ms"
-                  points={series(points, (p) => p.stddev_exec_ms)}
-                  showCoverage={false}
-                />
+                {advanced && (
+                  <TrendChart
+                    label={t("detail.chart.spread")}
+                    unit="ms"
+                    points={series(points, (p) => p.stddev_exec_ms)}
+                    showCoverage={false}
+                  />
+                )}
                 <TrendChart
                   label={t("detail.chart.calls")}
                   unit=""
                   points={series(points, (p) => p.calls)}
                   showCoverage={false}
                 />
-                <TrendChart
-                  label={t("detail.chart.diskRead")}
-                  unit="bytes"
-                  points={series(points, (p) => blocksToBytes(p.shared_blks_read, blockSize))}
-                  showCoverage={false}
-                />
-                <TrendChart
-                  label={t("detail.chart.tempWritten")}
-                  unit="bytes"
-                  points={series(points, (p) => blocksToBytes(p.temp_blks_written, blockSize))}
-                  showCoverage={false}
-                />
+                {advanced && (
+                  <TrendChart
+                    label={t("detail.chart.diskRead")}
+                    unit="bytes"
+                    points={series(points, (p) => blocksToBytes(p.shared_blks_read, blockSize))}
+                    showCoverage={false}
+                  />
+                )}
+                {advanced && (
+                  <TrendChart
+                    label={t("detail.chart.tempWritten")}
+                    unit="bytes"
+                    points={series(points, (p) => blocksToBytes(p.temp_blks_written, blockSize))}
+                    showCoverage={false}
+                  />
+                )}
               </div>
             )}
           </section>

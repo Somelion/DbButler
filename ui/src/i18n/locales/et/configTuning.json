@@ -1,4 +1,11 @@
 {
+  "simple": {
+    "toChange_one": "Üht seadet saaks parandada",
+    "toChange_other": "{{count}} seadet saaks parandada",
+    "allSet_one": "Soovitatud seade on juba paigas",
+    "allSet_other": "Kõik {{count}} soovitatud seadet on juba paigas",
+    "allSetHint": "Selle riistvaraprofiili jaoks pole midagi muuta. Vali Täpsem, et näha väärtusi."
+  },
   "columns": {
     "parameter": {
       "label": "Parameeter",

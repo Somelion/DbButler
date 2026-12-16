@@ -5,6 +5,7 @@ import QueryDetail from "./QueryDetail";
 import ExplainView from "./ExplainView";
 import QueryAnalysisModal from "./QueryAnalysisModal";
 import { useCan } from "./CurrentUser";
+import { useMode } from "./ModeContext";
 
 // ?query=<queryid> opens one statement's detail (Sprint 13), so the view can
 // be reloaded or shared. The id stays a decimal string throughout: a 64-bit
@@ -18,6 +19,9 @@ export default function QueryIntelligenceScreen({ targetId }) {
   // EXPLAIN runs the statement's plan on the database and AI Analysis is an
   // AI run: both need the dba role (Sprint 16), so a viewer doesn't see them.
   const canRun = useCan("dba");
+  // The EXPLAIN ANALYZE workbench is Advanced; AI Analysis stays in both.
+  const advanced = useMode() === "advanced";
+  const canExplain = canRun && advanced;
   const [seedQuery, setSeedQuery] = useState(null);
   const [analysisQuery, setAnalysisQuery] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -38,18 +42,18 @@ export default function QueryIntelligenceScreen({ targetId }) {
     <>
       <QueryIntelligence
         targetId={targetId}
-        onExplain={canRun ? (query) => setSeedQuery(query) : undefined}
+        onExplain={canExplain ? (query) => setSeedQuery(query) : undefined}
         onAnalyzeWithAi={canRun ? (query) => setAnalysisQuery(query) : undefined}
         onOpenDetail={setDetailId}
       />
-      {canRun && <ExplainView targetId={targetId} seedQuery={seedQuery} onSeedConsumed={() => setSeedQuery(null)} />}
+      {canExplain && <ExplainView targetId={targetId} seedQuery={seedQuery} onSeedConsumed={() => setSeedQuery(null)} />}
       {detailId && (
         <QueryDetail
           targetId={targetId}
           queryid={detailId}
           onClose={() => setDetailId(null)}
           onExplain={
-            canRun
+            canExplain
               ? (query) => {
                   setDetailId(null);
                   setSeedQuery(query);

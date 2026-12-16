@@ -1,3 +1,17 @@
+/* Simple mode: "Top 10 of N" + Show all */
+.simpleBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-10);
+}
+
+.simpleMeta {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
 .queryCell {
   max-width: 360px;
   overflow: hidden;

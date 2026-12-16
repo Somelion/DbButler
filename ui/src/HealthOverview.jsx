@@ -10,6 +10,7 @@ import { screenPath } from "./routes";
 import { Alert, SEVERITY, SeverityIcon, Skeleton } from "./components";
 import tone from "./components/tone.module.css";
 import FindingCard from "./FindingCard";
+import { useMode } from "./ModeContext";
 import { useFirstSeenMap } from "./useFirstSeenMap";
 import { useFindingStates } from "./findingLifecycle";
 import styles from "./HealthOverview.module.css";
@@ -161,6 +162,10 @@ export default function HealthOverview({ targetId, hiddenCategories = EMPTY_HIDD
 function CategoryTile({ category, targetId }) {
   const { t } = useTranslation("dashboard");
   const destination = CATEGORY_DESTINATIONS[category.key];
+  // Simple keeps a healthy tile to its name, status and number; the small
+  // line under it (thresholds, windows, sample counts) shows only when the
+  // tile isn't healthy, where it explains what's wrong.
+  const showDetail = useMode() === "advanced" || category.severity !== "healthy";
   return (
     <li className={styles.tile}>
       <div className={styles.tileHeader}>
@@ -169,7 +174,7 @@ function CategoryTile({ category, targetId }) {
       </div>
       <span className={styles.tileValue}>{category.value}</span>
       <div className={styles.tileFooter}>
-        <span className={styles.tileDetail}>{category.detail}</span>
+        <span className={styles.tileDetail}>{showDetail ? category.detail : null}</span>
         {destination && (
           <Link to={destinationPath(destination, targetId)} className={styles.tileLink}>
             {t("health.view")}

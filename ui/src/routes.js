@@ -39,7 +39,7 @@ import {
 // menu (UserMenu.jsx). URLs don't change with either, so bookmarks keep
 // working.
 export const SCREENS = [
-  { key: "fleet", label: "Fleet", group: "monitor", icon: Server, scope: "global" },
+  { key: "fleet", label: "Fleet", group: "monitor", icon: Server, scope: "global", showMode: true },
   { key: "dashboard", label: "Dashboard", group: "monitor", icon: LayoutDashboard, scope: "target", showMode: true },
   { key: "activity", label: "Activity", group: "monitor", icon: Activity, scope: "target", showMode: true },
   {

@@ -5,6 +5,7 @@ import { ListChecks } from "lucide-react";
 import { api } from "./api";
 import { targetKey } from "./queryClient";
 import { formatRelativeTime } from "./format";
+import { useMode } from "./ModeContext";
 import { findingPath, priorityReason } from "./findingLifecycle";
 import { Alert, Card, EmptyState, SeverityBadge, Skeleton } from "./components";
 import styles from "./TopPriorities.module.css";
@@ -24,6 +25,8 @@ const isStale = (item) =>
 // snoozed findings are left out.
 export default function TopPriorities({ targetId }) {
   const { t } = useTranslation("priorities");
+  // The priority score is Advanced; Simple keeps the reason and the age.
+  const advanced = useMode() === "advanced";
   const { data, error, isPending } = useQuery({
     queryKey: targetKey(targetId, "priorities", TOP),
     queryFn: ({ signal }) => api.getPriorities(targetId, TOP, { signal }),
@@ -67,10 +70,14 @@ export default function TopPriorities({ targetId }) {
                   </Link>
                 </div>
                 <p className={styles.reason}>
-                  <span className={styles.score} title={t("scoreHelp")}>
-                    {t("scoreShort", { score: Math.round(item.priority.score) })}
-                  </span>
-                  {" · "}
+                  {advanced && (
+                    <>
+                      <span className={styles.score} title={t("scoreHelp")}>
+                        {t("scoreShort", { score: Math.round(item.priority.score) })}
+                      </span>
+                      {" · "}
+                    </>
+                  )}
                   {priorityReason(item.priority, t)}
                   {" · "}
                   {t("top.openFor", { time: formatRelativeTime(item.first_seen_at) })}

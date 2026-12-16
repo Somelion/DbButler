@@ -1,6 +1,12 @@
 {
   "intelligence": {
     "title": "Top-päringud",
+    "simple": {
+      "topShown": "{{shown}} kõige rohkem andmebaasiaega kasutavat lauset {{count}}-st",
+      "allShown": "Kõik {{count}} lauset",
+      "showAll": "Näita kõiki lauseid",
+      "showTop": "Näita ainult top {{count}}"
+    },
     "columns": {
       "query": {
         "label": "Päring",

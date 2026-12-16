@@ -5,6 +5,7 @@ import { SearchCode } from "lucide-react";
 import { api } from "./api";
 import { formatBytes, formatMs } from "./format";
 import HeaderHint from "./HeaderHint";
+import { useMode } from "./ModeContext";
 import { useReadOnly } from "./queries";
 import { targetKey } from "./queryClient";
 import { Alert, Badge, Card, EmptyState, Skeleton, SortHeader, useConfirm } from "./components";
@@ -13,12 +14,13 @@ import styles from "./QueryIntelligence.module.css";
 
 const POLL_INTERVAL_MS = 15000;
 // `text` names the translation keys intelligence.columns.<text>.{label,help}.
+// `simple` marks the columns Simple mode keeps.
 const COLUMNS = [
-  { key: "query", text: "query" },
+  { key: "query", text: "query", simple: true },
   { key: "calls", text: "calls", numeric: true },
   { key: "total_exec_ms", text: "total", numeric: true },
-  { key: "db_time_pct", text: "dbTime", numeric: true },
-  { key: "mean_exec_ms", text: "mean", numeric: true },
+  { key: "db_time_pct", text: "dbTime", numeric: true, simple: true },
+  { key: "mean_exec_ms", text: "mean", numeric: true, simple: true },
   { key: "read_bytes", text: "diskRead", numeric: true },
   { key: "temp_bytes", text: "tempSpill", numeric: true },
   { key: "rows", text: "rows", numeric: true },
@@ -44,6 +46,21 @@ const VARIABLE_MIN_CALLS = 20;
 const isVariable = (q) =>
   q.stddev_exec_ms != null && q.calls >= VARIABLE_MIN_CALLS && q.mean_exec_ms > 0 && q.stddev_exec_ms >= q.mean_exec_ms;
 
+// The plain numeric cells' contents, by column key.
+const NUMERIC_CELLS = {
+  calls: (q) => q.calls.toLocaleString(),
+  total_exec_ms: (q) => formatMs(q.total_exec_ms),
+  db_time_pct: (q) => formatPct(q.db_time_pct),
+  read_bytes: (q) => (q.read_bytes == null ? "—" : formatBytes(q.read_bytes)),
+  temp_bytes: (q) => (q.temp_bytes == null ? "—" : q.temp_bytes === 0 ? "0" : formatBytes(q.temp_bytes)),
+  rows: (q) => q.rows.toLocaleString(),
+  rows_per_call: (q) => formatRowsPerCall(q.rows_per_call),
+};
+
+// Simple mode lists the statements taking the most database time, until
+// "Show all".
+const SIMPLE_TOP = 10;
+
 export default function QueryIntelligence({ targetId, onExplain, onAnalyzeWithAi, onOpenDetail }) {
   const { t } = useTranslation("queries");
   const queryClient = useQueryClient();
@@ -53,6 +70,11 @@ export default function QueryIntelligence({ targetId, onExplain, onAnalyzeWithAi
   const [resetError, setResetError] = useState(null);
   const [sortKey, setSortKey] = useState("total_exec_ms");
   const [sortDir, setSortDir] = useState("desc");
+  // Simple: the top statements by DB time, in three columns (query, DB
+  // time %, mean), without Reset stats. Advanced: every statement and column.
+  const advanced = useMode() === "advanced";
+  const [showAll, setShowAll] = useState(false);
+  const columns = advanced ? COLUMNS : COLUMNS.filter((col) => col.simple);
 
   const statsKey = targetKey(targetId, "query-stats");
   const { data, error, isPending } = useQuery({
@@ -108,13 +130,63 @@ export default function QueryIntelligence({ targetId, onExplain, onAnalyzeWithAi
     return copy;
   }, [data, sortKey, sortDir]);
 
+  const limited = !advanced && !showAll && sorted.length > SIMPLE_TOP;
+  const shown = useMemo(() => {
+    if (!limited) return sorted;
+    // The top statements by DB time, kept in the order the user sorted by.
+    const top = new Set(
+      [...sorted].sort((a, b) => (b.db_time_pct ?? -1) - (a.db_time_pct ?? -1)).slice(0, SIMPLE_TOP)
+    );
+    return sorted.filter((q) => top.has(q));
+  }, [sorted, limited]);
+
+  const cell = (key, q) => {
+    switch (key) {
+      case "query":
+        return (
+          <td key={key} title={q.query} className={`${tableStyles.td} ${tableStyles.mono} ${styles.queryCell}`}>
+            {q.queryid && onOpenDetail ? (
+              <button type="button" className={styles.queryLink} onClick={() => onOpenDetail(q.queryid)}>
+                {q.query}
+              </button>
+            ) : (
+              q.query
+            )}
+          </td>
+        );
+      case "mean_exec_ms":
+        return (
+          <td key={key} className={`${tableStyles.td} ${tableStyles.numeric} ${styles.secondaryCell}`}>
+            <span className={styles.meanCell}>
+              {isVariable(q) && (
+                <Badge
+                  tone="attention"
+                  className={styles.variableBadge}
+                  title={t("intelligence.variableTitle", { stddev: formatMs(q.stddev_exec_ms) })}
+                >
+                  ±
+                </Badge>
+              )}
+              {formatMs(q.mean_exec_ms)}
+            </span>
+          </td>
+        );
+      default:
+        return (
+          <td key={key} className={`${tableStyles.td} ${tableStyles.numeric} ${styles.secondaryCell}`}>
+            {NUMERIC_CELLS[key](q)}
+          </td>
+        );
+    }
+  };
+
   // The screen's <h1> already says "Query Intelligence", so the card is
   // named for what it lists.
   return (
     <Card
       title={t("intelligence.title")}
       actions={
-        data?.enabled && !readOnly && (
+        data?.enabled && !readOnly && advanced && (
           <button type="button" className="button-secondary button-sm" onClick={handleReset} disabled={resetting}>
             {resetting ? t("intelligence.resetting") : t("intelligence.reset")}
           </button>
@@ -138,12 +210,25 @@ export default function QueryIntelligence({ targetId, onExplain, onAnalyzeWithAi
         </EmptyState>
       )}
 
+      {data && data.enabled && !advanced && sorted.length > SIMPLE_TOP && (
+        <div className={styles.simpleBar}>
+          <span className={styles.simpleMeta}>
+            {limited
+              ? t("intelligence.simple.topShown", { shown: shown.length, count: sorted.length })
+              : t("intelligence.simple.allShown", { count: sorted.length })}
+          </span>
+          <button type="button" className="button-secondary button-sm" onClick={() => setShowAll(limited)}>
+            {limited ? t("intelligence.simple.showAll") : t("intelligence.simple.showTop", { count: SIMPLE_TOP })}
+          </button>
+        </div>
+      )}
+
       {data && data.enabled && data.queries.length > 0 && (
         <div className={tableStyles.wrap}>
           <table className={tableStyles.table}>
             <thead>
               <tr>
-                {COLUMNS.map((col) => (
+                {columns.map((col) => (
                   <SortHeader
                     key={col.key}
                     column={col.key}
@@ -162,52 +247,9 @@ export default function QueryIntelligence({ targetId, onExplain, onAnalyzeWithAi
               </tr>
             </thead>
             <tbody className={styles.body}>
-              {sorted.map((q, i) => (
+              {shown.map((q, i) => (
                 <tr key={i} className={tableStyles.row}>
-                  <td title={q.query} className={`${tableStyles.td} ${tableStyles.mono} ${styles.queryCell}`}>
-                    {q.queryid && onOpenDetail ? (
-                      <button type="button" className={styles.queryLink} onClick={() => onOpenDetail(q.queryid)}>
-                        {q.query}
-                      </button>
-                    ) : (
-                      q.query
-                    )}
-                  </td>
-                  <td className={`${tableStyles.td} ${tableStyles.numeric} ${styles.secondaryCell}`}>
-                    {q.calls.toLocaleString()}
-                  </td>
-                  <td className={`${tableStyles.td} ${tableStyles.numeric} ${styles.secondaryCell}`}>
-                    {formatMs(q.total_exec_ms)}
-                  </td>
-                  <td className={`${tableStyles.td} ${tableStyles.numeric} ${styles.secondaryCell}`}>
-                    {formatPct(q.db_time_pct)}
-                  </td>
-                  <td className={`${tableStyles.td} ${tableStyles.numeric} ${styles.secondaryCell}`}>
-                    <span className={styles.meanCell}>
-                      {isVariable(q) && (
-                        <Badge
-                          tone="attention"
-                          className={styles.variableBadge}
-                          title={t("intelligence.variableTitle", { stddev: formatMs(q.stddev_exec_ms) })}
-                        >
-                          ±
-                        </Badge>
-                      )}
-                      {formatMs(q.mean_exec_ms)}
-                    </span>
-                  </td>
-                  <td className={`${tableStyles.td} ${tableStyles.numeric} ${styles.secondaryCell}`}>
-                    {q.read_bytes == null ? "—" : formatBytes(q.read_bytes)}
-                  </td>
-                  <td className={`${tableStyles.td} ${tableStyles.numeric} ${styles.secondaryCell}`}>
-                    {q.temp_bytes == null ? "—" : q.temp_bytes === 0 ? "0" : formatBytes(q.temp_bytes)}
-                  </td>
-                  <td className={`${tableStyles.td} ${tableStyles.numeric} ${styles.secondaryCell}`}>
-                    {q.rows.toLocaleString()}
-                  </td>
-                  <td className={`${tableStyles.td} ${tableStyles.numeric} ${styles.secondaryCell}`}>
-                    {formatRowsPerCall(q.rows_per_call)}
-                  </td>
+                  {columns.map((col) => cell(col.key, q))}
                   <td className={tableStyles.td}>
                     <div className={styles.rowActions}>
                       {q.queryid && onOpenDetail && (

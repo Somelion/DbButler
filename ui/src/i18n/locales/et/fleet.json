@@ -8,6 +8,7 @@
     "health": "Tervis",
     "topFinding": "Kõige olulisem leid",
     "version": "PostgreSQL",
+    "support": "PostgreSQL-i tugi",
     "size": "Suurus",
     "lastCollection": "Viimati kogutud"
   },

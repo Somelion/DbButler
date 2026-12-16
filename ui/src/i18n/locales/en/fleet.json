@@ -8,6 +8,7 @@
     "health": "Health",
     "topFinding": "Most important finding",
     "version": "PostgreSQL",
+    "support": "PostgreSQL support",
     "size": "Size",
     "lastCollection": "Last collected"
   },

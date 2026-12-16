@@ -5,11 +5,16 @@ import { Stethoscope } from "lucide-react";
 import { api } from "./api";
 import { Alert, Card, SeverityIcon, Skeleton } from "./components";
 import FindingCard from "./FindingCard";
+import { useMode } from "./ModeContext";
 import { useFirstSeenMap } from "./useFirstSeenMap";
 import styles from "./DiagnoseNow.module.css";
 
 export default function DiagnoseNow({ targetId }) {
   const { t } = useTranslation("dashboard");
+  // Simple: the top finding and each step's status, with the value and
+  // detail only on steps that aren't healthy. Advanced shows them on every
+  // step, and the slowest queries' SQL.
+  const advanced = useMode() === "advanced";
   // The last successful run stays on screen while a re-run is in flight or
   // after a re-run fails. A stale diagnosis for a different target is worse
   // than showing nothing — DashboardScreen is keyed by target, so switching
@@ -61,13 +66,17 @@ export default function DiagnoseNow({ targetId }) {
                 <span className={styles.stepLabel}>
                   {step.step_number}. {step.label}
                 </span>
-                <span className={styles.stepValue}>{step.value}</span>
-                <span className={styles.stepDetail}>{step.detail}</span>
+                {(advanced || step.severity !== "healthy") && (
+                  <>
+                    <span className={styles.stepValue}>{step.value}</span>
+                    <span className={styles.stepDetail}>{step.detail}</span>
+                  </>
+                )}
               </li>
             ))}
           </ol>
 
-          {result.top_queries.length > 0 && (
+          {advanced && result.top_queries.length > 0 && (
             <div className={styles.queries}>
               <h3 className={styles.queriesTitle}>{t("diagnose.slowestQueries")}</h3>
               <ul className={styles.queryList}>

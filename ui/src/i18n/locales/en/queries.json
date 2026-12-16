@@ -1,6 +1,12 @@
 {
   "intelligence": {
     "title": "Top queries",
+    "simple": {
+      "topShown": "The {{shown}} statements taking the most database time, of {{count}}",
+      "allShown": "All {{count}} statements",
+      "showAll": "Show all statements",
+      "showTop": "Show only the top {{count}}"
+    },
     "columns": {
       "query": {
         "label": "Query",

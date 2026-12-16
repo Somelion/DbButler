@@ -1,4 +1,11 @@
 {
+  "simple": {
+    "toChange_one": "{{count}} setting could be improved",
+    "toChange_other": "{{count}} settings could be improved",
+    "allSet_one": "The recommended setting is already in place",
+    "allSet_other": "All {{count}} recommended settings are already in place",
+    "allSetHint": "Nothing to change for this hardware profile. Switch to Advanced to see the values."
+  },
   "columns": {
     "parameter": {
       "label": "Parameter",

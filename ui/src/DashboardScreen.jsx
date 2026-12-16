@@ -10,6 +10,7 @@ import WaitEventBreakdown from "./WaitEventBreakdown";
 import DashboardSettingsDropdown from "./DashboardSettingsDropdown";
 import TopPriorities from "./TopPriorities";
 import CollapsibleGroup from "./CollapsibleGroup";
+import { useMode } from "./ModeContext";
 import MaintenanceWindowsButton, { MaintenanceBanner } from "./MaintenanceWindows";
 import styles from "./DashboardScreen.module.css";
 
@@ -28,6 +29,7 @@ export default function DashboardScreen({ targetId }) {
   const { t } = useTranslation("dashboard");
   const queryClient = useQueryClient();
   const toast = useToast();
+  const advanced = useMode() === "advanced";
   // A failed settings load just means no Customize button and nothing
   // hidden — the dashboard itself still works.
   const { data: settings } = useQuery(dashboardSettingsQuery());
@@ -55,8 +57,10 @@ export default function DashboardScreen({ targetId }) {
     save({ hidden_categories: [...next] });
   };
 
+  // The wait-event breakdown is Advanced: its categories (LWLock, IPC, …)
+  // mean little outside a DBA's toolkit.
   const charts = [
-    !hidden.has("wait_events") && <WaitEventBreakdown key="wait" targetId={targetId} />,
+    advanced && !hidden.has("wait_events") && <WaitEventBreakdown key="wait" targetId={targetId} />,
     !hidden.has("cache_trend") && <Dashboard key="cache" targetId={targetId} />,
   ].filter(Boolean);
 

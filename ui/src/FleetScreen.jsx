@@ -7,6 +7,7 @@ import tableStyles from "./components/Table.module.css";
 import { api } from "./api";
 import { formatBytes, formatRelativeTime } from "./format";
 import { screenPath } from "./routes";
+import { useMode } from "./ModeContext";
 import { Alert, Badge, Card, EmptyState, Field, SeverityBadge, Skeleton, TableScroll } from "./components";
 
 const EOL_TONE = { supported: "healthy", ending: "attention", eol: "critical", unknown: "neutral" };
@@ -22,6 +23,9 @@ export default function FleetScreen() {
     refetchInterval: 60_000,
   });
   const targets = fleet.data?.targets ?? [];
+  // Simple: name, health, top finding and end-of-life status. Advanced adds
+  // host/dbname, the version number, size, last collection and Config diff.
+  const advanced = useMode() === "advanced";
 
   return (
     <div className={styles.screen}>
@@ -45,9 +49,11 @@ export default function FleetScreen() {
                   <th scope="col" className={tableStyles.th}>{t("col.database")}</th>
                   <th scope="col" className={tableStyles.th}>{t("col.health")}</th>
                   <th scope="col" className={tableStyles.th}>{t("col.topFinding")}</th>
-                  <th scope="col" className={tableStyles.th}>{t("col.version")}</th>
-                  <th scope="col" className={`${tableStyles.th} ${tableStyles.numeric}`}>{t("col.size")}</th>
-                  <th scope="col" className={tableStyles.th}>{t("col.lastCollection")}</th>
+                  <th scope="col" className={tableStyles.th}>{advanced ? t("col.version") : t("col.support")}</th>
+                  {advanced && (
+                    <th scope="col" className={`${tableStyles.th} ${tableStyles.numeric}`}>{t("col.size")}</th>
+                  )}
+                  {advanced && <th scope="col" className={tableStyles.th}>{t("col.lastCollection")}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -58,7 +64,7 @@ export default function FleetScreen() {
                         {target.name}
                       </Link>
                       <div className={styles.sub}>
-                        {target.host}/{target.dbname}
+                        {advanced && `${target.host}/${target.dbname}`}
                         {!target.active && <Badge tone="neutral">{t("paused")}</Badge>}
                         {target.read_only && <Badge tone="info">{t("readOnly")}</Badge>}
                       </div>
@@ -80,22 +86,26 @@ export default function FleetScreen() {
                       )}
                     </td>
                     <td className={tableStyles.td}>
-                      {target.pg_version ?? "—"}
-                      <div className={styles.sub}>
+                      {advanced && (target.pg_version ?? "—")}
+                      <div className={advanced ? styles.sub : undefined}>
                         <Badge tone={EOL_TONE[target.eol_status] ?? "neutral"}>
                           {t(`eol.${target.eol_status}`, { date: target.eol_date })}
                         </Badge>
                       </div>
                     </td>
-                    <td className={`${tableStyles.td} ${tableStyles.numeric}`}>
-                      {target.size_bytes != null ? formatBytes(target.size_bytes) : "—"}
-                    </td>
-                    <td className={tableStyles.td}>
-                      {target.last_collected_at ? formatRelativeTime(target.last_collected_at) : t("never")}
-                      {target.last_collection_status === "unreachable" && (
-                        <div className={styles.sub}>{t("collectionFailed")}</div>
-                      )}
-                    </td>
+                    {advanced && (
+                      <td className={`${tableStyles.td} ${tableStyles.numeric}`}>
+                        {target.size_bytes != null ? formatBytes(target.size_bytes) : "—"}
+                      </td>
+                    )}
+                    {advanced && (
+                      <td className={tableStyles.td}>
+                        {target.last_collected_at ? formatRelativeTime(target.last_collected_at) : t("never")}
+                        {target.last_collection_status === "unreachable" && (
+                          <div className={styles.sub}>{t("collectionFailed")}</div>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -104,7 +114,7 @@ export default function FleetScreen() {
         )}
       </Card>
 
-      {targets.length >= 2 && <ConfigDiff targets={targets} />}
+      {advanced && targets.length >= 2 && <ConfigDiff targets={targets} />}
     </div>
   );
 }

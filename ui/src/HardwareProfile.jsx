@@ -5,6 +5,7 @@ import { api } from "./api";
 import { targetKey } from "./queryClient";
 import { configTuningKey } from "./ConfigTuning";
 import { useCan } from "./CurrentUser";
+import { useMode } from "./ModeContext";
 import { Alert, Card, Field, SegmentedControl, Skeleton, Stat, fieldStyles } from "./components";
 import styles from "./HardwareProfile.module.css";
 
@@ -35,6 +36,7 @@ export default function HardwareProfile({ targetId, onSaved }) {
   // No saved profile yet: go straight into the form (null = "not set",
   // undefined = still loading). Saving needs the dba role (Sprint 16).
   const canWrite = useCan("dba");
+  const advanced = useMode() === "advanced";
   const showForm = canWrite && (editing || profile === null);
 
   const handleSaved = (saved) => {
@@ -43,6 +45,10 @@ export default function HardwareProfile({ targetId, onSaved }) {
     setEditing(false);
     onSaved?.(saved);
   };
+
+  // Simple mode shows the profile only while it still has to be set up;
+  // a saved profile (the input to the recommendations) is Advanced.
+  if (!advanced && profile && !showForm) return null;
 
   return (
     <Card
